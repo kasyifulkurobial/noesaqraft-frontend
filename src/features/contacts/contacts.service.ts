@@ -15,7 +15,8 @@ export const contactsApiService = {
   async getContacts(params?: ContactsQueryParams): Promise<PaginatedContactsResponse> {
     const query = new URLSearchParams();
     if (params) {
-      if (params.search) query.append('search', params.search);
+      // The API refuses a search text longer than this (400); a longer one is cut instead of failing the list
+      if (params.search) query.append('search', params.search.slice(0, 100));
       if (params.tagId) query.append('tagId', params.tagId);
       if (params.type) query.append('type', params.type);
       if (params.isCustomer !== undefined) query.append('isCustomer', String(params.isCustomer));

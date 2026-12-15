@@ -8,6 +8,7 @@ import { ref, computed, onMounted, watch, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useContactsStore, type CreateContactPayload, type UpdateContactPayload } from '@/stores/contacts';
 import { useWorkspaceStore } from '@/stores/workspace';
+import { useAuthStore } from '@/stores/auth';
 import { useTabBack, useTabNavigation } from '@/composables/useTabNavigation';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -42,6 +43,8 @@ const taxIdTypeItems = TAX_ID_TYPES.map((value) => ({ value, title: TAX_ID_TYPE_
 const hasTin = computed(() => taxIdType.value === 'NPWP' || taxIdType.value === 'NIK');
 
 // Credit Limit & Partner Bank Accounts (Phase 18.4d)
+// Bank accounts and the credit limit are for contacts.financial: without it the section is hidden and the request leaves both out
+const canFinancial = computed(() => useAuthStore().hasPermission('contacts.financial'));
 const creditLimit = ref<number>(0);
 interface BankAccountRow {
   bankName: string;
@@ -330,8 +333,7 @@ async function handleSave() {
         website: website.value.trim() || null,
         parentContactId: type.value === 'PERSON' ? parentContactId.value : null,
         notes: notes.value.trim() || null,
-        creditLimit: isCustomer.value ? Math.max(0, Number(creditLimit.value) || 0) : 0,
-        bankAccounts: cleanBankAccounts,
+        ...(canFinancial.value ? { creditLimit: isCustomer.value ? Math.max(0, Number(creditLimit.value) || 0) : 0, bankAccounts: cleanBankAccounts } : {}),
         ...taxPayload,
         address: addressData,
         extraAddresses: extraPayload,
@@ -358,8 +360,7 @@ async function handleSave() {
         website: website.value.trim() || undefined,
         parentContactId: type.value === 'PERSON' ? parentContactId.value || undefined : undefined,
         notes: notes.value.trim() || undefined,
-        creditLimit: isCustomer.value ? Math.max(0, Number(creditLimit.value) || 0) : 0,
-        bankAccounts: cleanBankAccounts,
+        ...(canFinancial.value ? { creditLimit: isCustomer.value ? Math.max(0, Number(creditLimit.value) || 0) : 0, bankAccounts: cleanBankAccounts } : {}),
         ...taxPayload,
         address: addressData,
         extraAddresses: extraPayload,
@@ -585,7 +586,7 @@ async function handleSave() {
         <p v-if="extraAddresses.length === 0" class="wp-muted">No other address.</p>
       </section>
 
-      <section class="form-section">
+      <section v-if="canFinancial" class="form-section">
         <div class="d-flex align-center justify-space-between mb-3">
           <h2 class="wp-section-title mb-0">Credit limit &amp; bank accounts</h2>
           <v-btn

@@ -41,6 +41,7 @@ const mergeNotice = ref<string | null>(null);
 // Permissions
 const canUpdate = computed(() => authStore.hasPermission('contacts.update'));
 const canArchive = computed(() => authStore.hasPermission('contacts.archive'));
+const canFinancial = computed(() => authStore.hasPermission('contacts.financial'));
 
 // Customer Invoices / Vendor Bills / Payments (inert when Invoicing is not installed)
 const invoicingButtons = useContactInvoiceButtons(
@@ -320,7 +321,7 @@ const formatIdr = (v: string | number | undefined) => {
           </dl>
         </section>
 
-        <section class="wp-doc-section">
+        <section v-if="canFinancial" class="wp-doc-section">
           <h2 class="wp-doc-section-title">Credit limit &amp; bank accounts</h2>
           <dl class="wp-facts">
             <div v-if="contact.isCustomer">

@@ -27,7 +27,7 @@ const digitsOf = (input: string) => input.replace(/[\s.\-/]/g, '');
 
 export function normalizeNpwp(input: string): TaxIdResult {
   const digits = digitsOf(input);
-  if (!/^\d+$/.test(digits)) return { ok: false, error: 'NPWP hanya boleh berisi angka' };
+  if (!/^\d+$/.test(digits)) return { ok: false, error: 'NPWP must contain digits only' };
   if (digits.length === 15) return { ok: true, value: `0${digits}` };
   if (digits.length !== 16) return { ok: false, error: 'NPWP must have 16 digits (or the old 15-digit format)' };
   return { ok: true, value: digits };
@@ -81,7 +81,7 @@ export function validateTaxIdentity(input: TaxIdentityInput): TaxIdentityResult 
   const isPkp = Boolean(input.isPkp);
   const type = rawNumber ? (input.taxIdType ?? null) : null;
 
-  if (rawNumber && !type) return { ok: false, field: 'taxIdNumber', error: 'Pilih jenis identitas pajak' };
+  if (rawNumber && !type) return { ok: false, field: 'taxIdNumber', error: 'Choose the tax identity type' };
   let taxIdNumber: string | null = null;
   if (rawNumber && type) {
     const r = normalizeTaxIdNumber(type, rawNumber);

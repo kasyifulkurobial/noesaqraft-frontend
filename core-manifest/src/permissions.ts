@@ -20,6 +20,8 @@ export const CORE_PERMISSIONS = {
   CONTACTS_CREATE: 'contacts.create',
   CONTACTS_UPDATE: 'contacts.update',
   CONTACTS_ARCHIVE: 'contacts.archive',
+  /** Bank accounts and credit limit of a contact: seen and edited only with this permission */
+  CONTACTS_FINANCIAL: 'contacts.financial',
   PRODUCTS_READ: 'products.read',
   PRODUCTS_CREATE: 'products.create',
   PRODUCTS_UPDATE: 'products.update',
