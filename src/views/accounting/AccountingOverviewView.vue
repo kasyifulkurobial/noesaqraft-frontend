@@ -42,7 +42,7 @@ const tiles = computed<Array<{ label: string; value: string; hint: string; path:
       The General Ledger debit and credit totals are not balanced. Stop posting and contact the system administrator.
     </v-alert>
 
-    <div class="wp-stat-strip mb-6" :aria-busy="overview.loading.value">
+    <div class="wp-stat-strip overview-strip mb-6" :aria-busy="overview.loading.value">
       <template v-if="overview.loading.value && !overview.data.value">
         <div v-for="n in 9" :key="n" class="wp-stat" />
       </template>
@@ -66,6 +66,10 @@ const tiles = computed<Array<{ label: string; value: string; hint: string; path:
 </template>
 
 <style scoped>
+.overview-strip {
+  grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+}
+
 .flow {
   margin: 0;
   padding-left: 18px;

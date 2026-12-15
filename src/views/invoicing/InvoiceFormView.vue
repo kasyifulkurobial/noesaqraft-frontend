@@ -340,10 +340,11 @@ function stayOnForm() {
             :disabled="isLinked"
             density="comfortable"
             variant="outlined"
+            hide-details="auto"
             :error-messages="fieldErrors.partner"
           />
           <v-text-field v-if="isVendor" v-model="vendorReference" label="Vendor bill number" hint="External reference; a duplicate for the same vendor is rejected" persistent-hint density="comfortable" variant="outlined" maxlength="100" />
-          <AppDatePicker v-model="invoiceDate" :label="isVendor ? 'Bill date' : 'Invoice date'" />
+          <AppDatePicker v-model="invoiceDate" :label="isVendor ? 'Bill date' : 'Invoice date'" hide-details="auto" />
           <v-autocomplete
             v-model="paymentTermId"
             :items="paymentTermOptions"
@@ -351,12 +352,12 @@ function stayOnForm() {
             clearable
             density="comfortable"
             variant="outlined"
-            hide-details
+            hide-details="auto"
             @update:model-value="onPaymentTermChange"
           />
-          <AppDatePicker v-model="dueDate" label="Due date" @update:model-value="dueManual = true" />
+          <AppDatePicker v-model="dueDate" label="Due date" hide-details="auto" @update:model-value="dueManual = true" />
         </div>
-        <v-textarea v-model="notes" label="Notes" rows="2" auto-grow density="comfortable" variant="outlined" hide-details class="mt-2" />
+        <v-textarea v-model="notes" label="Notes" rows="2" auto-grow density="comfortable" variant="outlined" hide-details class="mt-4" />
       </section>
 
       <section class="form-card" aria-label="Document lines">
@@ -406,6 +407,7 @@ function stayOnForm() {
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  align-items: start;
   gap: 12px 16px;
 }
 

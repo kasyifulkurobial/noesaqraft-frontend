@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "postinstall": "pnpm build:manifest",
+    "build:manifest": "pnpm --filter @nusa-erp/core-manifest build",
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "pnpm build:manifest && vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
     "lint": "echo \"@nusa-erp/web linted\""
@@ -25,5 +27,7 @@
     "vite": "^6.0.7",
     "vite-plugin-vuetify": "^2.0.4",
     "vue-tsc": "^2.2.0"
-  }
+  },
+  "description": "Nusa ERP — Vue 3 + Vuetify 3 web client",
+  "packageManager": "pnpm@9.15.5"
 }
