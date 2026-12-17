@@ -77,6 +77,7 @@ function submit() {
         density="comfortable"
         :error-messages="error"
         counter="255"
+        maxlength="255"
         auto-grow
       />
 

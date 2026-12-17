@@ -269,10 +269,12 @@ onMounted(() => {
           :key="item.id"
           class="contact-card"
           :class="{ 'is-archived': !item.isActive }"
+          role="button"
           tabindex="0"
           :aria-label="`Open ${item.name}`"
           @click="openContactDetail(item)"
           @keydown.enter.self="openContactDetail(item)"
+          @keydown.space.self.prevent="openContactDetail(item)"
         >
           <div class="contact-card-head">
             <span class="contact-avatar" aria-hidden="true">

@@ -45,7 +45,7 @@ function onDrop(column: string) {
 </script>
 
 <template>
-  <div class="kanban" role="list">
+  <div class="kanban">
     <section
       v-for="col in columns"
       :key="col.key"
@@ -60,7 +60,8 @@ function onDrop(column: string) {
         <span class="column-title" :style="col.tone ? { color: col.tone } : undefined">{{ col.label }}</span>
         <span class="column-count">{{ cardsOf(col.key).length }}</span>
       </header>
-      <div class="cards">
+      <!-- Each column is a labelled region; its cards are the only children of the list (the empty hint is not a list child). -->
+      <div class="cards" :role="cardsOf(col.key).length ? 'list' : undefined">
         <article
           v-for="item in cardsOf(col.key)"
           :key="item.id"
@@ -71,6 +72,7 @@ function onDrop(column: string) {
           @dragstart="onDragStart($event, item)"
           @dragend="draggedId = null; over = null"
           @keydown.enter.self="emit('open', item)"
+          @keydown.space.self.prevent="emit('open', item)"
         >
           <slot name="card" :item="item" />
         </article>

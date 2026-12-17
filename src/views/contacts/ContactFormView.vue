@@ -297,7 +297,9 @@ async function handleSave() {
           countryCode: countryCode.value.trim() || 'ID',
           isPrimary: true,
         }
-      : undefined;
+      : isEditMode.value
+        ? null // an emptied main address is removed (leaving it out would keep the old one)
+        : undefined;
 
     const extraPayload = extraAddresses.value.map((a) => ({
       type: a.type,
@@ -362,7 +364,7 @@ async function handleSave() {
         notes: notes.value.trim() || undefined,
         ...(canFinancial.value ? { creditLimit: isCustomer.value ? Math.max(0, Number(creditLimit.value) || 0) : 0, bankAccounts: cleanBankAccounts } : {}),
         ...taxPayload,
-        address: addressData,
+        address: addressData ?? undefined,
         extraAddresses: extraPayload,
         tagIds: tagIds.value,
       };
@@ -446,6 +448,8 @@ async function handleSave() {
           <v-text-field
             v-model="name"
             :label="type === 'PERSON' ? 'Full name *' : 'Company name *'"
+            required
+            aria-required="true"
             variant="outlined"
             density="comfortable"
             :error-messages="formErrors.name"
@@ -626,6 +630,7 @@ async function handleSave() {
             <v-text-field
               v-model="acct.bankName"
               label="Bank name *"
+              aria-required="true"
               placeholder="BCA / Mandiri / BRI / BNI"
               variant="outlined"
               density="compact"
@@ -635,6 +640,7 @@ async function handleSave() {
             <v-text-field
               v-model="acct.accountNumber"
               label="Account number *"
+              aria-required="true"
               variant="outlined"
               density="compact"
               hide-details
@@ -643,6 +649,7 @@ async function handleSave() {
             <v-text-field
               v-model="acct.accountHolder"
               label="Account holder *"
+              aria-required="true"
               variant="outlined"
               density="compact"
               hide-details
@@ -660,6 +667,7 @@ async function handleSave() {
               <v-checkbox
                 :model-value="acct.isPrimary"
                 label="Primary"
+                :aria-label="`Primary account: ${acct.bankName || 'account'} ${acct.accountNumber || idx + 1}`"
                 color="primary"
                 density="compact"
                 hide-details
@@ -671,6 +679,7 @@ async function handleSave() {
                 size="small"
                 color="error"
                 title="Remove bank account"
+                :aria-label="`Remove bank account ${acct.accountNumber || idx + 1}`"
                 @click="removeBankAccount(idx)"
               />
             </div>

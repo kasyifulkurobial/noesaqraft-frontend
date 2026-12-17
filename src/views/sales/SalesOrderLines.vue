@@ -385,6 +385,8 @@ function handleProductChange(lineIndex: number, productId: string | null) {
   const selected = productOptions.value.find((p) => p.id === productId);
   if (selected) {
     line.productId = selected.id;
+    // Odoo sale_margin: the cost of a line follows its product and unit (typed again by hand, it is kept)
+    line.costPrice = undefined;
     line.productNameSnapshot = selected.name;
     line.productSkuSnapshot = selected.sku || null;
     line.description = selected.displayName;
@@ -439,6 +441,7 @@ async function handleUomChange(lineIndex: number) {
   }
   const selected = uomOptions.value.find((u) => u.id === line.uomId);
   if (selected) line.uomNameSnapshot = selected.name;
+  line.costPrice = undefined; // the cost is per unit: it is worked out again for the new one (Odoo `_compute_purchase_price`)
   if (line.productId && line.lineType !== 'SECTION' && line.lineType !== 'NOTE') {
     const prod = productOptions.value.find((p) => p.id === line.productId);
     line.unitPrice = catalogPrice(line, line.quantity, (line.productId && fetchedSalePrice.value[line.productId]) || prod?.salePrice || line.unitPrice);

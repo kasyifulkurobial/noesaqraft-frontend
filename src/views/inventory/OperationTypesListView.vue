@@ -25,20 +25,24 @@ const limit = ref(50);
 
 const warehouses = useRequest(() => inventoryApi.getWarehouses(true));
 const list = useRequest(() =>
-  inventoryApi.getOperationTypes({
+  inventoryApi.getOperationTypesPage({
     warehouseId: warehouseId.value ?? undefined,
     type: typeFilter.value === 'all' ? undefined : typeFilter.value,
     search: search.value.trim() || undefined,
     includeInactive: scope.value === 'all' ? true : undefined,
+    page: page.value,
+    limit: limit.value,
   }),
 );
 
 onMounted(() => warehouses.run());
 
 watch([warehouseId, typeFilter, search, scope], () => {
-  page.value = 1;
-  list.run();
+  // A new filter starts at page 1; the page watcher below then loads it
+  if (page.value !== 1) page.value = 1;
+  else list.run();
 }, { immediate: true });
+watch([page, limit], () => list.run());
 
 const scopeOptions: FilterOption[] = [
   { id: 'active', label: 'Active types' },
@@ -81,8 +85,7 @@ const columns: DataTableColumn[] = [
   { key: 'isActive', label: 'Status', width: '100px' },
 ];
 
-const rows = computed(() => list.data.value ?? []);
-const pageRows = computed(() => rows.value.slice((page.value - 1) * limit.value, page.value * limit.value));
+const pageRows = computed(() => list.data.value?.items ?? []);
 
 const canManage = computed(() => auth.hasPermission('inventory.warehouses.manage'));
 
@@ -148,7 +151,7 @@ function openRow(item: OperationTypeConfigDto) {
       :columns="columns"
       :rows="pageRows"
       :loading="list.loading.value"
-      :total="rows.length"
+      :total="list.data.value?.total ?? 0"
       :page="page"
       :limit="limit"
       empty-icon="mdi-cog-transfer-outline"

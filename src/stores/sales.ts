@@ -27,6 +27,8 @@ export const useSalesStore = defineStore('sales', () => {
 
   // Loading & error
   const isLoading = ref(false);
+  /** An order the credit limit of its customer refused to confirm: the screen asks whether to override */
+  const creditBlock = ref<{ orderId: string; message: string } | null>(null);
   const error = ref<string | null>(null);
 
   // -------------------------------------------------------------
@@ -134,11 +136,11 @@ export const useSalesStore = defineStore('sales', () => {
     }
   }
 
-  async function confirmOrder(id: string) {
+  async function confirmOrder(id: string, overrideCreditLimit = false) {
     isLoading.value = true;
     error.value = null;
     try {
-      const res = await salesApiService.confirmOrder(id);
+      const res = await salesApiService.confirmOrder(id, overrideCreditLimit);
       if (currentOrder.value?.id === id) {
         currentOrder.value = res;
       }
@@ -150,7 +152,11 @@ export const useSalesStore = defineStore('sales', () => {
       }
       return res;
     } catch (err: any) {
-      error.value = err.message || 'The quotation could not be confirmed.';
+      if (typeof err?.message === 'string' && err.message.startsWith('Credit limit exceeded')) {
+        creditBlock.value = { orderId: id, message: err.message };
+      } else {
+        error.value = err.message || 'The quotation could not be confirmed.';
+      }
       throw err;
     } finally {
       isLoading.value = false;
@@ -220,6 +226,7 @@ export const useSalesStore = defineStore('sales', () => {
     createOrder,
     updateOrder,
     markAsSent,
+    creditBlock,
     confirmOrder,
     cancelOrder,
     fetchDashboardMetrics,

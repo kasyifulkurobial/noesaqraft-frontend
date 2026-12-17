@@ -395,6 +395,7 @@ async function handleSave() {
           />
           <v-text-field
             v-model="vendorReference"
+            maxlength="100"
             label="Vendor reference"
             hint="Quotation or document number from the vendor"
             persistent-hint

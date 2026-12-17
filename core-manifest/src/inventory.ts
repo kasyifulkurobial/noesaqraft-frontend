@@ -356,6 +356,8 @@ export interface InventoryOverviewDto {
   pendingAdjustments: number;
   recentMovements: StockMovementDto[];
   operationCards: OperationTypeCardDto[];
+  /** Cards that exist in all; `operationCards` holds the first ones only (see the `limit` query) */
+  operationCardsTotal: number;
 }
 
 export interface StockValuationRowDto {

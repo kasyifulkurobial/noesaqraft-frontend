@@ -24,13 +24,22 @@ const limit = ref(50);
 
 const warehouses = useRequest(() => inventoryApi.getWarehouses(true));
 const list = useRequest(() =>
-  inventoryApi.getLocations({ warehouseId: warehouseId.value ?? undefined, search: search.value.trim() || undefined, includeInactive: scope.value === 'all' }),
+  inventoryApi.getLocationsPage({
+    warehouseId: warehouseId.value ?? undefined,
+    search: search.value.trim() || undefined,
+    includeInactive: scope.value === 'all' || undefined,
+    system: scope.value === 'owned' ? false : scope.value === 'virtual' ? true : undefined,
+    page: page.value,
+    limit: limit.value,
+  }),
 );
 onMounted(() => warehouses.run());
 watch([warehouseId, search, scope], () => {
-  page.value = 1;
-  list.run();
+  // A new filter starts at page 1; the page watcher below then loads it
+  if (page.value !== 1) page.value = 1;
+  else list.run();
 }, { immediate: true });
+watch([page, limit], () => list.run());
 
 const options: FilterOption[] = [
   { id: 'owned', label: 'Internal and transit' },
@@ -38,23 +47,9 @@ const options: FilterOption[] = [
   { id: 'all', label: 'All, including archived' },
 ];
 
-const rows = computed(() => {
-  const all = list.data.value ?? [];
-  const byId = new Map(all.map((l) => [l.id, l]));
-  const depth = (l: StockLocationDto): number => {
-    let d = 0;
-    let parent = l.parentId ? byId.get(l.parentId) : undefined;
-    while (parent && d < 10) {
-      d++;
-      parent = parent.parentId ? byId.get(parent.parentId) : undefined;
-    }
-    return d;
-  };
-  return all
-    .filter((l) => (scope.value === 'owned' ? !l.isSystem : scope.value === 'virtual' ? l.isSystem : true))
-    .map((l) => ({ ...l, depth: depth(l) }));
-});
-const pageRows = computed(() => rows.value.slice((page.value - 1) * limit.value, page.value * limit.value));
+// A page holds only some of the tree, so the indent comes from the code: a child's code is its parent's code plus a segment
+// ("WH/Stock/A1"), and the first segment is the warehouse
+const pageRows = computed(() => (list.data.value?.items ?? []).map((l) => ({ ...l, depth: l.parentId ? Math.min(Math.max(l.code.split('/').length - 2, 1), 10) : 0 })));
 
 const warehouseOptions = computed(() => [
   { value: null, title: 'All warehouses' },
@@ -98,7 +93,7 @@ function openRow(l: StockLocationDto) {
       :columns="columns"
       :rows="pageRows"
       :loading="list.loading.value"
-      :total="rows.length"
+      :total="list.data.value?.total ?? 0"
       :page="page"
       :limit="limit"
       :clickable-rows="canManage"

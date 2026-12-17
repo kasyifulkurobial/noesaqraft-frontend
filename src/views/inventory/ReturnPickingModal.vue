@@ -240,6 +240,7 @@ async function submitReturn() {
                   density="compact"
                   variant="outlined"
                   hide-details
+                  readonly
                   placeholder="Lot/Serial #"
                 />
                 <span v-else class="text-caption text-medium-emphasis">—</span>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import type { OperationScheduleBucket, StockOperationType } from '@nusa-erp/core-manifest';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
@@ -13,7 +13,26 @@ import { OPERATION_TYPE_META, formatDate, formatQty } from '@/features/inventory
 
 const auth = useAuthStore();
 const nav = useInventoryNavigation();
-const overview = useRequest(() => inventoryApi.getOverview());
+// The overview shows the first operation cards and loads more on request: a company can have hundreds of operation types
+const CARD_PAGE = 60;
+const cardLimit = ref(CARD_PAGE);
+const cardWarehouse = ref<string | null>(null);
+const overview = useRequest(() => inventoryApi.getOverview({ limit: cardLimit.value, warehouseId: cardWarehouse.value ?? undefined }));
+const warehouses = useRequest(() => inventoryApi.getWarehouses());
+const warehouseOptions = computed(() => [
+  { value: null, title: 'All warehouses' },
+  ...(warehouses.data.value ?? []).map((w) => ({ value: w.id, title: `${w.code} — ${w.name}` })),
+]);
+const shownCards = computed(() => overview.data.value?.operationCards.length ?? 0);
+const totalCards = computed(() => overview.data.value?.operationCardsTotal ?? 0);
+watch(cardWarehouse, () => {
+  cardLimit.value = CARD_PAGE;
+  overview.run();
+});
+function showMoreCards() {
+  cardLimit.value += CARD_PAGE;
+  overview.run();
+}
 const schedulerRunning = ref(false);
 const schedulerNotice = ref<string | null>(null);
 const schedulerError = ref<string | null>(null);
@@ -38,7 +57,10 @@ async function handleRunScheduler() {
   }
 }
 
-onMounted(() => overview.run());
+onMounted(() => {
+  overview.run();
+  warehouses.run();
+});
 
 const tiles = computed(() => {
   const d = overview.data.value;
@@ -160,6 +182,16 @@ const columns: DataTableColumn[] = [
     <div class="mb-8">
       <div class="d-flex align-center justify-space-between mb-3">
         <h2 class="section-title mb-0">Operations Overview</h2>
+        <v-select
+          v-if="(warehouses.data.value?.length ?? 0) > 1"
+          v-model="cardWarehouse"
+          :items="warehouseOptions"
+          density="compact"
+          variant="outlined"
+          hide-details
+          class="wh-select ml-auto mr-3"
+          aria-label="Filter operation cards by warehouse"
+        />
         <v-btn
           v-if="canCreateTransfer"
           size="small"
@@ -184,6 +216,11 @@ const columns: DataTableColumn[] = [
           @create="handleCardCreate"
           @configure="handleCardConfigure"
         />
+      </div>
+
+      <div v-if="totalCards > shownCards" class="d-flex align-center justify-center ga-3 mt-3">
+        <span class="text-body-2 text-medium-emphasis">Showing {{ shownCards }} of {{ totalCards }} operation types</span>
+        <v-btn size="small" variant="tonal" class="text-none show-more-cards" :loading="overview.loading.value" @click="showMoreCards">Show more</v-btn>
       </div>
     </div>
 
@@ -274,6 +311,11 @@ const columns: DataTableColumn[] = [
   font-weight: 600;
   color: var(--erp-text-primary);
   margin: 0 0 12px;
+}
+
+.wh-select {
+  max-width: 240px;
+  flex: none;
 }
 
 .kanban-grid {

@@ -793,21 +793,21 @@ onMounted(loadData);
           :rows="filteredReportData"
           density="compact"
         >
-          <template #cell-inQty="{ value }">
+          <template #cell:inQty="{ value }">
             <span class="wp-num text-success font-weight-medium">+{{ formatNumber(value) }}</span>
           </template>
-          <template #cell-outQty="{ value }">
+          <template #cell:outQty="{ value }">
             <span class="wp-num text-error font-weight-medium">-{{ formatNumber(value) }}</span>
           </template>
-          <template #cell-netQty="{ value }">
+          <template #cell:netQty="{ value }">
             <span class="wp-num font-weight-medium" :class="Number(value) >= 0 ? 'text-success' : 'text-error'">
               {{ Number(value) >= 0 ? '+' : '' }}{{ formatNumber(value) }}
             </span>
           </template>
-          <template #cell-totalQty="{ value }">
+          <template #cell:totalQty="{ value }">
             <span class="wp-num font-weight-medium">{{ formatNumber(value) }} units</span>
           </template>
-          <template #cell-percentage="{ value }">
+          <template #cell:percentage="{ value }">
             <span class="wp-num">{{ value }}%</span>
           </template>
         </DataTable>

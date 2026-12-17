@@ -389,6 +389,7 @@ const hasFilter = computed(() => Boolean(searchQuery.value) || Boolean(vendorIdF
     <template v-else>
       <KanbanBoard :columns="kanbanColumns" :items="purchaseStore.orders" :column-of="columnOf" disabled @open="openDetail">
         <template #card="{ item }">
+          <!-- Keyboard access (focus, Enter, Space) comes from the KanbanBoard card wrapper; only the pointer click lives here. -->
           <div class="kcard" @click="openDetail(item)">
             <div class="kcard-row">
               <span class="wp-code">{{ item.documentNumber }}</span>
@@ -418,7 +419,7 @@ const hasFilter = computed(() => Boolean(searchQuery.value) || Boolean(vendorIdF
       <v-card>
         <v-card-title class="text-subtitle-1">Cancel {{ selectedIds.length }} document(s)</v-card-title>
         <v-card-text>
-          <v-textarea v-model="bulkCancelReason" label="Reason" rows="2" auto-grow hide-details="auto" :rules="[(v: string) => (v || '').trim().length >= 3 || 'At least 3 characters']" />
+          <v-textarea v-model="bulkCancelReason" label="Reason" maxlength="255" rows="2" auto-grow hide-details="auto" :rules="[(v: string) => (v || '').trim().length >= 3 || 'At least 3 characters']" />
         </v-card-text>
         <v-card-actions>
           <v-spacer />

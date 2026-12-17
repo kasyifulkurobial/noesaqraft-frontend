@@ -98,7 +98,7 @@ export interface UpdateContactPayload {
     postalCode?: string;
     countryCode?: string;
     isPrimary?: boolean;
-  };
+  } | null; // null clears the main address
 }
 
 export const useContactsStore = defineStore('contacts', () => {

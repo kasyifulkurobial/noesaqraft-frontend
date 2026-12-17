@@ -11,6 +11,8 @@ const props = withDefaults(
     color?: string;
     icon?: string;
     loading?: boolean;
+    /** Only the cancel button: for a notice nobody can confirm */
+    hideConfirm?: boolean;
   }>(),
   {
     confirmText: 'Confirm',
@@ -18,6 +20,7 @@ const props = withDefaults(
     color: 'primary',
     icon: 'mdi-alert-circle-outline',
     loading: false,
+    hideConfirm: false,
   },
 );
 
@@ -79,6 +82,7 @@ function onCancel() {
           {{ cancelText }}
         </v-btn>
         <v-btn
+          v-if="!hideConfirm"
           :color="color"
           class="text-none confirm-btn"
           rounded="md"

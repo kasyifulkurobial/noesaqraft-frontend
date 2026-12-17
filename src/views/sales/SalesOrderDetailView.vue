@@ -8,6 +8,7 @@ import { useAuthStore } from '@/stores/auth';
 import SalesOrderLines, { type EditableOrderLine } from './SalesOrderLines.vue';
 import CancelOrderModal from './CancelOrderModal.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import CreditLimitDialog from './CreditLimitDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
@@ -195,7 +196,13 @@ function promptConfirmOrder() {
 
 async function executeConfirmOrder() {
   if (!order.value) return;
-  await salesStore.confirmOrder(order.value.id);
+  try {
+    await salesStore.confirmOrder(order.value.id);
+  } catch {
+    // The store keeps the error; a credit limit refusal opens its own dialog
+    if (salesStore.creditBlock) isConfirmDialogOpen.value = false;
+    return;
+  }
   isConfirmDialogOpen.value = false;
   await loadOrder();
 }
@@ -866,6 +873,8 @@ const actions = computed<RecordAction[]>(() => {
         :loading="salesStore.isLoading"
         @confirm="executeConfirmOrder"
       />
+
+      <CreditLimitDialog @confirmed="loadOrder" />
 
       <CancelOrderModal
         v-model="isCancelModalOpen"

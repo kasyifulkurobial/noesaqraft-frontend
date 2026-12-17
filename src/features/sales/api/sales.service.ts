@@ -47,7 +47,7 @@ export const salesApiService = {
   async getQuotations(params?: SalesQueryParams): Promise<PaginatedSalesOrdersResponse> {
     const query = new URLSearchParams();
     if (params) {
-      if (params.search) query.append('search', params.search);
+      if (params.search) query.append('search', params.search.slice(0, 100));
       if (params.status) query.append('status', params.status);
       if (params.customerId) query.append('customerId', params.customerId);
       if (params.opportunityId) query.append('opportunityId', params.opportunityId);
@@ -69,7 +69,7 @@ export const salesApiService = {
   async getOrders(params?: SalesQueryParams): Promise<PaginatedSalesOrdersResponse> {
     const query = new URLSearchParams();
     if (params) {
-      if (params.search) query.append('search', params.search);
+      if (params.search) query.append('search', params.search.slice(0, 100));
       if (params.status) query.append('status', params.status);
       if (params.customerId) query.append('customerId', params.customerId);
       if (params.opportunityId) query.append('opportunityId', params.opportunityId);
@@ -100,8 +100,9 @@ export const salesApiService = {
     return apiClient.post<SalesOrderDetailDto>(`/sales/orders/${id}/mark-sent`);
   },
 
-  async confirmOrder(id: string): Promise<SalesOrderDetailDto> {
-    return apiClient.post<SalesOrderDetailDto>(`/sales/orders/${id}/confirm`);
+  /** `overrideCreditLimit` confirms an order that takes the customer over their credit limit (needs sales.credit.override) */
+  async confirmOrder(id: string, overrideCreditLimit = false): Promise<SalesOrderDetailDto> {
+    return apiClient.post<SalesOrderDetailDto>(`/sales/orders/${id}/confirm`, overrideCreditLimit ? { overrideCreditLimit: true } : undefined);
   },
 
   async cancelOrder(id: string, payload: CancelSalesOrderInput): Promise<SalesOrderDetailDto> {
@@ -114,7 +115,7 @@ export const salesApiService = {
   async getOrdersToInvoice(params?: SalesQueryParams): Promise<PaginatedSalesOrdersResponse> {
     const query = new URLSearchParams();
     if (params) {
-      if (params.search) query.append('search', params.search);
+      if (params.search) query.append('search', params.search.slice(0, 100));
       if (params.customerId) query.append('customerId', params.customerId);
       if (params.page) query.append('page', String(params.page));
       if (params.limit) query.append('limit', String(params.limit));
@@ -171,7 +172,7 @@ export const salesApiService = {
   async getSalesCustomers(params?: { search?: string; hasOrdersOnly?: boolean; page?: number; limit?: number }): Promise<any> {
     const query = new URLSearchParams();
     if (params) {
-      if (params.search) query.append('search', params.search);
+      if (params.search) query.append('search', params.search.slice(0, 100));
       if (params.hasOrdersOnly !== undefined) query.append('hasOrdersOnly', String(params.hasOrdersOnly));
       if (params.page) query.append('page', String(params.page));
       if (params.limit) query.append('limit', String(params.limit));
@@ -183,7 +184,7 @@ export const salesApiService = {
   async getOrdersToUpsell(params?: SalesQueryParams): Promise<PaginatedSalesOrdersResponse> {
     const query = new URLSearchParams();
     if (params) {
-      if (params.search) query.append('search', params.search);
+      if (params.search) query.append('search', params.search.slice(0, 100));
       if (params.customerId) query.append('customerId', params.customerId);
       if (params.page) query.append('page', String(params.page));
       if (params.limit) query.append('limit', String(params.limit));
@@ -198,7 +199,7 @@ export const salesApiService = {
   async getLoyaltyPrograms(params?: { search?: string; programType?: string; isActive?: boolean }): Promise<any[]> {
     const query = new URLSearchParams();
     if (params) {
-      if (params.search) query.append('search', params.search);
+      if (params.search) query.append('search', params.search.slice(0, 100));
       if (params.programType) query.append('programType', params.programType);
       if (params.isActive !== undefined) query.append('isActive', String(params.isActive));
     }
@@ -239,7 +240,7 @@ export const salesApiService = {
   }): Promise<{ data: SubscriptionListItemDto[]; meta: { total: number; page: number; limit: number; totalPages: number } }> {
     const query = new URLSearchParams();
     if (params) {
-      if (params.search) query.append('search', params.search);
+      if (params.search) query.append('search', params.search.slice(0, 100));
       if (params.status) query.append('status', params.status);
       if (params.subscriptionState) query.append('subscriptionState', params.subscriptionState);
       if (params.planId) query.append('planId', params.planId);

@@ -12,6 +12,7 @@ import KanbanBoard from '@/components/common/KanbanBoard.vue';
 import ViewSwitcher, { type ViewMode } from '@/components/common/ViewSwitcher.vue';
 import PaginationControl from '@/components/fragments/PaginationControl.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import CreditLimitDialog from './CreditLimitDialog.vue';
 import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
 import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
@@ -184,7 +185,8 @@ async function executeConfirmOrder() {
     selectedOrder.value = null;
     await loadData();
   } catch {
-    // Handled in store
+    // Handled in store; a credit limit refusal opens its own dialog
+    if (salesStore.creditBlock) isConfirmDialogOpen.value = false;
   }
 }
 
@@ -339,6 +341,8 @@ async function executeMarkAsSent(item: SalesOrderListItemDto) {
         @update:limit="handleLimitChange"
       />
     </template>
+
+    <CreditLimitDialog @confirmed="loadData" />
 
     <ConfirmDialog
       v-model="isConfirmDialogOpen"

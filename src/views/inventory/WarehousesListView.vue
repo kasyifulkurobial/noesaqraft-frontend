@@ -17,21 +17,22 @@ const search = ref('');
 const page = ref(1);
 const limit = ref(20);
 
-const list = useRequest(() => inventoryApi.getWarehouses(filter.value === 'all'));
-watch(filter, () => list.run(), { immediate: true });
-watch([filter, search], () => (page.value = 1));
+const list = useRequest(() =>
+  inventoryApi.getWarehousesPage({ includeInactive: filter.value === 'all', search: search.value.trim() || undefined, page: page.value, limit: limit.value }),
+);
+watch([filter, search], () => {
+  // A new filter starts at page 1; the page watcher below then loads it
+  if (page.value !== 1) page.value = 1;
+  else list.run();
+}, { immediate: true });
+watch([page, limit], () => list.run());
 
 const options: FilterOption[] = [
   { id: 'active', label: 'Active' },
   { id: 'all', label: 'Including archived' },
 ];
 
-const filtered = computed(() => {
-  const term = search.value.trim().toLowerCase();
-  const rows = list.data.value ?? [];
-  return term ? rows.filter((w) => w.name.toLowerCase().includes(term) || w.code.toLowerCase().includes(term)) : rows;
-});
-const pageRows = computed(() => filtered.value.slice((page.value - 1) * limit.value, page.value * limit.value));
+const pageRows = computed(() => list.data.value?.items ?? []);
 
 const columns: DataTableColumn[] = [
   { key: 'code', label: 'Code', width: '120px' },
@@ -65,7 +66,7 @@ const openNew = () => nav.open('/inventory/warehouses/new', 'New warehouse', 'md
       :columns="columns"
       :rows="pageRows"
       :loading="list.loading.value"
-      :total="filtered.length"
+      :total="list.data.value?.total ?? 0"
       :page="page"
       :limit="limit"
       empty-icon="mdi-warehouse"

@@ -400,11 +400,10 @@ onMounted(loadData);
         :columns="kanbanColumns"
         :items="subscriptions"
         :column-of="columnOf"
-        item-key="id"
-        @item-click="navigateToDetail"
+        @open="navigateToDetail"
       >
         <template #card="{ item }">
-          <div class="sub-kanban-card">
+          <div class="sub-kanban-card" @click="navigateToDetail(item)">
             <div class="card-header">
               <span class="doc-number">{{ item.documentNumber }}</span>
               <span class="plan-badge-sm">{{ item.planName || 'Plan' }}</span>
@@ -645,6 +644,7 @@ onMounted(loadData);
 }
 
 .sub-kanban-card {
+  cursor: pointer;
   padding: 12px;
   display: flex;
   flex-direction: column;

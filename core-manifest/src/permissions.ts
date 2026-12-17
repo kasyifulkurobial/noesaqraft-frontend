@@ -43,6 +43,7 @@ export const CORE_PERMISSIONS = {
   SALES_CANCEL: 'sales.cancel',
   SALES_MANAGE: 'sales.manage',
   SALES_REPORTS_READ: 'sales.reports.read',
+  SALES_CREDIT_OVERRIDE: 'sales.credit.override',
   PURCHASE_READ: 'purchase.read',
   PURCHASE_CREATE: 'purchase.create',
   PURCHASE_UPDATE: 'purchase.update',

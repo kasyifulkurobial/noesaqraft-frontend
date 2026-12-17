@@ -153,7 +153,8 @@ export interface ReorderingRuleQuery {
 }
 
 export const inventoryApi = {
-  getOverview: () => apiClient.get<InventoryOverviewDto>('/inventory/overview'),
+  getOverview: (params: { limit?: number; warehouseId?: string } = {}) =>
+    apiClient.get<InventoryOverviewDto>(`/inventory/overview${qs({ ...params })}`),
 
   // Warehouses & locations
   getWarehouses: (includeInactive = false) =>
@@ -164,6 +165,13 @@ export const inventoryApi = {
 
   getLocations: (params: { type?: StockLocationType; warehouseId?: string; search?: string; includeInactive?: boolean } = {}) =>
     apiClient.get<StockLocationDto[]>(`/inventory/locations${qs(params)}`),
+  // Paged lists: the list pages ask for one page at a time; the plain calls above return everything (dropdowns)
+  getWarehousesPage: (params: { includeInactive?: boolean; search?: string; page: number; limit: number }) =>
+    apiClient.get<PaginatedResult<WarehouseDto>>(`/inventory/warehouses${qs({ ...params, includeInactive: params.includeInactive || undefined })}`),
+  getLocationsPage: (params: { type?: StockLocationType; warehouseId?: string; search?: string; includeInactive?: boolean; system?: boolean; page: number; limit: number }) =>
+    apiClient.get<PaginatedResult<StockLocationDto>>(`/inventory/locations${qs({ ...params })}`),
+  getOperationTypesPage: (params: { warehouseId?: string; type?: StockOperationType; search?: string; includeInactive?: boolean; page: number; limit: number }) =>
+    apiClient.get<PaginatedResult<OperationTypeConfigDto>>(`/inventory/operation-types${qs({ ...params })}`),
   getLocation: (id: string) => apiClient.get<StockLocationDto>(`/inventory/locations/${id}`),
   createLocation: (payload: CreateStockLocationPayload) => apiClient.post<StockLocationDto>('/inventory/locations', payload),
   updateLocation: (id: string, payload: UpdateStockLocationPayload) => apiClient.put<StockLocationDto>(`/inventory/locations/${id}`, payload),
