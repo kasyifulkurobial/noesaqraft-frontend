@@ -113,7 +113,7 @@ onMounted(async () => {
         baseUomId.value = prod.baseUomId;
         purchaseUomId.value = prod.purchaseUomId || null;
         salePrice.value = parseFloat(prod.salePrice) || 0;
-        purchasePrice.value = parseFloat(prod.purchasePrice) || 0;
+        purchasePrice.value = parseFloat(prod.purchasePrice ?? '0') || 0;
         saleTaxCodeId.value = prod.saleTaxCodeId;
         purchaseTaxCodeId.value = prod.purchaseTaxCodeId;
         canBeSold.value = prod.canBeSold;
@@ -164,7 +164,10 @@ watch(baseUomId, () => {
 });
 
 const categorySelectItems = computed(() =>
-  productsStore.categories.map((c) => ({ id: c.id, title: c.completeName || c.name })),
+  // an archived category is only offered while it is the one the product already has (the API refuses to set one)
+  productsStore.categories
+    .filter((c) => c.isActive !== false || c.id === categoryId.value)
+    .map((c) => ({ id: c.id, title: c.completeName || c.name })),
 );
 
 function parseNullableDays(val: number | string | null | undefined): number | null {

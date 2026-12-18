@@ -1,7 +1,7 @@
 <script setup lang="ts">
 export type ViewMode = 'list' | 'kanban' | 'grid' | 'bar' | 'line' | 'pie' | 'table' | 'graph' | 'pivot';
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     modelValue: ViewMode;
     availableViews?: ViewMode[];
@@ -14,7 +14,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  (e:   'update:modelValue', value: ViewMode): void;
+  (e: 'update:modelValue', value: ViewMode): void;
 }>();
 
 const viewConfig: Record<ViewMode, { label: string; icon: string }> = {
@@ -28,102 +28,79 @@ const viewConfig: Record<ViewMode, { label: string; icon: string }> = {
   graph: { label: 'Graph', icon: 'mdi-chart-bar' },
   pivot: { label: 'Pivot', icon: 'mdi-table-large' },
 };
+
+function onChange(value: ViewMode | null | undefined) {
+  if (value) emit('update:modelValue', value);
+}
 </script>
 
 <template>
-  <div class="view-switcher-group" :class="{ 'is-compact': size === 'small' }">
-    <button
+  <v-btn-toggle
+    class="view-switcher-group"
+    :class="{ 'is-compact': size === 'small' }"
+    :model-value="modelValue"
+    mandatory
+    divided
+    density="compact"
+    variant="text"
+    color="primary"
+    rounded="md"
+    aria-label="View mode"
+    @update:model-value="onChange"
+  >
+    <v-btn
       v-for="mode in availableViews"
       :key="mode"
-      type="button"
-      class="view-btn"
-      :class="{ 'is-active': modelValue === mode }"
+      :value="mode"
+      class="view-btn text-none"
       :title="`${viewConfig[mode]?.label || mode} view`"
+      :prepend-icon="viewConfig[mode]?.icon"
+      :height="size === 'small' ? 30 : 34"
       :aria-pressed="modelValue === mode"
-      @click="emit('update:modelValue', mode)"
     >
-      <v-icon :icon="viewConfig[mode]?.icon" size="16" class="view-btn-icon" />
-      <span class="view-btn-text">{{ viewConfig[mode]?.label }}</span>
-    </button>
-  </div>
+      {{ viewConfig[mode]?.label }}
+    </v-btn>
+  </v-btn-toggle>
 </template>
 
 <style scoped>
-/* Segmented Control - Exact parity with Image 1 (macOS / Linear / Sage & Charcoal) */
 .view-switcher-group {
-  display: inline-flex;
-  align-items: center;
-  background-color: var(--erp-bg-subtle, #F0F2F1);
-  border: 1px solid var(--erp-border, #E2E6E4);
-  border-radius: var(--erp-radius-md, 8px);
-  padding: 3px;
-  gap: 2px;
-  box-sizing: border-box;
   flex-shrink: 0;
+  height: 36px;
+  border: 1px solid var(--erp-border);
+  background-color: var(--erp-surface);
+  overflow: hidden;
 }
 
-.view-switcher-group.is-compact {
-  padding: 2px;
-  border-radius: 6px;
-}
-
-.view-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 28px;
+.view-switcher-group .view-btn.v-btn {
   padding: 0 12px;
-  border-radius: 6px;
-  background: transparent;
-  border: none;
-  color: var(--erp-text-secondary, #5C6661);
+  border-radius: 0;
+  color: var(--erp-text-secondary);
   font-size: 13px;
   font-weight: 500;
-  line-height: 1;
-  cursor: pointer;
-  transition: all 0.15s ease-in-out;
-  outline: none;
-  white-space: nowrap;
-  box-sizing: border-box;
-  user-select: none;
 }
 
-.view-switcher-group.is-compact .view-btn {
-  height: 26px;
+.view-switcher-group.is-compact .view-btn.v-btn {
   padding: 0 10px;
   font-size: 12px;
-  border-radius: 5px;
 }
 
-.view-btn-icon {
-  color: inherit;
-  opacity: 0.85;
+.view-switcher-group .view-btn.v-btn:hover {
+  background-color: var(--erp-hover);
+  color: var(--erp-text-primary);
 }
 
-.view-btn-text {
-  color: inherit;
-}
-
-.view-btn:hover:not(.is-active) {
-  color: var(--erp-text-primary, #1A211D);
-  background-color: rgba(255, 255, 255, 0.6);
-}
-
-.view-btn.is-active {
-  background-color: #FFFFFF;
-  color: var(--erp-text-primary, #1A211D);
+.view-switcher-group .view-btn.v-btn.v-btn--active {
+  background-color: var(--erp-primary-soft);
+  color: var(--erp-text-primary);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
-.view-btn.is-active .view-btn-icon {
-  opacity: 1;
-  color: var(--erp-action, #1664C0);
+.view-btn :deep(.v-icon) {
+  color: var(--erp-text-muted);
 }
 
-.view-btn:focus-visible {
-  outline: 2px solid var(--erp-focus-ring, #3D8BE0);
-  outline-offset: 1px;
+.view-switcher-group .view-btn.v-btn.v-btn--active :deep(.v-icon) {
+  color: var(--erp-action);
 }
 </style>

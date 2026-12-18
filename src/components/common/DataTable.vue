@@ -97,94 +97,104 @@ function onRowKey(e: KeyboardEvent, item: any) {
 
 <template>
   <div class="erp-data-table-wrapper">
-    <div class="table-scroll-container">
-      <table class="erp-data-table">
-        <colgroup>
-          <col v-if="selectable" style="width: 44px" />
-          <col v-for="col in columns" :key="col.key" :style="col.width ? { width: col.width } : undefined" />
-          <col v-if="$slots.actions" style="width: 88px" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th v-if="selectable" scope="col" class="select-cell">
-              <input
-                type="checkbox"
-                aria-label="Select all rows"
-                :checked="allSelected"
-                :indeterminate.prop="someSelected"
-                @change="toggleAll(($event.target as HTMLInputElement).checked)"
-              />
-            </th>
-            <th v-for="col in columns" :key="col.key" scope="col" :aria-sort="ariaSort(col)">
-              <button v-if="col.sortable" type="button" class="sort-btn" :class="{ sorted: sortBy === col.key }" @click="emit('sort', col.key)">
-                <span><slot :name="`header:${col.key}`" :column="col">{{ col.label }}</slot></span>
+    <v-table class="erp-data-table" density="comfortable">
+      <colgroup>
+        <col v-if="selectable" style="width: 44px" />
+        <col v-for="col in columns" :key="col.key" :style="col.width ? { width: col.width } : undefined" />
+        <col v-if="$slots.actions" style="width: 88px" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th v-if="selectable" scope="col" class="select-cell">
+            <v-checkbox-btn
+              aria-label="Select all rows"
+              density="compact"
+              color="primary"
+              :model-value="allSelected"
+              :indeterminate="someSelected"
+              @update:model-value="toggleAll(Boolean($event))"
+            />
+          </th>
+          <th v-for="col in columns" :key="col.key" scope="col" :aria-sort="ariaSort(col)">
+            <v-btn
+              v-if="col.sortable"
+              variant="text"
+              density="compact"
+              class="sort-btn text-none"
+              :class="{ sorted: sortBy === col.key }"
+              :ripple="false"
+              @click="emit('sort', col.key)"
+            >
+              <span><slot :name="`header:${col.key}`" :column="col">{{ col.label }}</slot></span>
+              <template #append>
                 <v-icon
                   :icon="sortBy === col.key ? (sortOrder === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down') : 'mdi-unfold-more-horizontal'"
                   size="14"
                   class="sort-icon"
                 />
-              </button>
-              <slot v-else :name="`header:${col.key}`" :column="col">
-                {{ col.label }}
-              </slot>
-            </th>
-            <th v-if="$slots.actions" scope="col">Actions</th>
-          </tr>
-        </thead>
+              </template>
+            </v-btn>
+            <slot v-else :name="`header:${col.key}`" :column="col">
+              {{ col.label }}
+            </slot>
+          </th>
+          <th v-if="$slots.actions" scope="col">Actions</th>
+        </tr>
+      </thead>
 
-        <tbody v-if="loading && rows.length === 0">
-          <tr>
-            <td :colspan="columns.length + extraCols" class="state-cell">
-              <LoadingState :rows="5" :columns="columns.length" />
-            </td>
-          </tr>
-        </tbody>
+      <tbody v-if="loading && rows.length === 0">
+        <tr>
+          <td :colspan="columns.length + extraCols" class="state-cell">
+            <LoadingState :rows="5" :columns="columns.length" />
+          </td>
+        </tr>
+      </tbody>
 
-        <tbody v-else-if="rows.length === 0">
-          <tr>
-            <td :colspan="columns.length + extraCols" class="state-cell">
-              <slot name="empty">
-                <EmptyState
-                  :icon="emptyIcon"
-                  :title="emptyTitle"
-                  :description="emptyDescription"
-                  :action-label="emptyActionLabel"
-                  @action="emit('empty-action')"
-                />
-              </slot>
-            </td>
-          </tr>
-        </tbody>
-
-        <tbody v-else :class="{ refreshing: loading }" :aria-busy="loading">
-          <tr
-            v-for="(item, index) in rows"
-            :key="item.id || index"
-            :class="{ 'clickable-row': clickableRows }"
-            :tabindex="clickableRows ? 0 : undefined"
-            @click="onRowClick(item)"
-            @keydown="onRowKey($event, item)"
-          >
-            <td v-if="selectable" class="select-cell" @click.stop>
-              <input
-                type="checkbox"
-                :aria-label="`Select row ${index + 1}`"
-                :checked="selected.includes(item.id)"
-                @change="toggleRow(item.id, ($event.target as HTMLInputElement).checked)"
+      <tbody v-else-if="rows.length === 0">
+        <tr>
+          <td :colspan="columns.length + extraCols" class="state-cell">
+            <slot name="empty">
+              <EmptyState
+                :icon="emptyIcon"
+                :title="emptyTitle"
+                :description="emptyDescription"
+                :action-label="emptyActionLabel"
+                @action="emit('empty-action')"
               />
-            </td>
-            <td v-for="col in columns" :key="col.key">
-              <slot :name="`cell:${col.key}`" :item="item" :value="item[col.key]">
-                {{ item[col.key] !== null && item[col.key] !== undefined && item[col.key] !== '' ? item[col.key] : '—' }}
-              </slot>
-            </td>
-            <td v-if="$slots.actions" class="actions-cell" @click.stop @keydown.stop>
-              <slot name="actions" :item="item" />
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+            </slot>
+          </td>
+        </tr>
+      </tbody>
+
+      <tbody v-else :class="{ refreshing: loading }" :aria-busy="loading">
+        <tr
+          v-for="(item, index) in rows"
+          :key="item.id || index"
+          :class="{ 'clickable-row': clickableRows }"
+          :tabindex="clickableRows ? 0 : undefined"
+          @click="onRowClick(item)"
+          @keydown="onRowKey($event, item)"
+        >
+          <td v-if="selectable" class="select-cell" @click.stop>
+            <v-checkbox-btn
+              :aria-label="`Select row ${index + 1}`"
+              density="compact"
+              color="primary"
+              :model-value="selected.includes(item.id)"
+              @update:model-value="toggleRow(item.id, Boolean($event))"
+            />
+          </td>
+          <td v-for="col in columns" :key="col.key">
+            <slot :name="`cell:${col.key}`" :item="item" :value="item[col.key]">
+              {{ item[col.key] !== null && item[col.key] !== undefined && item[col.key] !== '' ? item[col.key] : '—' }}
+            </slot>
+          </td>
+          <td v-if="$slots.actions" class="actions-cell" @click.stop @keydown.stop>
+            <slot name="actions" :item="item" />
+          </td>
+        </tr>
+      </tbody>
+    </v-table>
 
     <PaginationControl
       v-if="!hidePagination && total > 0"
@@ -199,18 +209,6 @@ function onRowKey(e: KeyboardEvent, item: any) {
 </template>
 
 <style scoped>
-.select-cell {
-  width: 44px;
-  padding-right: 0;
-}
-
-.select-cell input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
-  accent-color: var(--erp-action);
-}
-
 .erp-data-table-wrapper {
   display: flex;
   flex-direction: column;
@@ -220,22 +218,23 @@ function onRowKey(e: KeyboardEvent, item: any) {
   overflow: hidden;
 }
 
-.table-scroll-container {
+/* v-table brings its own scroll wrapper; the rules below beat its default cell metrics (same selector chain plus the wrapper class) */
+.erp-data-table.v-table {
+  --v-table-header-height: var(--erp-table-head-h);
+  --v-table-row-height: var(--erp-table-row-h);
   width: 100%;
-  overflow-x: auto;
-}
-
-.erp-data-table {
-  width: 100%;
-  border-collapse: collapse;
+  background: transparent;
+  color: var(--erp-text-primary);
   font-size: var(--erp-fs-table);
   font-variant-numeric: tabular-nums;
 }
 
-.erp-data-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+.erp-data-table.v-table :deep(table) {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.erp-data-table.v-table :deep(table > thead > tr > th) {
   height: var(--erp-table-head-h);
   padding: 0 var(--erp-table-pad-x);
   background-color: var(--erp-surface-raised);
@@ -248,19 +247,38 @@ function onRowKey(e: KeyboardEvent, item: any) {
   user-select: none;
 }
 
-.sort-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.erp-data-table.v-table :deep(table > tbody > tr > td) {
+  height: var(--erp-table-row-h);
+  padding: var(--erp-table-pad-y) var(--erp-table-pad-x);
+  border-bottom: 1px solid var(--erp-divider);
+  color: var(--erp-text-primary);
+  vertical-align: middle;
+}
+
+.erp-data-table.v-table :deep(table > tbody > tr:last-child > td) {
+  border-bottom: none;
+}
+
+.select-cell {
+  width: 44px;
+  padding-right: 0 !important;
+}
+
+.select-cell :deep(.v-selection-control) {
+  min-height: 0;
+}
+
+.sort-btn.v-btn {
   height: 26px;
-  margin: 0;
+  min-width: 0;
   padding: 0;
-  border: none;
-  border-radius: var(--erp-radius-sm);
-  background: transparent;
   color: inherit;
   font: inherit;
-  cursor: pointer;
+  letter-spacing: 0;
+}
+
+.sort-btn.v-btn :deep(.v-btn__overlay) {
+  display: none;
 }
 
 .sort-btn:hover,
@@ -275,23 +293,6 @@ function onRowKey(e: KeyboardEvent, item: any) {
 .sort-btn:hover .sort-icon,
 .sort-btn.sorted .sort-icon {
   opacity: 1;
-}
-
-.sort-btn:focus-visible {
-  outline: 2px solid var(--erp-focus-ring);
-  outline-offset: 0;
-}
-
-.erp-data-table td {
-  height: var(--erp-table-row-h);
-  padding: var(--erp-table-pad-y) var(--erp-table-pad-x);
-  border-bottom: 1px solid var(--erp-divider);
-  color: var(--erp-text-primary);
-  vertical-align: middle;
-}
-
-.erp-data-table tbody tr:last-child td {
-  border-bottom: none;
 }
 
 .clickable-row {
@@ -316,8 +317,8 @@ function onRowKey(e: KeyboardEvent, item: any) {
   white-space: nowrap;
 }
 
-.state-cell {
-  height: auto !important;
-  padding: 0 !important;
+.erp-data-table.v-table :deep(table > tbody > tr > td.state-cell) {
+  height: auto;
+  padding: 0;
 }
 </style>

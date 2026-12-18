@@ -171,6 +171,9 @@ const headerActions = computed<RecordAction[]>(() => {
   const list: RecordAction[] = [];
   if (canUpdate.value) {
     list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', onClick: openEdit });
+  }
+  // archiving a template archives all its variants: the same permission as archiving a product
+  if (canArchive.value) {
     list.push(
       tpl.isActive
         ? { id: 'archive', label: 'Archive', icon: 'mdi-archive-arrow-down-outline', danger: true, onClick: () => (archiveConfirmOpen.value = true) }
@@ -264,15 +267,24 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
         <div v-for="a in t.attributes" :key="a.id" class="axis">
           <span class="axis-name">{{ a.name }}</span>
           <div class="axis-values">
-            <label v-for="v in a.values" :key="v.id" class="value">
-              <input v-model="selected[a.id]" type="checkbox" :value="v.id" />
-              <span>{{ v.name }}</span>
-              <span v-if="v.priceExtra && Number(v.priceExtra) !== 0" class="price-extra">
-                ({{ Number(v.priceExtra) > 0 ? '+' : '' }}{{ formatIdr(v.priceExtra) }})
-              </span>
-            </label>
-            <button type="button" class="link-btn" @click="selected[a.id] = a.values.map((v) => v.id)">all</button>
-            <button type="button" class="link-btn" @click="selected[a.id] = []">clear</button>
+            <v-checkbox
+              v-for="v in a.values"
+              :key="v.id"
+              v-model="selected[a.id]"
+              :value="v.id"
+              density="compact"
+              hide-details
+              class="value"
+            >
+              <template #label>
+                <span>{{ v.name }}</span>
+                <span v-if="v.priceExtra && Number(v.priceExtra) !== 0" class="price-extra ml-1">
+                  ({{ Number(v.priceExtra) > 0 ? '+' : '' }}{{ formatIdr(v.priceExtra) }})
+                </span>
+              </template>
+            </v-checkbox>
+            <v-btn size="small" variant="text" color="primary" class="text-none set-btn" @click="selected[a.id] = a.values.map((v) => v.id)">All</v-btn>
+            <v-btn size="small" variant="text" color="primary" class="text-none set-btn" @click="selected[a.id] = []">Clear</v-btn>
           </div>
         </div>
         <div class="wp-toolbar mt-3">
@@ -421,37 +433,20 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
 }
 
 .value {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  flex: 0 0 auto;
   font-size: 13px;
-  cursor: pointer;
 }
 
-.value input {
-  accent-color: var(--erp-primary);
+.set-btn {
+  min-width: 0;
+  padding: 0 8px;
+  font-size: 12px;
+  letter-spacing: 0;
 }
 
 .price-extra {
   font-size: 12px;
   color: var(--erp-primary-hover);
   font-weight: 500;
-}
-
-.link-btn {
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: 12px;
-  color: var(--erp-primary-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.link-btn:focus-visible,
-.value input:focus-visible {
-  outline: 2px solid var(--erp-focus-ring);
-  outline-offset: 2px;
 }
 </style>

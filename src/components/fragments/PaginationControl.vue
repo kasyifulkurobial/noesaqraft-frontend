@@ -21,9 +21,6 @@ const emit = defineEmits<{
   (e: 'change', payload: { page: number; limit: number }): void;
 }>();
 
-// Unique per instance so several tables on one page keep their labels
-const sizeId = `erp-page-size-${Math.random().toString(36).slice(2, 9)}`;
-
 const totalPages = computed(() => Math.max(1, Math.ceil(props.total / props.limit)));
 
 const startItem = computed(() => {
@@ -41,9 +38,9 @@ function onPageChange(newPage: number) {
   emit('change', { page: newPage, limit: props.limit });
 }
 
-function onPageSizeChange(e: Event) {
-  const target = e.target as HTMLSelectElement;
-  const newLimit = parseInt(target.value, 10);
+function onPageSizeChange(value: number | string | null) {
+  const newLimit = Number(value);
+  if (!Number.isFinite(newLimit) || newLimit <= 0 || newLimit === props.limit) return;
   emit('update:limit', newLimit);
   emit('update:page', 1);
   emit('change', { page: 1, limit: newLimit });
@@ -58,44 +55,47 @@ function onPageSizeChange(e: Event) {
 
     <div class="pagination-controls">
       <div class="page-size-selector">
-        <label :for="sizeId" class="size-label">Per page:</label>
-        <select
-          :id="sizeId"
-          :value="limit"
-          :disabled="disabled"
+        <span class="size-label" aria-hidden="true">Per page:</span>
+        <v-select
           class="size-select"
-          @change="onPageSizeChange"
-        >
-          <option v-for="size in pageSizeOptions" :key="size" :value="size">
-            {{ size }}
-          </option>
-        </select>
+          :model-value="limit"
+          :items="pageSizeOptions"
+          :disabled="disabled"
+          :menu-props="{ location: 'top' }"
+          aria-label="Per page"
+          density="compact"
+          hide-details
+          single-line
+          @update:model-value="onPageSizeChange"
+        />
       </div>
 
       <div class="page-nav">
-        <button
-          type="button"
+        <v-btn
           class="nav-btn"
+          icon="mdi-chevron-left"
+          size="small"
+          variant="outlined"
           :disabled="page <= 1 || disabled"
           title="Previous page"
+          aria-label="Previous page"
           @click="onPageChange(page - 1)"
-        >
-          <v-icon icon="mdi-chevron-left" size="18" />
-        </button>
+        />
 
         <span class="page-indicator">
           {{ page }} / {{ totalPages }}
         </span>
 
-        <button
-          type="button"
+        <v-btn
           class="nav-btn"
+          icon="mdi-chevron-right"
+          size="small"
+          variant="outlined"
           :disabled="page >= totalPages || disabled"
           title="Next page"
+          aria-label="Next page"
           @click="onPageChange(page + 1)"
-        >
-          <v-icon icon="mdi-chevron-right" size="18" />
-        </button>
+        />
       </div>
     </div>
   </div>
@@ -106,6 +106,8 @@ function onPageSizeChange(e: Event) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
   padding: 10px 16px;
   background-color: var(--erp-surface);
   border-top: 1px solid var(--erp-border);
@@ -127,21 +129,25 @@ function onPageSizeChange(e: Event) {
 
 .size-label {
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .size-select {
-  border: 1px solid var(--erp-border);
-  border-radius: 6px;
-  padding: 3px 8px;
+  --v-input-control-height: 30px;
+  flex: 0 0 auto;
+  width: 84px;
   font-size: 12px;
-  background-color: var(--erp-surface);
-  color: var(--erp-text-primary);
-  outline: none;
-  cursor: pointer;
 }
 
-.size-select:focus {
-  border-color: var(--erp-primary);
+.size-select :deep(.v-field) {
+  --v-field-input-padding-top: 4px;
+  --v-field-input-padding-bottom: 4px;
+  background-color: var(--erp-surface);
+}
+
+.size-select :deep(.v-field__input) {
+  min-height: 30px;
+  font-size: 12px;
 }
 
 .page-nav {
@@ -150,28 +156,10 @@ function onPageSizeChange(e: Event) {
   gap: 8px;
 }
 
-.nav-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.nav-btn.v-btn {
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  border: 1px solid var(--erp-border);
-  background-color: var(--erp-surface);
-  color: var(--erp-text-primary);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.nav-btn:hover:not(:disabled) {
-  background-color: var(--erp-hover);
-  border-color: var(--erp-primary);
-}
-
-.nav-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
 }
 
 .page-indicator {

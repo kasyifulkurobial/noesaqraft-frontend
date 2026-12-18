@@ -293,11 +293,11 @@ onMounted(() => {
             </div>
             <div>
               <dt>Reference purchase price</dt>
-              <dd>{{ productsStore.formatIDR(product.purchasePrice) }} <span class="wp-muted">per {{ product.purchaseUomSymbol || product.baseUomSymbol }}</span></dd>
+              <dd>{{ product.purchasePrice === null ? '—' : productsStore.formatIDR(product.purchasePrice) }} <span v-if="product.purchasePrice !== null" class="wp-muted">per {{ product.purchaseUomSymbol || product.baseUomSymbol }}</span></dd>
             </div>
             <div v-if="product.productType === 'GOODS'">
               <dt>Average cost (AVCO)</dt>
-              <dd>{{ productsStore.formatIDR(product.averageCost ?? 0) }} <span class="wp-muted">per {{ product.baseUomSymbol }}</span></dd>
+              <dd>{{ product.averageCost === null ? '—' : productsStore.formatIDR(product.averageCost ?? 0) }} <span v-if="product.averageCost !== null" class="wp-muted">per {{ product.baseUomSymbol }}</span></dd>
             </div>
             <div><dt>Currency</dt><dd>{{ product.currencyCode }}</dd></div>
             <div><dt>Sales</dt><dd>{{ product.canBeSold ? 'Can be sold' : 'Not sold' }}</dd></div>

@@ -240,7 +240,7 @@ onMounted(() => {
         <span v-else class="wp-muted">—</span>
       </template>
       <template #cell:salePrice="{ item }"><span class="wp-num">{{ productsStore.formatIDR(item.salePrice) }}</span></template>
-      <template #cell:purchasePrice="{ item }"><span class="wp-num wp-muted">{{ productsStore.formatIDR(item.purchasePrice) }}</span></template>
+      <template #cell:purchasePrice="{ item }"><span class="wp-num wp-muted">{{ item.purchasePrice === null ? '—' : productsStore.formatIDR(item.purchasePrice) }}</span></template>
       <template #cell:baseUomSymbol="{ item }">{{ item.baseUomSymbol }}</template>
       <template #cell:isActive="{ item }"><ErpStatusChip :status="item.isActive ? 'active' : 'archived'" /></template>
 

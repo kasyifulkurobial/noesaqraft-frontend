@@ -88,8 +88,10 @@ export interface ProductListItemDto {
   purchaseUomId: string | null;
   purchaseUomSymbol: string | null;
   salePrice: string; // Serialized Decimal string e.g. "1250000.00"
-  purchasePrice: string; // Serialized Decimal string e.g. "950000.00"
-  averageCost?: string; // Serialized Decimal string e.g. "950000.00" per Base UoM (Phase 18.4b)
+  /** Serialized Decimal string e.g. "950000.00"; null for a user who may not see product costs (products.read only) */
+  purchasePrice: string | null;
+  /** Serialized Decimal string per Base UoM (Phase 18.4b); null for a user who may not see product costs */
+  averageCost?: string | null;
   purchasePolicy?: PurchaseBillingPolicy; // ORDERED or RECEIVED (Phase 18.4d)
   salesInvoicePolicy?: SalesInvoicePolicy; // ORDERED or DELIVERED (Odoo 19 sale.invoice_policy)
   /** Landed cost product (Phase 18.10): its vendor bill lines can be spread over receipts */
@@ -181,7 +183,7 @@ export interface BarcodeLookupResultDto {
   baseUomId: string;
   baseUomSymbol: string;
   salePrice: string;
-  purchasePrice: string;
+  purchasePrice: string | null;
   packagingId: string | null;
   packagingName: string | null;
   packagingQuantity: string | null;

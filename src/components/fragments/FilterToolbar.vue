@@ -16,7 +16,8 @@ const emit = defineEmits<{
   (e: 'change', value: string): void;
 }>();
 
-function selectFilter(id: string) {
+function selectFilter(id: string | null | undefined) {
+  if (!id) return;
   emit('update:modelValue', id);
   emit('change', id);
 }
@@ -24,23 +25,31 @@ function selectFilter(id: string) {
 
 <template>
   <div class="erp-filter-toolbar">
-    <div class="filter-chips-container" role="group" aria-label="Filter">
-      <button
+    <v-btn-toggle
+      class="filter-chips-container"
+      :model-value="modelValue"
+      mandatory
+      divided
+      density="compact"
+      variant="text"
+      color="primary"
+      rounded="md"
+      aria-label="Filter"
+      @update:model-value="selectFilter"
+    >
+      <v-btn
         v-for="opt in options"
         :key="opt.id"
-        type="button"
-        class="filter-chip"
-        :class="{ active: modelValue === opt.id }"
+        :value="opt.id"
+        class="filter-chip text-none"
+        :prepend-icon="opt.icon"
+        :height="34"
         :aria-pressed="modelValue === opt.id"
-        @click="selectFilter(opt.id)"
       >
-        <v-icon v-if="opt.icon" :icon="opt.icon" size="15" class="chip-icon" />
         <span class="chip-label">{{ opt.label }}</span>
-        <span v-if="opt.badge !== undefined" class="chip-badge">
-          {{ opt.badge }}
-        </span>
-      </button>
-    </div>
+        <span v-if="opt.badge !== undefined" class="chip-badge">{{ opt.badge }}</span>
+      </v-btn>
+    </v-btn-toggle>
 
     <div v-if="$slots.append" class="filter-actions">
       <slot name="append" />
@@ -60,63 +69,44 @@ function selectFilter(id: string) {
 }
 
 .filter-chips-container {
-  display: inline-flex;
-  align-items: stretch;
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-radius-md, 8px);
-  background-color: var(--erp-surface);
-  overflow: hidden;
   height: 38px;
+  border: 1px solid var(--erp-border);
+  background-color: var(--erp-surface);
   box-sizing: border-box;
+  overflow: hidden;
 }
 
-.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
+.filter-chips-container .filter-chip.v-btn {
   padding: 0 14px;
+  border-radius: 0;
   font-size: 13px;
   font-weight: 500;
   color: var(--erp-text-secondary);
-  background: transparent;
-  border: none;
-  border-right: 1px solid var(--erp-divider);
-  cursor: pointer;
   white-space: nowrap;
-  box-sizing: border-box;
 }
 
-.filter-chip:last-child {
-  border-right: none;
-}
-
-.filter-chip:hover {
+.filter-chips-container .filter-chip.v-btn:hover {
   background-color: var(--erp-hover);
   color: var(--erp-text-primary);
 }
 
-.filter-chip:focus-visible {
-  outline: 2px solid var(--erp-focus-ring);
-  outline-offset: -2px;
+.filter-chip :deep(.v-icon) {
+  color: var(--erp-text-muted);
 }
 
-.filter-chip.active {
+.filter-chips-container .filter-chip.v-btn.v-btn--active {
   background-color: var(--erp-primary-soft);
   color: var(--erp-text-primary);
   font-weight: 600;
 }
 
-.chip-icon {
-  color: var(--erp-text-muted);
-}
-
-.filter-chip.active .chip-icon {
+.filter-chip.v-btn--active :deep(.v-icon) {
   color: var(--erp-link);
 }
 
 .chip-badge {
   min-width: 18px;
+  margin-left: 6px;
   padding: 0 5px;
   border-radius: 9px;
   background-color: var(--erp-disabled-bg);
@@ -128,7 +118,7 @@ function selectFilter(id: string) {
   font-variant-numeric: tabular-nums;
 }
 
-.filter-chip.active .chip-badge {
+.filter-chip.v-btn--active .chip-badge {
   background-color: var(--erp-surface);
   color: var(--erp-text-primary);
 }
@@ -164,9 +154,6 @@ function selectFilter(id: string) {
   .filter-actions {
     margin-left: 0;
     width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 8px;
   }
 
   .filter-actions :deep(.erp-search-field) {
@@ -182,7 +169,6 @@ function selectFilter(id: string) {
 @media (max-width: 480px) {
   .filter-actions {
     flex-wrap: wrap;
-    gap: 8px;
   }
 
   .filter-actions :deep(.erp-search-field) {
@@ -197,7 +183,6 @@ function selectFilter(id: string) {
 
   .filter-actions :deep(.view-btn) {
     flex: 1 1 0;
-    text-align: center;
     justify-content: center;
   }
 }

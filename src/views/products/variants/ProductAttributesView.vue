@@ -213,38 +213,62 @@ async function confirmDelete() {
           <span v-if="v.priceExtra && Number(v.priceExtra) !== 0" class="price-extra ml-1">
             {{ Number(v.priceExtra) > 0 ? '+' : '' }}{{ productsStore.formatIDR(v.priceExtra) }}
           </span>
-          <button
+          <v-btn
             v-if="canUpdate"
-            type="button"
+            icon="mdi-pencil-outline"
+            size="x-small"
+            density="compact"
+            variant="text"
             class="chip-btn"
             :aria-label="`Edit ${v.name}`"
             title="Edit value"
             @click="openEditValue(item, v)"
-          >
-            <v-icon icon="mdi-pencil-outline" size="13" />
-          </button>
-          <button
+          />
+          <v-btn
             v-if="canArchive"
-            type="button"
-            class="chip-btn chip-btn--danger"
+            icon="mdi-close"
+            size="x-small"
+            density="compact"
+            variant="text"
+            color="error"
+            class="chip-btn"
             :aria-label="`Delete ${v.name}`"
             title="Delete value"
             @click="askDeleteValue(item, v)"
-          >
-            <v-icon icon="mdi-close" size="13" />
-          </button>
+          />
         </span>
       </template>
       <template #cell:add="{ item }">
         <div v-if="canCreate" class="add">
-          <input v-model="slot(item.id).name" class="mini" placeholder="Name" :aria-label="`New ${item.name} value`" maxlength="60" />
-          <input v-model="slot(item.id).code" class="mini code" placeholder="Code" :aria-label="`New ${item.name} value code`" maxlength="10" />
-          <input
+          <v-text-field
+            v-model="slot(item.id).name"
+            class="mini"
+            placeholder="Name"
+            :aria-label="`New ${item.name} value`"
+            maxlength="60"
+            variant="outlined"
+            density="compact"
+            hide-details
+          />
+          <v-text-field
+            v-model="slot(item.id).code"
+            class="mini code"
+            placeholder="Code"
+            :aria-label="`New ${item.name} value code`"
+            maxlength="10"
+            variant="outlined"
+            density="compact"
+            hide-details
+          />
+          <v-text-field
             v-model="slot(item.id).priceExtra"
             class="mini extra"
             type="number"
             placeholder="+Price"
             :aria-label="`Extra price for ${item.name}`"
+            variant="outlined"
+            density="compact"
+            hide-details
             @keydown.enter="addValue(item)"
           />
           <v-btn size="small" variant="outlined" color="primary" class="text-none" @click="addValue(item)">Add</v-btn>
@@ -332,29 +356,7 @@ async function confirmDelete() {
 }
 
 .chip-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-left: 4px;
-  padding: 1px;
-  border: none;
-  background: transparent;
-  color: var(--erp-text-secondary);
-  cursor: pointer;
-  border-radius: 3px;
-}
-
-.chip-btn:hover {
-  color: var(--erp-text-primary);
-}
-
-.chip-btn--danger:hover {
-  color: var(--erp-status-danger);
-}
-
-.chip-btn:focus-visible {
-  outline: 2px solid var(--erp-focus-ring);
-  outline-offset: 1px;
+  margin-left: 2px;
 }
 
 .add {
@@ -364,25 +366,15 @@ async function confirmDelete() {
 }
 
 .mini {
-  width: 96px;
-  padding: 4px 8px;
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-radius-sm);
-  font: inherit;
-  font-size: 13px;
-  color: var(--erp-text-primary);
+  flex: 0 0 auto;
+  width: 110px;
 }
 
 .mini.code {
-  width: 66px;
+  width: 84px;
 }
 
 .mini.extra {
-  width: 82px;
-}
-
-.mini:focus-visible {
-  outline: 2px solid var(--erp-focus-ring);
-  outline-offset: 1px;
+  width: 104px;
 }
 </style>
