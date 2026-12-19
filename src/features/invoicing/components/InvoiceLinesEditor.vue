@@ -137,7 +137,7 @@ function onProduct(key: number, productId: string | null) {
 <template>
   <div>
     <div class="lines-scroll">
-      <table class="lines-table">
+      <v-table class="wp-table lines-table">
         <thead>
           <tr>
             <th class="seq">#</th>
@@ -297,7 +297,7 @@ function onProduct(key: number, productId: string | null) {
             <td v-if="!linked" />
           </tr>
         </tfoot>
-      </table>
+      </v-table>
     </div>
     <v-btn v-if="!linked" variant="text" color="primary" prepend-icon="mdi-plus" class="text-none mt-2" @click="addLine">Add line</v-btn>
     <p class="hint">
@@ -317,25 +317,12 @@ function onProduct(key: number, productId: string | null) {
 }
 
 .lines-table {
-  width: 100%;
-  min-width: 860px;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.lines-table th {
-  background-color: var(--erp-primary-soft);
-  color: var(--erp-text-secondary);
-  font-weight: 600;
-  text-align: left;
-  padding: 10px 12px;
-  white-space: nowrap;
-}
-
-.lines-table td {
-  padding: 8px 12px;
-  border-top: 1px solid var(--erp-divider);
-  vertical-align: top;
+  /* look comes from .wp-table (styles/workspace-pages.css) */
+  --wp-min-width: 860px;
+  --wp-td-pad: 8px 12px;
+  --wp-td-valign: top;
+  --wp-foot-weight: 400;
+  --wp-foot-bg: transparent;
 }
 
 .seq {

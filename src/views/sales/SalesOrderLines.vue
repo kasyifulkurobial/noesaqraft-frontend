@@ -475,7 +475,7 @@ function handleFieldChange() {
 <template>
   <div class="sales-lines">
     <div class="wp-table-scroll">
-      <table class="wp-table lines-table" :class="{ editable: !readonly }">
+      <v-table class="wp-table lines-table" :class="{ editable: !readonly }">
         <thead>
           <tr>
             <th class="col-seq">No.</th>
@@ -808,7 +808,7 @@ function handleFieldChange() {
             </tr>
           </template>
         </tbody>
-      </table>
+      </v-table>
     </div>
 
     <div v-if="!readonly" class="d-flex align-center gap-2 mt-3">
@@ -827,17 +827,10 @@ function handleFieldChange() {
 
 <style scoped>
 .lines-table.editable {
-  min-width: 1340px;
-}
-
-.lines-table.editable th,
-.lines-table.editable td {
-  padding-left: 6px;
-  padding-right: 6px;
-}
-
-.lines-table.editable td {
-  vertical-align: top;
+  --wp-min-width: 1340px;
+  --wp-th-pad: 10px 6px;
+  --wp-td-pad: 9px 6px;
+  --wp-td-valign: top;
 }
 
 .col-product {

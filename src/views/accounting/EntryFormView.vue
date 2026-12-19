@@ -235,7 +235,7 @@ function stayOnForm() {
       <section class="wp-card" aria-label="Journal lines">
         <h2 class="wp-section-title">Lines</h2>
         <div class="wp-table-scroll">
-          <table class="wp-table editor">
+          <v-table class="wp-table editor">
             <thead>
               <tr>
                 <th style="width: 26%">Account *</th>
@@ -273,7 +273,7 @@ function stayOnForm() {
                 <td />
               </tr>
             </tfoot>
-          </table>
+          </v-table>
         </div>
         <p class="balance mt-3" :class="difference === 0 && totalDebit > 0 ? 'wp-ok' : 'wp-negative'" role="status">
           {{ difference === 0 && totalDebit > 0 ? 'Balanced' : difference === 0 ? 'Enter the debit and credit amounts' : `Difference of ${formatIdr(Math.abs(difference) / 100)} on the ${difference > 0 ? 'debit' : 'credit'} side. The draft can be saved, but only a balanced entry can be posted.` }}
@@ -301,11 +301,8 @@ function stayOnForm() {
 }
 
 .editor {
-  min-width: 860px;
-}
-
-.editor td {
-  padding: 6px 8px;
+  --wp-min-width: 860px;
+  --wp-td-pad: 6px 8px;
 }
 
 .num-input :deep(input) {
@@ -313,7 +310,8 @@ function stayOnForm() {
   font-variant-numeric: tabular-nums;
 }
 
-.error-row td {
+/* :root and the full chain outrank the shared v-table cell rules */
+:root .v-table.editor .error-row > td {
   border-top: none;
   padding-top: 0;
   font-size: 12px;

@@ -315,7 +315,7 @@ function removeLine(index: number) {
 <template>
   <div class="purchase-order-lines">
     <div class="wp-table-scroll">
-      <table class="wp-table lines-table" :class="{ editable: !readonly }">
+      <v-table class="wp-table lines-table" :class="{ editable: !readonly }">
         <thead>
           <tr>
             <th class="col-seq">#</th>
@@ -547,7 +547,7 @@ function removeLine(index: number) {
             </td>
           </tr>
         </tbody>
-      </table>
+      </v-table>
     </div>
 
     <v-btn v-if="!readonly" variant="text" color="primary" prepend-icon="mdi-plus" class="text-none mt-2" @click="addLine">Add line</v-btn>
@@ -556,17 +556,10 @@ function removeLine(index: number) {
 
 <style scoped>
 .lines-table.editable {
-  min-width: 1260px;
-}
-
-.lines-table.editable th,
-.lines-table.editable td {
-  padding-left: 6px;
-  padding-right: 6px;
-}
-
-.lines-table.editable td {
-  vertical-align: top;
+  --wp-min-width: 1260px;
+  --wp-th-pad: 10px 6px;
+  --wp-td-pad: 9px 6px;
+  --wp-td-valign: top;
 }
 
 .col-seq {

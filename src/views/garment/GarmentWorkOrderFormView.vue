@@ -82,7 +82,7 @@ async function save() {
     </section>
     <section v-if="model" class="wp-card" aria-label="Plan per variant">
       <h2 class="wp-section-title">Plan per variant</h2>
-      <table class="wp-table">
+      <v-table class="wp-table">
         <thead><tr><th>Variant</th><th>SKU</th><th class="wp-num" style="width: 160px">Planned (pcs)</th></tr></thead>
         <tbody>
           <tr v-for="v in variants" :key="v.productId">
@@ -91,7 +91,7 @@ async function save() {
             <td class="wp-num"><input v-model.number="planned[v.productId]" class="qty" type="number" min="0" step="1" :aria-label="`Planned ${v.label}`" /></td>
           </tr>
         </tbody>
-      </table>
+      </v-table>
     </section>
   </div>
 </template>

@@ -272,7 +272,7 @@ function confirmDiscard() {
         <section class="wp-card mb-4" aria-label="Components">
           <h2 class="wp-section-title">Components</h2>
           <div class="wp-table-scroll">
-            <table class="wp-table">
+            <v-table class="wp-table">
               <thead>
                 <tr><th>Component</th><th>To consume</th><th v-if="workable">Reserved</th><th>{{ order.status === 'DONE' ? 'Consumed' : workable ? 'Used' : 'Available' }}</th><th v-if="order.status === 'DONE'">Cost</th></tr>
               </thead>
@@ -295,14 +295,14 @@ function confirmDiscard() {
                   <td v-if="order.status === 'DONE'">{{ formatIdr(c.totalCost) }}</td>
                 </tr>
               </tbody>
-            </table>
+            </v-table>
           </div>
         </section>
 
         <section v-if="order.workOrders.length" class="wp-card mb-4" aria-label="Work orders">
           <h2 class="wp-section-title">Work orders</h2>
           <div class="wp-table-scroll">
-            <table class="wp-table">
+            <v-table class="wp-table">
               <thead><tr><th>Operation</th><th>Work center</th><th>Planned</th><th>Actual</th><th>Status</th><th /></tr></thead>
               <tbody>
                 <tr v-for="w in order.workOrders" :key="w.id">
@@ -325,7 +325,7 @@ function confirmDiscard() {
                   </td>
                 </tr>
               </tbody>
-            </table>
+            </v-table>
           </div>
           <p v-if="workable && pendingWorkOrders" class="wp-hint mt-2">Finish every work order before marking the order done. The minutes worked set the labor cost.</p>
         </section>
@@ -333,7 +333,7 @@ function confirmDiscard() {
         <section v-if="order.scraps.length" class="wp-card mb-4" aria-label="Scrap">
           <h2 class="wp-section-title">Scrapped during the order</h2>
           <div class="wp-table-scroll">
-            <table class="wp-table">
+            <v-table class="wp-table">
               <thead><tr><th>Component</th><th>Quantity</th><th>Reason</th><th>Scrap order</th><th>Loss</th></tr></thead>
               <tbody>
                 <tr v-for="x in order.scraps" :key="x.id">
@@ -344,7 +344,7 @@ function confirmDiscard() {
                   <td>{{ formatIdr(x.totalCost) }}</td>
                 </tr>
               </tbody>
-            </table>
+            </v-table>
           </div>
           <p class="wp-hint mt-2">Scrap is a loss posted by Inventory; it is not part of the cost of the finished goods.</p>
         </section>
@@ -352,7 +352,7 @@ function confirmDiscard() {
         <section v-if="order.byProducts.length" class="wp-card mb-4" aria-label="By-products">
           <h2 class="wp-section-title">By-products</h2>
           <div class="wp-table-scroll">
-            <table class="wp-table">
+            <v-table class="wp-table">
               <thead><tr><th>Product</th><th>Planned</th><th v-if="order.status === 'DONE'">Produced</th><th>Cost share</th><th v-if="order.status === 'DONE'">Cost</th></tr></thead>
               <tbody>
                 <tr v-for="b in order.byProducts" :key="b.id">
@@ -363,7 +363,7 @@ function confirmDiscard() {
                   <td v-if="order.status === 'DONE'">{{ formatIdr(b.totalCost) }}</td>
                 </tr>
               </tbody>
-            </table>
+            </v-table>
           </div>
         </section>
 

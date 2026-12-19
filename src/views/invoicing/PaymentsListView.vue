@@ -88,7 +88,7 @@ const columns: DataTableColumn[] = [
     <div v-if="hasLink" class="link-filter mb-3">
       <v-icon icon="mdi-link-variant" size="16" />
       <span>Showing linked payments</span>
-      <button type="button" class="link-clear" @click="router.replace({ path: route.path })">Clear filter</button>
+      <v-btn variant="text" class="link-btn link-clear" @click="router.replace({ path: route.path })">Clear filter</v-btn>
     </div>
     <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{ list.error.value }}</v-alert>
 
@@ -109,14 +109,14 @@ const columns: DataTableColumn[] = [
       <template #cell:paymentNumber="{ item }"><span class="doc">{{ item.paymentNumber }}</span></template>
       <template #cell:paymentDate="{ item }">{{ formatDate(item.paymentDate) }}</template>
       <template #cell:partnerName="{ item }">
-        <button
+        <v-btn
           v-if="item.partnerId"
-          type="button"
+          variant="text"
           class="link-btn"
           @click.stop="openContact(item.partnerId, item.partnerName)"
         >
           {{ item.partnerName }}
-        </button>
+        </v-btn>
         <span v-else>{{ item.partnerName }}</span>
       </template>
       <template #cell:method="{ item }">{{ METHOD_LABELS[item.method as keyof typeof METHOD_LABELS] }}</template>
@@ -189,20 +189,7 @@ const columns: DataTableColumn[] = [
   color: var(--erp-text-secondary);
 }
 
-.link-clear {
-  background: none;
-  border: none;
-  padding: 0;
+.v-btn.link-clear {
   font-size: 13px;
-  font-weight: 600;
-  color: var(--erp-primary-hover);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.link-clear:focus-visible {
-  outline: 2px solid var(--erp-focus-ring);
-  outline-offset: 2px;
 }
 </style>

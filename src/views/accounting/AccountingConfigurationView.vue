@@ -137,9 +137,9 @@ async function savePolicy() {
           <v-btn size="small" color="primary" elevation="0" class="text-none" :loading="savingJournal === item.id" @click="saveRename(item)">Save</v-btn>
           <v-btn size="small" variant="text" class="text-none" @click="editing = null">Discard</v-btn>
         </div>
-        <button v-else type="button" class="rename" :disabled="!canManage" @click="startRename(item)">
+        <v-btn v-else variant="text" class="rename" :ripple="false" :disabled="!canManage" @click="startRename(item)">
           {{ item.name }}<v-icon v-if="canManage" icon="mdi-pencil-outline" size="14" class="ml-1" />
-        </button>
+        </v-btn>
       </template>
       <template #cell:type="{ item }">{{ TYPE_LABELS[item.type as JournalConfigDto['type']] }}</template>
       <template #cell:defaultAccountCode="{ item }">
@@ -228,23 +228,24 @@ async function savePolicy() {
   gap: 8px;
 }
 
-.rename {
-  background: none;
-  border: none;
+.v-btn.rename {
+  min-width: 0;
+  height: auto;
   padding: 0;
   font: inherit;
-  color: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-
-.rename:focus-visible {
-  outline: 2px solid var(--erp-focus-ring);
-  outline-offset: 2px;
+  letter-spacing: normal;
+  text-transform: none;
+  justify-content: flex-start;
   border-radius: 2px;
 }
 
-.rename:disabled {
-  cursor: default;
+.v-btn.rename > .v-btn__overlay {
+  display: none;
+}
+
+/* A journal that cannot be renamed reads as plain text, not as a greyed-out control */
+.v-btn.rename.v-btn--disabled {
+  opacity: 1;
+  color: inherit;
 }
 </style>

@@ -182,7 +182,7 @@ const currentStep = computed(() => (entry.value?.status === 'REVERSED' ? 'POSTED
       <section class="wp-card mb-4">
         <h2 class="wp-section-title">Lines</h2>
         <div class="wp-table-scroll">
-          <table class="wp-table">
+          <v-table class="wp-table">
             <thead>
               <tr><th>Account</th><th>Partner</th><th>Label</th><th class="wp-num">Debit</th><th class="wp-num">Credit</th></tr>
             </thead>
@@ -202,7 +202,7 @@ const currentStep = computed(() => (entry.value?.status === 'REVERSED' ? 'POSTED
                 <td class="wp-num">{{ formatIdr(entry.totalCredit) }}</td>
               </tr>
             </tfoot>
-          </table>
+          </v-table>
         </div>
       </section>
 

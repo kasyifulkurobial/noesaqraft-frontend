@@ -157,9 +157,8 @@ function loadSampleCsv(bank: 'BCA' | 'MANDIRI' | 'BRI') {
   }
 }
 
-function onCsvFileSelected(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
+function onCsvFileSelected(value: File | File[] | null | undefined) {
+  const file = Array.isArray(value) ? value[0] : value;
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
@@ -279,7 +278,7 @@ function openReconcile(row: StatementLineDto) {
     <section v-if="canReconcile && journalId" class="wp-card mb-4" aria-label="Record statement lines">
       <h2 class="wp-section-title">Record statement lines</h2>
       <div class="wp-table-scroll">
-        <table class="wp-table editor">
+        <v-table class="wp-table editor">
           <thead>
             <tr><th style="width: 160px">Date *</th><th>Description *</th><th style="width: 150px">Reference</th><th style="width: 150px">Bank line ID</th><th class="wp-num" style="width: 170px">Amount * (±)</th><th style="width: 48px" /></tr>
           </thead>
@@ -293,7 +292,7 @@ function openReconcile(row: StatementLineDto) {
               <td><v-btn icon="mdi-close" size="small" variant="text" :disabled="drafts.length <= 1" aria-label="Delete line" @click="drafts = drafts.filter((x) => x.key !== d.key)" /></td>
             </tr>
           </tbody>
-        </table>
+        </v-table>
       </div>
       <div class="wp-toolbar mt-3">
         <v-btn variant="text" color="primary" size="small" class="text-none" prepend-icon="mdi-plus" @click="drafts.push(blank(nextKey++))">Add a line</v-btn>
@@ -365,7 +364,17 @@ function openReconcile(row: StatementLineDto) {
           </div>
 
           <div class="d-flex flex-wrap align-center ga-2 mb-3">
-            <input type="file" accept=".csv,.txt" @change="onCsvFileSelected" />
+            <v-file-input
+              accept=".csv,.txt"
+              label="CSV file"
+              density="compact"
+              variant="outlined"
+              hide-details
+              prepend-icon=""
+              prepend-inner-icon="mdi-paperclip"
+              style="max-width: 360px"
+              @update:model-value="onCsvFileSelected"
+            />
             <v-spacer />
             <span class="text-caption text-medium-emphasis">Load sample:</span>
             <v-btn size="x-small" variant="tonal" class="text-none" @click="loadSampleCsv('BCA')">BCA Sample</v-btn>
@@ -390,7 +399,7 @@ function openReconcile(row: StatementLineDto) {
               </span>
             </div>
             <div class="wp-table-scroll" style="max-height: 220px">
-              <table class="wp-table">
+              <v-table class="wp-table">
                 <thead>
                   <tr>
                     <th>Date</th>
@@ -407,7 +416,7 @@ function openReconcile(row: StatementLineDto) {
                     <td class="wp-num" :class="{ 'wp-negative': pl.amount < 0 }">{{ formatIdr(pl.amount) }}</td>
                   </tr>
                 </tbody>
-              </table>
+              </v-table>
             </div>
           </div>
         </v-card-text>
@@ -457,11 +466,8 @@ function openReconcile(row: StatementLineDto) {
 
 <style scoped>
 .editor {
-  min-width: 860px;
-}
-
-.editor td {
-  padding: 6px 8px;
+  --wp-min-width: 860px;
+  --wp-td-pad: 6px 8px;
 }
 
 .num-input :deep(input) {

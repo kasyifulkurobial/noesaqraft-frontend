@@ -1090,7 +1090,7 @@ watch(() => route.path, loadTabData);
 
             <!-- Right: Clean Proportion Breakdown Table -->
             <div class="donut-breakdown-table">
-              <table class="wp-table">
+              <v-table class="wp-table">
                 <thead>
                   <tr>
                     <th style="width: 36px;"></th>
@@ -1126,7 +1126,7 @@ watch(() => route.path, loadTabData);
                     </td>
                   </tr>
                 </tbody>
-              </table>
+              </v-table>
             </div>
           </div>
 

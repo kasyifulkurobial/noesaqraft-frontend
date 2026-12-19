@@ -286,7 +286,7 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
         The Trial Balance is not balanced. Contact the system administrator before posting further.
       </v-alert>
       <div class="wp-table-scroll">
-        <table class="wp-table tb">
+        <v-table class="wp-table tb">
           <thead>
             <tr>
               <th rowspan="2">Account</th>
@@ -330,14 +330,14 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
               <td class="wp-num">{{ formatIdr(tbData.totals.closingCredit) }}</td>
             </tr>
           </tfoot>
-        </table>
+        </v-table>
       </div>
     </template>
 
     <!-- PROFIT & LOSS -->
     <template v-else-if="report === 'profit-loss' && plData">
       <div class="wp-table-scroll">
-        <table class="wp-table statement">
+        <v-table class="wp-table statement">
           <thead>
             <tr>
               <th>{{ formatDate(plData.dateFrom) }} – {{ formatDate(plData.dateTo) }}</th>
@@ -373,7 +373,7 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
               <td v-if="plData.compareFrom" class="wp-num">{{ formatIdr(plData.compareNetProfit) }}</td>
             </tr>
           </tfoot>
-        </table>
+        </v-table>
       </div>
     </template>
 
@@ -384,7 +384,7 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
       </v-alert>
       <div class="bs-grid">
         <div class="wp-table-scroll">
-          <table class="wp-table statement">
+          <v-table class="wp-table statement">
             <thead><tr><th>Assets as of {{ formatDate(bsData.asOf) }}</th><th class="wp-num">Amount</th></tr></thead>
             <tbody>
               <template v-for="g in grouped(bsData.assets)" :key="g.group">
@@ -396,10 +396,10 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
               </template>
             </tbody>
             <tfoot><tr><td>Total assets</td><td class="wp-num">{{ formatIdr(bsData.totalAssets) }}</td></tr></tfoot>
-          </table>
+          </v-table>
         </div>
         <div class="wp-table-scroll">
-          <table class="wp-table statement">
+          <v-table class="wp-table statement">
             <thead><tr><th>Liabilities and equity</th><th class="wp-num">Amount</th></tr></thead>
             <tbody>
               <template
@@ -430,7 +430,7 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
             <tfoot>
               <tr><td>Total liabilities and equity</td><td class="wp-num">{{ formatIdr(Number(bsData.totalLiabilities) + Number(bsData.totalEquity)) }}</td></tr>
             </tfoot>
-          </table>
+          </v-table>
         </div>
       </div>
     </template>
@@ -438,7 +438,7 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
     <!-- AGED RECEIVABLE & PAYABLE -->
     <template v-else-if="report === 'aged-balances' && agedData">
       <div class="wp-table-scroll">
-        <table class="wp-table tb">
+        <v-table class="wp-table tb">
           <thead>
             <tr>
               <th>Partner</th>
@@ -488,14 +488,14 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
               <td class="wp-num">{{ formatIdr(agedData.totals.amountDue) }}</td>
             </tr>
           </tfoot>
-        </table>
+        </v-table>
       </div>
     </template>
 
     <!-- PARTNER LEDGER -->
     <template v-else-if="report === 'partner-ledger' && plgData">
       <div class="wp-table-scroll">
-        <table class="wp-table tb">
+        <v-table class="wp-table tb">
           <thead>
             <tr>
               <th>Date</th>
@@ -539,7 +539,7 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
               <td class="wp-num">{{ formatIdr(plgData.totals.closingBalance) }}</td>
             </tr>
           </tfoot>
-        </table>
+        </v-table>
       </div>
     </template>
   </div>
@@ -547,11 +547,11 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
 
 <style scoped>
 .tb {
-  min-width: 900px;
+  --wp-min-width: 900px;
 }
 
 .statement {
-  min-width: 420px;
+  --wp-min-width: 420px;
 }
 
 .sub {

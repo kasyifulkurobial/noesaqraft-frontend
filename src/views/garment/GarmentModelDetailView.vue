@@ -162,7 +162,7 @@ const actions = computed<RecordAction[]>(() => {
         <EmptyState v-if="m.matrix.sizes.length === 0" icon="mdi-grid" title="No variants yet" description="Create the variants on the product template first." />
         <template v-else>
           <div ref="grid" class="wp-table-scroll">
-            <table class="wp-table matrix">
+            <v-table class="wp-table matrix">
               <thead>
                 <tr>
                   <th>{{ m.colorAttributeName ?? '' }}</th>
@@ -215,7 +215,7 @@ const actions = computed<RecordAction[]>(() => {
                   <td class="wp-num">{{ formatIdr(totalCents / 100) }}</td>
                 </tr>
               </tfoot>
-            </table>
+            </v-table>
           </div>
           <p class="wp-hint mt-2">Arrow keys and Enter move between cells. An empty size price uses the variant sales price. The server calculates the final total.</p>
           <div v-if="auth.hasPermission('garment.orders.create') && auth.hasPermission('sales.create')" class="order-row mt-3">
@@ -248,7 +248,12 @@ const actions = computed<RecordAction[]>(() => {
 
 <style scoped>
 .matrix {
-  min-width: 0;
+  --wp-min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.matrix :deep(table) {
   width: auto;
 }
 

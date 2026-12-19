@@ -134,7 +134,7 @@ function openInvoice(b: BillMatchDto) {
           <v-btn variant="text" color="primary" size="small" class="text-none" prepend-icon="mdi-shopping-outline" @click="openPurchaseOrder">Open PO</v-btn>
         </div>
         <div class="wp-table-scroll mt-3">
-          <table class="wp-table">
+          <v-table class="wp-table">
             <thead><tr><th>Product</th><th class="wp-num">Ordered</th><th class="wp-num">Received</th><th class="wp-num">Billed (posted)</th></tr></thead>
             <tbody>
               <tr v-for="l in poSummary.lines" :key="l.purchaseOrderLineId">
@@ -144,7 +144,7 @@ function openInvoice(b: BillMatchDto) {
                 <td class="wp-num">{{ qty(l.billed) }}</td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
       </section>
     </template>
@@ -201,7 +201,7 @@ function openInvoice(b: BillMatchDto) {
           </v-alert>
 
           <div class="wp-table-scroll mt-3">
-            <table class="wp-table lines">
+            <v-table class="wp-table lines">
               <thead>
                 <tr>
                   <th>Product</th>
@@ -247,7 +247,7 @@ function openInvoice(b: BillMatchDto) {
                   </tr>
                 </template>
               </tbody>
-            </table>
+            </v-table>
           </div>
           <p class="wp-hint mt-3">An approval is tied to the current quantities, prices and receipts. If any of them changes, the line needs a new approval.</p>
         </template>
@@ -295,10 +295,11 @@ function openInvoice(b: BillMatchDto) {
 }
 
 .lines {
-  min-width: 760px;
+  --wp-min-width: 760px;
 }
 
-.detail-row td {
+/* :root and the full chain outrank the shared v-table cell rules */
+:root .v-table.lines .detail-row > td {
   border-top: none;
   padding-top: 0;
 }

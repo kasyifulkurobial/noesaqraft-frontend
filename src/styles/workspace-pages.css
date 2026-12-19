@@ -109,14 +109,14 @@
   background-color: var(--erp-surface);
 }
 
-.wp-table {
+table.wp-table {
   width: 100%;
   min-width: 620px;
   border-collapse: collapse;
   font-size: 13px;
 }
 
-.wp-table th {
+table.wp-table th {
   background-color: var(--erp-primary-soft);
   color: var(--erp-text-secondary);
   font-weight: 600;
@@ -125,29 +125,96 @@
   white-space: nowrap;
 }
 
-.wp-table td {
+table.wp-table td {
   padding: 9px 12px;
   border-top: 1px solid var(--erp-divider);
   color: var(--erp-text-primary);
   vertical-align: middle;
 }
 
-.wp-table tfoot td,
-.wp-table .wp-total td {
+table.wp-table tfoot td,
+table.wp-table .wp-total td {
   font-weight: 700;
   border-top: 1px solid var(--erp-border);
   background-color: var(--erp-background);
 }
 
-.wp-table .wp-group td {
+table.wp-table .wp-group td {
   font-weight: 600;
   color: var(--erp-text-secondary);
   background-color: var(--erp-background);
 }
 
-.wp-table .wp-indent {
+table.wp-table .wp-indent {
   /* Same start as the column header (strict table alignment); hierarchy comes from the group rows */
   padding-left: 12px;
+}
+
+/*
+ * Vuetify <v-table class="wp-table"> variant: the same look as the plain .wp-table above, built on the Vuetify table.
+ * Vuetify sets cell height/padding/borders with long selectors, so these use :root plus the full path to win without
+ * !important. Pages tune it through custom properties on the table element:
+ *   --wp-min-width (620px)  --wp-th-pad (10px 12px)  --wp-td-pad (9px 12px)  --wp-td-valign (middle)  --wp-th-bg
+ *   --wp-foot-weight (700)  --wp-foot-bg (page background)
+ * Rows: tr.wp-total and tr.wp-group keep their meaning; <tfoot> rows are totals.
+ */
+.v-table.wp-table {
+  --v-table-header-height: auto;
+  --v-table-row-height: auto;
+  min-width: var(--wp-min-width, 620px);
+  background: transparent;
+  color: var(--erp-text-primary);
+  font-size: 13px;
+}
+
+.v-table.wp-table > .v-table__wrapper {
+  /* positioned so sr-only labels inside the table scroll with it instead of widening the page */
+  position: relative;
+}
+
+:root .v-table.wp-table > .v-table__wrapper > table > thead > tr > th {
+  height: auto;
+  padding: var(--wp-th-pad, 10px 12px);
+  background-color: var(--wp-th-bg, var(--erp-primary-soft));
+  color: var(--erp-text-secondary);
+  font-size: inherit;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 0;
+}
+
+:root .v-table.wp-table > .v-table__wrapper > table > tbody > tr > td,
+:root .v-table.wp-table > .v-table__wrapper > table > tbody > tr > th,
+:root .v-table.wp-table > .v-table__wrapper > table > tfoot > tr > td {
+  height: auto;
+  padding: var(--wp-td-pad, 9px 12px);
+  border-top: 1px solid var(--erp-divider);
+  border-bottom: 0;
+  vertical-align: var(--wp-td-valign, middle);
+}
+
+:root .v-table.wp-table > .v-table__wrapper > table > tbody > tr > th {
+  font-size: inherit;
+  text-align: left;
+}
+
+/* Weight, colour and fill sit on the row so a page's own cell rules (e.g. .total-label) still win */
+.v-table.wp-table > .v-table__wrapper > table > tfoot > tr,
+.v-table.wp-table > .v-table__wrapper > table > tbody > tr.wp-total {
+  font-weight: var(--wp-foot-weight, 700);
+  background-color: var(--wp-foot-bg, var(--erp-background));
+}
+
+:root .v-table.wp-table > .v-table__wrapper > table > tfoot > tr > td,
+:root .v-table.wp-table > .v-table__wrapper > table > tbody > tr.wp-total > td {
+  border-top: 1px solid var(--erp-border);
+}
+
+.v-table.wp-table > .v-table__wrapper > table > tbody > tr.wp-group {
+  font-weight: 600;
+  color: var(--erp-text-secondary);
+  background-color: var(--erp-background);
 }
 
 .wp-clickable {
@@ -360,10 +427,55 @@
   color: var(--erp-primary-hover, #0F4F9C);
 }
 
+/* Same link look when built on <v-btn variant="text" class="link-btn"> (Vuetify button metrics reset) */
+.v-btn.link-btn {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  font-size: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  border-radius: 2px;
+}
+
+.v-btn.link-btn .v-btn__overlay {
+  display: none;
+}
+
 .link-btn:focus-visible {
   outline: 2px solid var(--erp-focus-ring, #BFC9DA);
   outline-offset: 2px;
   border-radius: 2px;
+}
+
+/* <v-btn> used as a tile (KPI strips): drops Vuetify's button metrics, the page's own tile rules (.wp-stat, .stat) set the look */
+.v-btn.wp-btn-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  height: auto;
+  min-width: 0;
+  padding: 16px 20px;
+  border-radius: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+}
+
+.v-btn.wp-btn-tile > .v-btn__content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  white-space: normal;
+}
+
+.v-btn.wp-btn-tile > .v-btn__overlay {
+  display: none;
 }
 
 .product-link-btn {

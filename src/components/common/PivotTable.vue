@@ -40,7 +40,7 @@ const showTotalCol = computed(() => props.cols.length > 0);
 <template>
   <div v-if="rows.length === 0" class="wp-hint pivot-empty" role="status">{{ emptyText }}</div>
   <div v-else class="wp-table-scroll">
-    <table class="wp-table pivot">
+    <v-table class="wp-table pivot">
       <caption v-if="caption" class="sr-only">{{ caption }}</caption>
       <thead>
         <tr>
@@ -63,7 +63,7 @@ const showTotalCol = computed(() => props.cols.length > 0);
           <td v-if="showTotalCol" class="wp-num">{{ format(grand) }}</td>
         </tr>
       </tfoot>
-    </table>
+    </v-table>
   </div>
 </template>
 

@@ -35,7 +35,7 @@ const change = computed(() => {
         <section class="wp-card" aria-labelledby="monthly-title">
           <h2 id="monthly-title" class="wp-section-title">Revenue per month</h2>
           <div class="wp-table-scroll">
-            <table class="wp-table">
+            <v-table class="wp-table">
               <thead>
                 <tr><th>Month</th><th class="wp-num">Orders</th><th class="wp-num">Revenue</th></tr>
               </thead>
@@ -46,7 +46,7 @@ const change = computed(() => {
                   <td class="wp-num">{{ formatIdr(m.revenue) }}</td>
                 </tr>
               </tbody>
-            </table>
+            </v-table>
           </div>
         </section>
 
@@ -54,7 +54,7 @@ const change = computed(() => {
           <h2 id="customers-title" class="wp-section-title">Top customers</h2>
           <p v-if="!o.topCustomers.length" class="wp-hint">No confirmed orders in the last six months.</p>
           <div v-else class="wp-table-scroll">
-            <table class="wp-table">
+            <v-table class="wp-table">
               <thead>
                 <tr><th>Customer</th><th class="wp-num">Orders</th><th class="wp-num">Revenue</th></tr>
               </thead>
@@ -65,7 +65,7 @@ const change = computed(() => {
                   <td class="wp-num">{{ formatIdr(c.revenue) }}</td>
                 </tr>
               </tbody>
-            </table>
+            </v-table>
           </div>
         </section>
       </div>
@@ -81,6 +81,6 @@ const change = computed(() => {
 }
 
 .analytics-grid .wp-table {
-  min-width: 360px;
+  --wp-min-width: 360px;
 }
 </style>

@@ -12,7 +12,7 @@ import { useTabNavigation } from '@/composables/useTabNavigation';
 import { useAuthStore } from '@/stores/auth';
 import { projectsApi } from '@/features/projects/projects.service';
 import { PROJECT_STATUS } from '@/features/projects/projects.meta';
-import { formatDate } from '@/features/invoicing/invoicing.meta';
+import { formatDate } from '@/lib/date';
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -22,9 +22,19 @@ const search = ref('');
 const page = ref(1);
 const limit = ref(20);
 const customerId = computed(() => (route.query.customerId as string) || undefined);
-const list = useRequest(() => projectsApi.getProjects({ status: filter.value === 'all' ? undefined : filter.value, search: search.value.trim() || undefined, customerId: customerId.value, page: page.value, limit: limit.value }));
+const salesOrderId = computed(() => (route.query.salesOrderId as string) || undefined);
+const list = useRequest(() =>
+  projectsApi.getProjects({
+    status: filter.value === 'all' ? undefined : filter.value,
+    search: search.value.trim() || undefined,
+    customerId: customerId.value,
+    salesOrderId: salesOrderId.value,
+    page: page.value,
+    limit: limit.value,
+  }),
+);
 watch([filter, search], () => (page.value = 1));
-watch([filter, search, page, limit], () => list.run(), { immediate: true });
+watch([filter, search, page, limit, customerId, salesOrderId], () => list.run(), { immediate: true });
 
 const filters: FilterOption[] = [{ id: 'all', label: 'All' }, ...(Object.keys(PROJECT_STATUS) as ProjectStatus[]).map((s) => ({ id: s, label: PROJECT_STATUS[s].label }))];
 const columns: DataTableColumn[] = [
@@ -46,7 +56,7 @@ const openProject = (p: ProjectListItemDto) => open(`/projects/${p.id}`, p.title
       </template>
     </PageHeader>
     <FilterToolbar v-model="filter" :options="filters" class="mb-4">
-      <template #append><SearchField v-model="search" placeholder="Search title, number or customer…" /></template>
+      <template #append><SearchField v-model="search" placeholder="Search projects…" /></template>
     </FilterToolbar>
     <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{ list.error.value }}</v-alert>
     <DataTable
@@ -68,7 +78,7 @@ const openProject = (p: ProjectListItemDto) => open(`/projects/${p.id}`, p.title
       <template #cell:customerName="{ item }"><span class="wp-muted">{{ item.customerName }}</span></template>
       <template #cell:dueDate="{ item }">{{ formatDate(item.dueDate) }}</template>
       <template #cell:progress="{ item }">
-        <div class="bar" role="progressbar" :aria-valuenow="item.progress" aria-valuemin="0" aria-valuemax="100"><span :style="{ width: `${item.progress}%` }" /></div>
+        <div class="bar" role="progressbar" :aria-label="`Project progress: ${item.progress}%`" :aria-valuenow="item.progress" aria-valuemin="0" aria-valuemax="100"><span :style="{ width: `${item.progress}%` }" /></div>
         <span class="wp-muted">{{ item.doneTaskCount }}/{{ item.taskCount }} tasks</span>
       </template>
       <template #cell:status="{ item }"><ToneChip :tone="PROJECT_STATUS[item.status as ProjectStatus]" /></template>

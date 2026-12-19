@@ -25,7 +25,7 @@ const f = computed(() => forecast.data.value);
         A forecast needs confirmed orders in at least three of the last six months.
       </v-alert>
       <div class="wp-table-scroll">
-        <table class="wp-table">
+        <v-table class="wp-table">
           <thead>
             <tr><th>Month</th><th>Kind</th><th class="wp-num">Orders</th><th class="wp-num">Revenue</th></tr>
           </thead>
@@ -43,7 +43,7 @@ const f = computed(() => forecast.data.value);
               <td class="wp-num wp-strong">{{ formatIdr(p.revenue) }}</td>
             </tr>
           </tbody>
-        </table>
+        </v-table>
       </div>
     </section>
   </div>

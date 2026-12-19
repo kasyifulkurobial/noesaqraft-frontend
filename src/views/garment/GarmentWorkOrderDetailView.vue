@@ -140,7 +140,7 @@ const actions = computed<RecordAction[]>(() => {
 
       <section class="wp-card mb-4" aria-label="Variants">
         <h2 class="wp-section-title">Variants, {{ formatQty(w.completedQuantity) }} / {{ formatQty(w.plannedQuantity) }} pcs</h2>
-        <table class="wp-table">
+        <v-table class="wp-table">
           <thead><tr><th>Variant</th><th class="wp-num">Planned</th><th class="wp-num">Completed</th><th v-if="canProgress" class="wp-num" style="width: 150px">Add completed</th></tr></thead>
           <tbody>
             <tr v-for="l in w.lines" :key="l.id">
@@ -179,7 +179,7 @@ const actions = computed<RecordAction[]>(() => {
               </td>
             </tr>
           </tbody>
-        </table>
+        </v-table>
         <div v-if="canProgress" class="wp-toolbar mt-3">
           <v-text-field v-model="note" label="Progress note *" placeholder="Sewing batch 1 done" density="compact" variant="outlined" hide-details class="wp-grow" maxlength="500" />
           <v-btn color="primary" elevation="0" class="text-none" :loading="busy" :disabled="Boolean(progressProblem)" :title="progressProblem ?? undefined" @click="saveProgress">Log progress</v-btn>

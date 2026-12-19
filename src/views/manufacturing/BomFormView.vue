@@ -279,7 +279,7 @@ function confirmDiscard() {
       <section v-if="detail && revisions.length" class="wp-card mb-4" aria-label="Revisions">
         <h2 class="wp-section-title">Revisions (now revision {{ detail.revision }})</h2>
         <div class="wp-table-scroll">
-          <table class="wp-table">
+          <v-table class="wp-table">
             <thead><tr><th>Revision</th><th>Saved over on</th><th>By</th><th>Components</th><th /></tr></thead>
             <tbody>
               <tr v-for="r in revisions" :key="r.id">
@@ -290,7 +290,7 @@ function confirmDiscard() {
                 <td><v-btn v-if="canManage" size="small" variant="outlined" class="text-none" :loading="restoring === r.id" :disabled="dirty || Boolean(restoring)" @click="restore(r)">Restore as new revision</v-btn></td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
         <p class="wp-hint mt-2">Orders keep the revision they were planned with; restoring never deletes the history.</p>
       </section>

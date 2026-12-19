@@ -159,12 +159,12 @@ const actions = computed<RecordAction[]>(() => {
       <section class="wp-card mb-4">
         <h2 class="wp-section-title">Confirmed payments by method</h2>
         <p v-if="s.payments.length === 0" class="wp-hint">No payments yet.</p>
-        <table v-else class="wp-table">
+        <v-table v-else class="wp-table">
           <thead><tr><th>Method</th><th class="wp-num">Amount (net of change)</th></tr></thead>
           <tbody>
             <tr v-for="p in s.payments" :key="p.methodName"><td>{{ p.methodName }}</td><td class="wp-num">{{ formatIdr(p.amount) }}</td></tr>
           </tbody>
-        </table>
+        </v-table>
         <p class="wp-hint mt-2">Bank transfers and QRIS are confirmed manually by the cashier; these figures are not a settled bank balance.</p>
       </section>
 

@@ -205,7 +205,7 @@ function getStatusLabel(status: LotExpirationStatus) {
           No stock on hand at internal locations.
         </div>
         <div v-else class="table-scroll">
-          <table class="data-table">
+          <v-table class="wp-table data-table">
             <thead>
               <tr>
                 <th>Location Code</th>
@@ -220,7 +220,7 @@ function getStatusLabel(status: LotExpirationStatus) {
                 <td class="num font-weight-bold">{{ formatQty(loc.quantity) }} {{ loc.uomSymbol }}</td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
       </div>
 
@@ -294,7 +294,7 @@ function getStatusLabel(status: LotExpirationStatus) {
           No stock movements recorded for this lot yet.
         </div>
         <div v-else class="table-scroll">
-          <table class="data-table">
+          <v-table class="wp-table data-table">
             <thead>
               <tr>
                 <th>Date</th>
@@ -333,7 +333,7 @@ function getStatusLabel(status: LotExpirationStatus) {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
       </div>
 
@@ -479,27 +479,7 @@ function getStatusLabel(status: LotExpirationStatus) {
 }
 
 .data-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.data-table th,
-.data-table td {
-  padding: 10px 14px;
-  text-align: left;
-  border-bottom: 1px solid var(--erp-border, #e0e0e0);
-  font-size: 0.9rem;
-}
-
-.data-table th {
-  background: var(--erp-table-header-bg, #f8f9fa);
-  font-weight: 600;
-  color: var(--erp-text-secondary);
-}
-
-.data-table th.num,
-.data-table td.num {
-  text-align: right;
+  --wp-min-width: 0;
 }
 
 .link-btn {

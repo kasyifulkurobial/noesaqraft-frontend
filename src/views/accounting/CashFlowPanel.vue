@@ -185,7 +185,7 @@ const ratioText = computed(() => (data.value?.cashRatio.ratio ? `${data.value.ca
         </div>
 
         <div v-else class="wp-table-scroll">
-          <table class="wp-table">
+          <v-table class="wp-table">
             <thead>
               <tr><th>Month</th><th class="wp-num">Cash in</th><th class="wp-num">Cash out</th><th class="wp-num">Net</th><th class="wp-num">Closing balance</th></tr>
             </thead>
@@ -198,12 +198,12 @@ const ratioText = computed(() => (data.value?.cashRatio.ratio ? `${data.value.ca
                 <td class="wp-num wp-strong">{{ formatIdr(m.closingBalance) }}</td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
       </section>
 
       <div class="wp-table-scroll">
-        <table class="wp-table statement">
+        <v-table class="wp-table statement">
           <thead>
             <tr>
               <th>{{ formatDate(data.dateFrom) }} – {{ formatDate(data.dateTo) }}</th>
@@ -236,7 +236,7 @@ const ratioText = computed(() => (data.value?.cashRatio.ratio ? `${data.value.ca
           <tfoot>
             <tr><td>Cash and cash equivalents, closing balance</td><td class="wp-num">{{ formatIdr(data.closingBalance) }}</td></tr>
           </tfoot>
-        </table>
+        </v-table>
       </div>
     </template>
   </div>
@@ -379,7 +379,7 @@ const ratioText = computed(() => (data.value?.cashRatio.ratio ? `${data.value.ca
 }
 
 .statement {
-  min-width: 340px;
+  --wp-min-width: 340px;
 }
 
 .statement td.wp-num {

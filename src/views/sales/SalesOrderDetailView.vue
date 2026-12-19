@@ -18,6 +18,7 @@ import { useOrderStockButtons } from '@/features/inventory/composables/useInvent
 import { useOrderInvoiceButtons } from '@/features/invoicing/composables/useInvoicingSmartButtons';
 import { useRelatedButtons } from '@/composables/useRelatedButtons';
 import { garmentApi } from '@/features/garment/garment.service';
+import { projectsApi } from '@/features/projects/projects.service';
 import { salesApiService } from '@/features/sales/api/sales.service';
 import CreateOrderInvoiceDialog from '@/features/invoicing/components/CreateOrderInvoiceDialog.vue';
 import RecordChatter from '@/components/common/RecordChatter.vue';
@@ -53,11 +54,14 @@ const garment = useRelatedButtons('garment', 'garment.read', computed(() => orde
   { id: `so-wo-${id}`, icon: 'mdi-factory', label: 'Work Orders', count: d?.workOrderCount ?? null, to: { path: '/garment/work-orders', query: { salesOrderId: id } } },
   ...(d?.model ? [{ id: `so-model-${id}`, icon: 'mdi-tshirt-crew-outline', label: 'Garment Model', count: d.model.name, to: `/garment/models/${d.model.id}` }] : []),
 ]);
+const projects = useRelatedButtons('service-projects', 'projects.read', computed(() => order.value?.id), (id) => projectsApi.forSalesOrder(id), (d, id) => [
+  { id: `so-prj-${id}`, icon: 'mdi-briefcase-outline', label: 'Projects', count: d?.count ?? null, to: { path: '/projects', query: { salesOrderId: id } } },
+]);
 // Related documents; a button appears only when the document exists (no delivery before the order is confirmed)
 const smartButtons = computed<SmartButtonItem[]>(() => {
   const o = order.value;
   if (!o) return [];
-  const items: SmartButtonItem[] = [...stock.buttons.value, ...billing.buttons.value, ...garment.value];
+  const items: SmartButtonItem[] = [...stock.buttons.value, ...billing.buttons.value, ...garment.value, ...projects.value];
   if (o.opportunityId) {
     items.push({ id: `so-opp-${o.opportunityId}`, icon: 'mdi-handshake-outline', label: 'Opportunity', module: 'crm', permission: 'crm.read', onClick: openOpportunity });
   }

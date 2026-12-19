@@ -17,7 +17,7 @@ defineProps<{ entries: JournalEntryDto[] }>();
         <span v-else-if="e.isReversed" class="badge reversed">Reversed</span>
       </div>
       <div class="table-scroll">
-        <table class="entry-table">
+        <v-table class="wp-table entry-table">
           <thead>
             <tr>
               <th>Account</th>
@@ -41,7 +41,7 @@ defineProps<{ entries: JournalEntryDto[] }>();
               <td class="num">{{ formatIdr(e.totalCredit) }}</td>
             </tr>
           </tfoot>
-        </table>
+        </v-table>
       </div>
     </div>
   </section>
@@ -109,23 +109,12 @@ defineProps<{ entries: JournalEntryDto[] }>();
 }
 
 .entry-table {
-  width: 100%;
-  min-width: 560px;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.entry-table th {
-  background-color: var(--erp-hover);
-  color: var(--erp-text-secondary);
-  font-weight: 600;
-  text-align: left;
-  padding: 8px 12px;
-}
-
-.entry-table td {
-  padding: 8px 12px;
-  border-top: 1px solid var(--erp-divider);
+  --wp-min-width: 560px;
+  --wp-th-bg: var(--erp-hover);
+  --wp-th-pad: 8px 12px;
+  --wp-td-pad: 8px 12px;
+  --wp-foot-weight: 400;
+  --wp-foot-bg: transparent;
 }
 
 .num {

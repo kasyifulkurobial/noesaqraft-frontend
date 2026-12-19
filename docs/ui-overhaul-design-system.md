@@ -61,6 +61,7 @@ density (48px) in forms, `compact` (40px) in toolbars. Required fields marked wi
 - Sortable headers are buttons with an arrow indicator; page sizes 10 / 20 / 50; result count beside pagination.
 - Long text truncates with ellipsis inside a column with a set width; document numbers never truncate.
 - Row actions: at most two visible (icon + tooltip + `aria-label`); more go into a `mdi-dots-vertical` menu.
+- **Vuetify only.** Lists use `DataTable`; report tables, document lines and editors use `<v-table class="wp-table">` (never a raw `<table>`). The look lives once in `styles/workspace-pages.css`; a page tunes it with custom properties on the table (`--wp-min-width`, `--wp-th-pad`, `--wp-td-pad`, `--wp-td-valign`, `--wp-th-bg`, `--wp-foot-weight`, `--wp-foot-bg`) instead of restyling `th`/`td` (Vuetify's own cell rules are longer and would win). Rows: `tr.wp-total`, `tr.wp-group`, `<tfoot>`. Links inside text are `<v-btn variant="text" class="link-btn">`, KPI tiles `<v-btn class="wp-btn-tile wp-stat">`. The one exception is the screen-reader-only data table inside `ErpChart`.
 
 ## Layout
 

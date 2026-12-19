@@ -112,7 +112,7 @@ async function save() {
         taken of what is left on the line; a fixed amount has to make the whole line when the model is applied.
       </p>
       <div class="table-scroll">
-        <table class="lines">
+        <v-table class="wp-table lines">
           <thead>
             <tr><th>Account *</th><th>Label</th><th>Amount type</th><th>Amount *</th><th /></tr>
           </thead>
@@ -131,7 +131,7 @@ async function save() {
               </td>
             </tr>
           </tbody>
-        </table>
+        </v-table>
       </div>
       <div class="wp-toolbar mt-3">
         <v-btn variant="text" size="small" color="primary" class="text-none" prepend-icon="mdi-plus" @click="addLine">Add a line</v-btn>
@@ -151,23 +151,8 @@ async function save() {
 }
 
 .lines {
-  width: 100%;
-  min-width: 720px;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.lines th {
-  background-color: var(--erp-primary-soft);
-  color: var(--erp-text-secondary);
-  font-weight: 600;
-  text-align: left;
-  padding: 10px 12px;
-}
-
-.lines td {
-  padding: 8px 12px;
-  border-top: 1px solid var(--erp-divider);
+  --wp-min-width: 720px;
+  --wp-td-pad: 8px 12px;
 }
 
 .acc {

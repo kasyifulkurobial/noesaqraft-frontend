@@ -42,11 +42,11 @@ const columns: DataTableColumn[] = [
       <template v-if="overview.loading.value && !overview.data.value">
         <div v-for="n in 6" :key="n" class="stat" />
       </template>
-      <button v-for="tile in tiles" :key="tile.label" type="button" class="stat" @click="nav.open(tile.path, tile.title, 'mdi-receipt-text-outline', tile.viewId)">
+      <v-btn v-for="tile in tiles" :key="tile.label" variant="text" :ripple="false" class="wp-btn-tile stat" @click="nav.open(tile.path, tile.title, 'mdi-receipt-text-outline', tile.viewId)">
         <span class="stat-value" :class="{ alert: tile.alert }">{{ tile.value }}</span>
         <span class="stat-label">{{ tile.label }}</span>
         <span class="stat-hint">{{ tile.hint }}</span>
-      </button>
+      </v-btn>
     </div>
 
     <h2 class="section-title">Recent payments</h2>

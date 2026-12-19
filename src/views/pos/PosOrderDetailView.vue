@@ -205,7 +205,7 @@ const actions = computed<RecordAction[]>(() => {
       <section class="wp-card mb-4">
         <h2 class="wp-section-title">Items</h2>
         <div class="wp-table-scroll">
-          <table class="wp-table">
+          <v-table class="wp-table">
             <thead>
               <tr><th>Product</th><th class="wp-num">Quantity</th><th class="wp-num">Price</th><th class="wp-num">Discount</th><th v-if="hasTax">Tax</th><th class="wp-num">Amount</th><th class="wp-num">Refunded</th></tr>
             </thead>
@@ -259,14 +259,14 @@ const actions = computed<RecordAction[]>(() => {
                 <td class="wp-num">{{ formatIdr(order.totalAmount) }}</td><td />
               </tr>
             </tfoot>
-          </table>
+          </v-table>
         </div>
       </section>
 
       <section class="wp-card mb-4">
         <h2 class="wp-section-title">Payments</h2>
         <div class="wp-table-scroll">
-          <table class="wp-table">
+          <v-table class="wp-table">
             <thead>
               <tr><th>Method</th><th class="wp-num">Amount</th><th class="wp-num">Tendered / change</th><th>Reference</th><th>Status</th><th /></tr>
             </thead>
@@ -294,7 +294,7 @@ const actions = computed<RecordAction[]>(() => {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
       </section>
 

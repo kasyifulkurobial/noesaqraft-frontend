@@ -281,7 +281,7 @@ function openLedgerSource(line: PartnerLedgerLineDto) {
           </div>
 
           <div class="table-scroll">
-            <table class="ledger-table">
+            <v-table class="wp-table ledger-table">
               <thead>
                 <tr>
                   <th style="width: 115px">Date</th>
@@ -325,7 +325,7 @@ function openLedgerSource(line: PartnerLedgerLineDto) {
                   <td class="num-col">{{ formatIdr(p.closingBalance) }}</td>
                 </tr>
               </tfoot>
-            </table>
+            </v-table>
           </div>
         </div>
 
@@ -452,32 +452,9 @@ function openLedgerSource(line: PartnerLedgerLineDto) {
 }
 
 .ledger-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-  min-width: 860px;
-}
-
-.ledger-table th,
-.ledger-table td {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--erp-border);
-  text-align: left;
-}
-
-.ledger-table thead th {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--erp-text-secondary);
-  background: rgba(0, 0, 0, 0.02);
-}
-
-.ledger-table tfoot td {
-  font-weight: 700;
-  background: rgba(0, 0, 0, 0.02);
-  border-bottom: none;
+  --wp-min-width: 860px;
+  --wp-th-pad: 8px 12px;
+  --wp-td-pad: 8px 12px;
 }
 
 .opening-row td {

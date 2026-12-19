@@ -343,7 +343,7 @@ const actions = computed<RecordAction[]>(() => {
         <section class="wp-card" aria-label="Order">
           <h2 class="wp-section-title">Order (estimate {{ formatIdr(order.estimatedTotal) }})</h2>
           <p v-if="lines.length === 0" class="wp-hint">Choose menu items to start.</p>
-          <table v-else class="wp-table">
+          <v-table v-else class="wp-table">
             <thead><tr><th>Menu</th><th class="wp-num" style="width: 120px">Quantity</th><th style="width: 30%">Note</th><th class="wp-num">Sent</th><th /></tr></thead>
             <tbody>
               <tr v-for="(l, i) in lines" :key="l.id ?? `new-${i}`">
@@ -360,7 +360,7 @@ const actions = computed<RecordAction[]>(() => {
                 <td><v-btn v-if="editable && l.sent === 0" icon="mdi-close" size="small" variant="text" :aria-label="`Remove ${l.productName}`" @click="lines.splice(i, 1); dirty = true" /></td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
           <div v-if="editable && dirty" class="wp-toolbar mt-3">
             <span class="wp-muted">Unsaved changes</span>
             <v-spacer />
@@ -452,7 +452,7 @@ const actions = computed<RecordAction[]>(() => {
             <template v-else>
               <p class="wp-hint mb-3">Enter how many of each item move to the new bill. The rest stays on this order.</p>
               <div class="wp-table-scroll">
-              <table class="wp-table split-table">
+              <v-table class="wp-table split-table">
                 <thead><tr><th>Menu</th><th>Ordered</th><th style="width: 110px">Move</th></tr></thead>
                 <tbody>
                   <tr v-for="l in order.lines" :key="l.id">
@@ -461,7 +461,7 @@ const actions = computed<RecordAction[]>(() => {
                     <td><input v-model.number="splitQty[l.id]" class="qty" type="number" min="0" :max="Number(l.quantity)" step="1" :aria-label="`Quantity to move ${l.productName}`" /></td>
                   </tr>
                 </tbody>
-              </table>
+              </v-table>
               </div>
             </template>
           </v-card-text>
@@ -506,7 +506,7 @@ const actions = computed<RecordAction[]>(() => {
 }
 
 .split-table {
-  min-width: 0;
+  --wp-min-width: 0;
 }
 
 .split-toggle :deep(.v-btn--active) {

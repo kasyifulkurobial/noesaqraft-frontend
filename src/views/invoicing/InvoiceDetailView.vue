@@ -325,14 +325,14 @@ const actions = computed<RecordAction[]>(() => {
           <div>
             <dt>{{ meta.side === 'VENDOR' ? 'Vendor' : 'Customer' }}</dt>
             <dd>
-              <button
+              <v-btn
                 v-if="inv.partnerId"
-                type="button"
+                variant="text"
                 class="link-btn"
                 @click="openContact(inv.partnerId, inv.partnerName)"
               >
                 {{ inv.partnerName }}
-              </button>
+              </v-btn>
               <template v-else>{{ inv.partnerName }}</template>
             </dd>
           </div>
@@ -351,7 +351,7 @@ const actions = computed<RecordAction[]>(() => {
       <section class="card mb-4">
         <h2 class="section-title">Lines</h2>
         <div class="table-scroll">
-          <table class="lines">
+          <v-table class="wp-table lines">
             <thead>
               <tr>
                 <th>Description</th>
@@ -367,14 +367,14 @@ const actions = computed<RecordAction[]>(() => {
               <tr v-for="l in inv.lines" :key="l.id" :class="{ deduction: l.lineKind === 'DOWN_PAYMENT_DEDUCTION' }">
                 <td>
                   <div class="d-flex align-center gap-1">
-                    <button
+                    <v-btn
                       v-if="l.productId"
-                      type="button"
+                      variant="text"
                       class="link-btn strong"
                       @click="openProduct(l.productId, l.productNameSnapshot)"
                     >
                       {{ l.productNameSnapshot }}
-                    </button>
+                    </v-btn>
                     <span v-else class="strong">{{ l.productNameSnapshot }}</span>
                     <v-tooltip v-if="l.productId" text="Open master product" location="top">
                       <template #activator="{ props: tip }">
@@ -414,7 +414,7 @@ const actions = computed<RecordAction[]>(() => {
                 <td class="num strong">{{ formatIdr(l.totalAmount) }}</td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
         <dl class="totals">
           <div><dt>Subtotal</dt><dd>{{ formatIdr(inv.subtotal) }}</dd></div>
@@ -438,7 +438,7 @@ const actions = computed<RecordAction[]>(() => {
           </v-btn>
         </div>
         <div class="table-scroll">
-          <table class="lines">
+          <v-table class="wp-table lines">
             <thead>
               <tr>
                 <th>Bukti Potong No.</th>
@@ -465,7 +465,7 @@ const actions = computed<RecordAction[]>(() => {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
       </section>
 
@@ -474,7 +474,7 @@ const actions = computed<RecordAction[]>(() => {
       <section v-if="payments.length || credits.length || inv.appliedTo.length" class="card mb-4">
         <h2 class="section-title">Settlements</h2>
         <div class="table-scroll">
-          <table class="lines">
+          <v-table class="wp-table lines">
             <thead>
               <tr><th>Document</th><th>Type</th><th>Date</th><th class="num">Amount</th><th>Status</th><th v-if="canApplyCredits && inv.status === 'POSTED'" />
               </tr>
@@ -493,7 +493,7 @@ const actions = computed<RecordAction[]>(() => {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
       </section>
 
@@ -621,24 +621,7 @@ const actions = computed<RecordAction[]>(() => {
 }
 
 .lines {
-  width: 100%;
-  min-width: 620px;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.lines th {
-  background-color: var(--erp-primary-soft);
-  color: var(--erp-text-secondary);
-  font-weight: 600;
-  text-align: left;
-  padding: 10px 12px;
-}
-
-.lines td {
-  padding: 10px 12px;
-  border-top: 1px solid var(--erp-divider);
-  color: var(--erp-text-primary);
+  --wp-td-pad: 10px 12px;
 }
 
 .num {

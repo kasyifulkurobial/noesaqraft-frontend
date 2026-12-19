@@ -58,7 +58,7 @@ async function add(c: OutstandingCreditDto) {
     </p>
     <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-3">{{ error }}</v-alert>
     <div class="table-scroll">
-      <table class="lines">
+      <v-table class="wp-table lines">
         <thead>
           <tr><th>Document</th><th>Type</th><th>Date</th><th class="num">Available</th><th /></tr>
         </thead>
@@ -75,7 +75,7 @@ async function add(c: OutstandingCreditDto) {
             </td>
           </tr>
         </tbody>
-      </table>
+      </v-table>
     </div>
   </section>
 </template>
@@ -112,22 +112,8 @@ async function add(c: OutstandingCreditDto) {
 }
 
 .lines {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.lines th {
-  background-color: var(--erp-primary-soft);
-  color: var(--erp-text-secondary);
-  font-weight: 600;
-  text-align: left;
-  padding: 10px 12px;
-}
-
-.lines td {
-  padding: 8px 12px;
-  border-top: 1px solid var(--erp-divider);
+  --wp-min-width: 0;
+  --wp-td-pad: 8px 12px;
 }
 
 .num {

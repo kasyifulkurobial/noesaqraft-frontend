@@ -1696,6 +1696,12 @@ const router = createRouter({
       meta: { moduleId: 'service-projects', permission: 'projects.read', tab: { viewId: 'my-tasks', title: 'My Tasks', icon: 'mdi-checkbox-marked-circle-outline' } },
     },
     {
+      path: '/projects/all-tasks',
+      name: 'project-all-tasks',
+      component: MyTasksView,
+      meta: { moduleId: 'service-projects', permission: 'projects.manage', allTasks: true, tab: { viewId: 'all-tasks', title: 'All Tasks', icon: 'mdi-format-list-checks' } },
+    },
+    {
       path: '/projects/tasks/:id',
       name: 'project-task',
       component: ProjectTaskFormView,

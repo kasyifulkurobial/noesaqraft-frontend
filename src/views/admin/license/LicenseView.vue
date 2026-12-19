@@ -131,7 +131,7 @@ function daysText(days: number | null): string {
       <section class="wp-card mb-4" aria-labelledby="entitlements-title">
         <h2 id="entitlements-title" class="wp-section-title">Enterprise entitlements</h2>
         <div class="wp-table-scroll">
-          <table class="wp-table">
+          <v-table class="wp-table">
             <thead>
               <tr>
                 <th>Entitlement</th>
@@ -154,7 +154,7 @@ function daysText(days: number | null): string {
                 <td class="wp-muted">{{ f.description }}</td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
         <p v-if="accessibleModules.length" class="wp-hint mt-3">Modules available now: {{ accessibleModules.join(', ') }}.</p>
       </section>
@@ -163,7 +163,7 @@ function daysText(days: number | null): string {
         <h2 id="usage-title" class="wp-section-title">Usage limits</h2>
         <v-alert v-if="usage.error.value" type="error" variant="tonal" density="compact" class="mb-3">{{ usage.error.value }}</v-alert>
         <div v-if="usage.data.value" class="wp-table-scroll">
-          <table class="wp-table">
+          <v-table class="wp-table">
             <thead>
               <tr>
                 <th>Resource</th>
@@ -180,7 +180,7 @@ function daysText(days: number | null): string {
                 <td class="wp-num">{{ u.remaining ?? '—' }}</td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
         <p class="wp-hint mt-3">
           {{ usage.data.value?.limitsApply

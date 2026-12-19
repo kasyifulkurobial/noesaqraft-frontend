@@ -64,7 +64,7 @@ const getProductTitle = (id: string | null) => props.productOptions.find((p) => 
 <template>
   <div class="lines-editor">
     <div class="lines-scroll">
-      <table class="lines-table">
+      <v-table class="wp-table lines-table">
         <thead>
           <tr>
             <th class="col-seq">#</th>
@@ -157,7 +157,7 @@ const getProductTitle = (id: string | null) => props.productOptions.find((p) => 
             </td>
           </tr>
         </tbody>
-      </table>
+      </v-table>
     </div>
     <v-btn v-if="!locked" variant="text" color="primary" prepend-icon="mdi-plus" class="text-none mt-2" @click="addLine">
       Add a line
@@ -178,25 +178,9 @@ const getProductTitle = (id: string | null) => props.productOptions.find((p) => 
 }
 
 .lines-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-  min-width: 640px;
-}
-
-.lines-table th {
-  background-color: var(--erp-primary-soft);
-  color: var(--erp-text-secondary);
-  font-weight: 600;
-  text-align: left;
-  padding: 10px 12px;
-  white-space: nowrap;
-}
-
-.lines-table td {
-  padding: 8px 12px;
-  border-top: 1px solid var(--erp-divider);
-  vertical-align: top;
+  --wp-min-width: 640px;
+  --wp-td-pad: 8px 12px;
+  --wp-td-valign: top;
 }
 
 .col-seq {

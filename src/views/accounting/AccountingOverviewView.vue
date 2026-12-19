@@ -46,11 +46,11 @@ const tiles = computed<Array<{ label: string; value: string; hint: string; path:
       <template v-if="overview.loading.value && !overview.data.value">
         <div v-for="n in 9" :key="n" class="wp-stat" />
       </template>
-      <button v-for="tile in tiles" :key="tile.label" type="button" class="wp-stat" @click="nav.open(tile.path, ...tile.tab)">
+      <v-btn v-for="tile in tiles" :key="tile.label" variant="text" :ripple="false" class="wp-btn-tile wp-stat" @click="nav.open(tile.path, ...tile.tab)">
         <span class="wp-stat-value" :class="{ alert: tile.alert }">{{ tile.value }}</span>
         <span class="wp-stat-label">{{ tile.label }}</span>
         <span class="wp-stat-hint">{{ tile.hint }}</span>
-      </button>
+      </v-btn>
     </div>
 
     <section class="wp-card">

@@ -366,7 +366,7 @@ const adjustmentTotals = computed(() => {
         <h2 class="section-title">Additional costs</h2>
         <v-alert v-if="fieldError" type="error" variant="tonal" density="compact" class="mb-3" role="alert">{{ fieldError }}</v-alert>
         <div class="wp-table-scroll">
-          <table class="wp-table cost-table">
+          <v-table class="wp-table cost-table">
             <colgroup>
               <col style="width: 240px" />
               <col style="min-width: 240px" />
@@ -415,7 +415,7 @@ const adjustmentTotals = computed(() => {
                 <td v-if="!readonly" />
               </tr>
             </tfoot>
-          </table>
+          </v-table>
         </div>
         <v-btn v-if="!readonly" variant="text" size="small" class="text-none mt-2" prepend-icon="mdi-plus" @click="lines.push(blankLine())">Add a line</v-btn>
         <p class="wp-hint mt-2">Negative amounts reverse an earlier landed cost. Without an account, the cost is credited to 1310 Akrual Biaya Masuk (Clearing), where vendor bills of landed cost products wait.</p>
@@ -427,7 +427,7 @@ const adjustmentTotals = computed(() => {
           {{ readonly ? 'No adjustments were computed.' : 'Press Compute to see how each cost is split over the received products.' }}
         </p>
         <div v-else class="wp-table-scroll">
-          <table class="wp-table">
+          <v-table class="wp-table">
             <thead>
               <tr>
                 <th>Cost</th>
@@ -458,7 +458,7 @@ const adjustmentTotals = computed(() => {
                 <td class="wp-num">{{ fmt(adjustmentTotals.final) }}</td>
               </tr>
             </tfoot>
-          </table>
+          </v-table>
         </div>
       </section>
     </template>
@@ -515,8 +515,8 @@ const adjustmentTotals = computed(() => {
 }
 
 .cost-table {
-  min-width: 1000px;
-  table-layout: fixed;
+  --wp-min-width: 1000px;
+  --wp-td-valign: top;
 }
 
 .facts-wide {
@@ -532,8 +532,9 @@ const adjustmentTotals = computed(() => {
   margin-left: 6px;
 }
 
-.cost-table td {
-  vertical-align: top;
+/* fixed layout needs the real table element, inside the v-table wrapper */
+.cost-table :deep(table) {
+  table-layout: fixed;
 }
 
 .amount-field {

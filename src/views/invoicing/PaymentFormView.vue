@@ -228,7 +228,7 @@ function stay() {
       <p v-if="!partnerId" class="muted">Select a partner to show the documents that are not fully paid.</p>
       <p v-else-if="!loadingDocs && documents.length === 0" class="muted">There are no open documents for this partner.</p>
       <div v-else class="table-scroll">
-        <table class="lines">
+        <v-table class="wp-table lines">
           <thead>
             <tr><th>Document</th><th>Due date</th><th class="num">Total</th><th class="num">Amount due</th><th class="num">Pay now</th></tr>
           </thead>
@@ -254,7 +254,7 @@ function stay() {
               </td>
             </tr>
           </tbody>
-        </table>
+        </v-table>
       </div>
     </section>
 
@@ -317,23 +317,8 @@ function stay() {
 }
 
 .lines {
-  width: 100%;
-  min-width: 640px;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.lines th {
-  background-color: var(--erp-primary-soft);
-  color: var(--erp-text-secondary);
-  font-weight: 600;
-  text-align: left;
-  padding: 10px 12px;
-}
-
-.lines td {
-  padding: 8px 12px;
-  border-top: 1px solid var(--erp-divider);
+  --wp-min-width: 640px;
+  --wp-td-pad: 8px 12px;
 }
 
 .num {

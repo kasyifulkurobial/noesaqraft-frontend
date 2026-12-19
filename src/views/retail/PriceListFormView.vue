@@ -157,7 +157,7 @@ async function save() {
       <section class="wp-card" aria-label="Price lines">
         <h2 class="wp-section-title">Price lines</h2>
         <div class="wp-table-scroll">
-          <table class="wp-table editor">
+          <v-table class="wp-table editor">
             <thead>
               <tr>
                 <th style="width: 130px">Applies to</th>
@@ -179,7 +179,7 @@ async function save() {
               </tr>
               <tr v-if="items.length === 0"><td colspan="6" class="wp-muted">No lines yet. A list without lines does not change any price.</td></tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
         <v-btn v-if="canManage" variant="text" color="primary" size="small" class="text-none mt-2" prepend-icon="mdi-plus" @click="addRow">Add line</v-btn>
         <p class="wp-hint mt-2">Discounts are calculated from the product's master sales price per base unit (2 decimals). The product list shows the first 100 active products.</p>
@@ -190,12 +190,9 @@ async function save() {
 
 <style scoped>
 .editor {
-  min-width: 760px;
-}
-
-.editor th,
-.editor td {
-  padding: 6px 8px;
+  --wp-min-width: 760px;
+  --wp-th-pad: 6px 8px;
+  --wp-td-pad: 6px 8px;
 }
 
 .num-input :deep(input) {

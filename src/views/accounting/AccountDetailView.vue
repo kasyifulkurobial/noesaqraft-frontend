@@ -126,7 +126,7 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
         <h2 class="wp-section-title">Movements this year</h2>
         <p v-if="!recent || recent.lines.items.length === 0" class="wp-hint">No journal entries were posted to this account this year.</p>
         <div v-else class="wp-table-scroll">
-          <table class="wp-table">
+          <v-table class="wp-table">
             <thead>
               <tr><th>Date</th><th>Number</th><th>Label</th><th class="wp-num">Debit</th><th class="wp-num">Credit</th><th class="wp-num">Running balance</th></tr>
             </thead>
@@ -140,7 +140,7 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
                 <td class="wp-num">{{ formatIdr(l.runningBalance) }}</td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
         <p v-if="recent && recent.lines.total > recent.lines.items.length" class="wp-hint mt-2">
           Showing {{ recent.lines.items.length }} of {{ recent.lines.total }} lines.

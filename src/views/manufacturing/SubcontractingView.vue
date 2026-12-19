@@ -104,7 +104,7 @@ const openTransfer = () => sent.value && openStock(`/inventory/operations/${sent
             <span class="wp-muted">&nbsp;·&nbsp;{{ formatQty(l.ordered) }} {{ l.uomSymbol }} ordered, {{ formatQty(l.received) }} received, {{ formatQty(l.remaining) }} to go · {{ l.bomCode }}</span>
           </div>
           <div class="wp-table-scroll">
-            <table class="wp-table req-table">
+            <v-table class="wp-table req-table">
               <thead><tr><th>Component</th><th>Needed for the rest</th><th>At the subcontractor</th><th>To send</th></tr></thead>
               <tbody>
                 <tr v-for="c in l.components" :key="c.productId">
@@ -114,7 +114,7 @@ const openTransfer = () => sent.value && openStock(`/inventory/operations/${sent
                   <td :class="{ short: Number(c.toSend) > 0 }">{{ formatQty(c.toSend) }} {{ c.uomSymbol }}</td>
                 </tr>
               </tbody>
-            </table>
+            </v-table>
           </div>
           <div v-if="canManage && Number(l.remaining) > 0 && l.components.some((c) => Number(c.toSend) > 0)" class="wp-toolbar mt-2">
             <v-select v-model="form.sourceLocationId" :items="locations" label="Send from" density="compact" variant="outlined" hide-details style="max-width: 320px" />
@@ -153,12 +153,12 @@ const openTransfer = () => sent.value && openStock(`/inventory/operations/${sent
           <div class="req-head"><span class="wp-strong">{{ v.name }}</span> <span v-if="v.locationCode" class="wp-muted wp-code">{{ v.locationCode }}</span></div>
           <p v-if="v.held.length === 0" class="wp-hint">Nothing is held there now.</p>
           <div v-else class="wp-table-scroll">
-            <table class="wp-table req-table">
+            <v-table class="wp-table req-table">
               <thead><tr><th>Product</th><th>Quantity</th></tr></thead>
               <tbody>
                 <tr v-for="h in v.held" :key="h.productId"><td class="wp-strong">{{ h.productName }}</td><td>{{ formatQty(h.quantity) }} {{ h.uomSymbol }}</td></tr>
               </tbody>
-            </table>
+            </v-table>
           </div>
         </div>
         <p class="wp-hint mt-2">This stock still belongs to the company and is counted in the stock report at each vendor's own location.</p>
@@ -177,7 +177,7 @@ const openTransfer = () => sent.value && openStock(`/inventory/operations/${sent
 }
 
 .req-table {
-  min-width: 0;
+  --wp-min-width: 0;
 }
 
 .comp {

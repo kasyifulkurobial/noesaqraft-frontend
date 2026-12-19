@@ -349,7 +349,7 @@ onMounted(async () => {
           <!-- Tab 1: Lines Builder -->
           <v-window-item value="lines">
             <div class="table-responsive mb-4">
-              <table class="wp-table wp-table-lines">
+              <v-table class="wp-table wp-table-lines">
                 <thead>
                   <tr>
                     <th style="width: 50px;">No.</th>
@@ -506,7 +506,7 @@ onMounted(async () => {
                     </td>
                   </tr>
                 </tbody>
-              </table>
+              </v-table>
             </div>
 
             <!-- Add Buttons -->
@@ -610,24 +610,6 @@ onMounted(async () => {
 .table-responsive {
   width: 100%;
   overflow-x: auto;
-}
-.wp-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.wp-table th,
-.wp-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  text-align: left;
-  vertical-align: middle;
-}
-.wp-table th {
-  background-color: rgba(var(--v-theme-surface-variant), 0.3);
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
 }
 .section-row {
   background-color: rgba(var(--v-theme-primary), 0.05);

@@ -407,6 +407,8 @@ export interface ProjectDetailDto extends ProjectListItemDto {
   version: number;
   loggedMinutes: number;
   approvedMinutes: number;
+  billableMinutes: number;
+  nonBillableMinutes: number;
   milestones: Array<{ id: string; name: string; dueDate: string | null; completedAt: string | null; taskCount: number; doneTaskCount: number }>;
 }
 
@@ -425,6 +427,8 @@ export interface ProjectPayload {
 export interface ProjectTaskDto {
   id: string;
   projectId: string;
+  projectNumber: string;
+  projectTitle: string;
   title: string;
   description: string | null;
   status: ProjectTaskStatus;
@@ -474,6 +478,7 @@ export interface TimeEntryPayload {
   minutes: number;
   description: string;
   billable: boolean;
+  status?: 'DRAFT' | 'SUBMITTED';
 }
 
 export interface CompanyUserDto {

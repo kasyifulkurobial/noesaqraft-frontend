@@ -127,7 +127,7 @@ function clearLink() {
     <div v-if="hasLink" class="link-filter mb-3">
       <v-icon icon="mdi-link-variant" size="16" />
       <span>Showing documents linked to the selected record</span>
-      <button type="button" class="link-clear" @click="clearLink">Clear filter</button>
+      <v-btn variant="text" class="link-btn link-clear" @click="clearLink">Clear filter</v-btn>
     </div>
 
     <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{ list.error.value }}</v-alert>
@@ -152,14 +152,14 @@ function clearLink() {
         <span v-if="item.isDownPayment" class="tag">Down payment</span>
       </template>
       <template #cell:partnerName="{ item }">
-        <button
+        <v-btn
           v-if="item.partnerId"
-          type="button"
+          variant="text"
           class="link-btn"
           @click.stop="openContact(item.partnerId, item.partnerName)"
         >
           {{ item.partnerName }}
-        </button>
+        </v-btn>
         <span v-else>{{ item.partnerName }}</span>
       </template>
       <template #cell:vendorReference="{ item }"><span class="muted">{{ item.vendorReference || '—' }}</span></template>
@@ -187,14 +187,14 @@ function clearLink() {
               <span class="muted">{{ formatDate(item.invoiceDate) }}</span>
             </div>
             <div class="kcard-partner">
-              <button
+              <v-btn
                 v-if="item.partnerId"
-                type="button"
+                variant="text"
                 class="link-btn"
                 @click.stop="openContact(item.partnerId, item.partnerName)"
               >
                 {{ item.partnerName }}
-              </button>
+              </v-btn>
               <template v-else>{{ item.partnerName }}</template>
             </div>
             <div v-if="item.originDocumentNumber" class="kcard-sub">
@@ -306,20 +306,7 @@ function clearLink() {
   color: var(--erp-text-secondary);
 }
 
-.link-clear {
-  background: none;
-  border: none;
-  padding: 0;
+.v-btn.link-clear {
   font-size: 13px;
-  font-weight: 600;
-  color: var(--erp-primary-hover);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.link-clear:focus-visible {
-  outline: 2px solid var(--erp-focus-ring);
-  outline-offset: 2px;
 }
 </style>

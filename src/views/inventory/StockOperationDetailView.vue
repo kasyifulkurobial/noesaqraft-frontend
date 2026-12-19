@@ -577,7 +577,7 @@ const actions = computed<RecordAction[]>(() => {
           </v-btn>
         </div>
         <div class="table-scroll">
-          <table class="lines-table">
+          <v-table class="wp-table lines-table">
             <thead>
               <tr>
                 <th>Product</th>
@@ -697,7 +697,7 @@ const actions = computed<RecordAction[]>(() => {
                 </template>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
       </section>
 
@@ -889,24 +889,8 @@ const actions = computed<RecordAction[]>(() => {
 }
 
 .lines-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-  min-width: 560px;
-}
-
-.lines-table th {
-  background-color: var(--erp-primary-soft);
-  color: var(--erp-text-secondary);
-  font-weight: 600;
-  text-align: left;
-  padding: 10px 12px;
-}
-
-.lines-table td {
-  padding: 10px 12px;
-  border-top: 1px solid var(--erp-divider);
-  color: var(--erp-text-primary);
+  --wp-min-width: 560px;
+  --wp-td-pad: 10px 12px;
 }
 
 .num {

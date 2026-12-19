@@ -159,7 +159,7 @@ function openPurchaseOrder(po: GeneratedRfqRef) {
 
     <div v-else class="doc-card">
       <div class="table-scroll">
-        <table class="replenish-table">
+        <v-table class="wp-table replenish-table">
           <thead>
             <tr>
               <th style="width: 40px;">
@@ -246,7 +246,7 @@ function openPurchaseOrder(po: GeneratedRfqRef) {
               </td>
             </tr>
           </tbody>
-        </table>
+        </v-table>
       </div>
     </div>
   </div>
@@ -265,27 +265,12 @@ function openPurchaseOrder(po: GeneratedRfqRef) {
 }
 
 .replenish-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.replenish-table th,
-.replenish-table td {
-  padding: 8px 12px;
-  text-align: left;
-  border-bottom: 1px solid var(--erp-border, #e0e0e0);
-  font-size: 0.9rem;
-}
-
-.replenish-table th {
-  background: var(--erp-table-header-bg, #f8f9fa);
-  font-weight: 600;
-  color: var(--erp-text-secondary);
+  --wp-min-width: 0;
+  --wp-td-pad: 8px 12px;
 }
 
 .replenish-table th.num,
 .replenish-table td.num {
-  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 

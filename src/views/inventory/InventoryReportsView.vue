@@ -308,7 +308,7 @@ const summaryStats = computed(() => {
 
 // Table columns per tab
 const movesColumns: DataTableColumn[] = [
-  { key: 'period', label: 'Period / Month', sortable: true },
+  { key: 'name', label: 'Period / Month', sortable: true },
   { key: 'inQty', label: 'Inbound Qty', width: '160px', sortable: true },
   { key: 'outQty', label: 'Outbound Qty', width: '160px', sortable: true },
   { key: 'netQty', label: 'Net Change', width: '160px', sortable: true },
@@ -743,7 +743,7 @@ onMounted(loadData);
 
           <!-- Structured Legend Table -->
           <div class="flex-grow-1" style="min-width: 320px;">
-            <table class="donut-legend-table w-100">
+            <v-table density="compact" class="donut-legend-table bg-transparent">
               <thead>
                 <tr>
                   <th class="text-left font-weight-medium text-caption wp-muted pb-2">Entity</th>
@@ -780,7 +780,7 @@ onMounted(loadData);
                   </td>
                 </tr>
               </tbody>
-            </table>
+            </v-table>
           </div>
         </div>
       </section>

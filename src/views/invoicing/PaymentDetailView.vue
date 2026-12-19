@@ -126,14 +126,14 @@ const actions = computed<RecordAction[]>(() => {
           <div>
             <dt>{{ p.partnerType === 'CUSTOMER' ? 'Customer' : 'Vendor' }}</dt>
             <dd>
-              <button
+              <v-btn
                 v-if="p.partnerId"
-                type="button"
+                variant="text"
                 class="link-btn"
                 @click="openContact(p.partnerId, p.partnerName)"
               >
                 {{ p.partnerName }}
-              </button>
+              </v-btn>
               <template v-else>{{ p.partnerName }}</template>
             </dd>
           </div>
@@ -141,7 +141,7 @@ const actions = computed<RecordAction[]>(() => {
           <div v-if="p.refundOfId">
             <dt>Refund of</dt>
             <dd>
-              <button type="button" class="link-btn" @click="nav.openPayment({ id: p.refundOfId, paymentNumber: p.refundOfNumber ?? '' })">{{ p.refundOfNumber }}</button>
+              <v-btn variant="text" class="link-btn" @click="nav.openPayment({ id: p.refundOfId, paymentNumber: p.refundOfNumber ?? '' })">{{ p.refundOfNumber }}</v-btn>
             </dd>
           </div>
           <div v-if="Number(p.refundedAmount) > 0"><dt>Refunded</dt><dd>{{ formatIdr(p.refundedAmount) }}</dd></div>
@@ -160,7 +160,7 @@ const actions = computed<RecordAction[]>(() => {
       <section class="card mb-4">
         <h2 class="section-title">Allocations</h2>
         <div class="table-scroll">
-          <table class="lines">
+          <v-table class="wp-table lines">
             <thead><tr><th>Document</th><th class="num">Amount</th><th>Status</th></tr></thead>
             <tbody>
               <tr
@@ -176,7 +176,7 @@ const actions = computed<RecordAction[]>(() => {
                 <td>{{ a.status === 'ACTIVE' ? 'Active' : 'Cancelled' }}</td>
               </tr>
             </tbody>
-          </table>
+          </v-table>
         </div>
       </section>
 
@@ -252,22 +252,8 @@ const actions = computed<RecordAction[]>(() => {
 }
 
 .lines {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.lines th {
-  background-color: var(--erp-primary-soft);
-  color: var(--erp-text-secondary);
-  font-weight: 600;
-  text-align: left;
-  padding: 10px 12px;
-}
-
-.lines td {
-  padding: 10px 12px;
-  border-top: 1px solid var(--erp-divider);
+  --wp-min-width: 0;
+  --wp-td-pad: 10px 12px;
 }
 
 .num {

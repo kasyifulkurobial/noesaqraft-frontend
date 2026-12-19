@@ -136,7 +136,7 @@ async function submit() {
         <section class="wp-card mb-4" aria-label="Items to refund">
           <h2 class="wp-section-title">Items</h2>
           <div class="wp-table-scroll">
-            <table class="wp-table">
+            <v-table class="wp-table">
               <thead>
                 <tr><th>Product</th><th class="wp-num">Refundable</th><th class="wp-num" style="width: 160px">Refund quantity</th><th>Item condition</th><th class="wp-num">Estimate</th></tr>
               </thead>
@@ -152,7 +152,7 @@ async function submit() {
                   <td class="wp-num">{{ l.quantity > 0 ? formatIdr(Math.round(l.unitNet * l.quantity * 100) / 100) : '—' }}</td>
                 </tr>
               </tbody>
-            </table>
+            </v-table>
           </div>
           <p class="wp-hint mt-2">Leave damaged items unticked: they are not returned to sellable stock. The final amount is calculated by the server from what the customer paid per line (including PPN); cash refunds are rounded according to the register settings.</p>
         </section>
