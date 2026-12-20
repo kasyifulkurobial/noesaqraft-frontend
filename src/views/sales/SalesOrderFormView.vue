@@ -17,6 +17,7 @@ import PageHeader from '@/components/common/PageHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
 import { useLeaveGuard } from '@/composables/useLeaveGuard';
+import { creditLimitDialogMessage, isCreditLimitRefusal } from '@/features/sales/credit-limit';
 import { commercialApi } from '@/features/commercial/api';
 import { paymentTermsApi } from '@/features/invoicing/payment-terms.api';
 import { retailApi } from '@/features/retail/retail.service';
@@ -558,7 +559,27 @@ function validateForm(): boolean {
   return true;
 }
 
-async function handleSave(sendAfterSave = false) {
+/** The credit limit refused to raise a confirmed order: those with sales.credit.override may save it anyway */
+const creditRefusal = ref<string | null>(null);
+const canOverrideCredit = computed(() => authStore.hasPermission('sales.credit.override'));
+const isCreditDialogOpen = computed({
+  get: () => creditRefusal.value !== null,
+  set: (value: boolean) => {
+    if (!value) creditRefusal.value = null;
+  },
+});
+const creditDialogMessage = computed(() => creditLimitDialogMessage(creditRefusal.value ?? '', canOverrideCredit.value, 'Save anyway'));
+
+function saveOverCreditLimit() {
+  if (!canOverrideCredit.value) {
+    creditRefusal.value = null;
+    return;
+  }
+  creditRefusal.value = null;
+  void handleSave(false, true);
+}
+
+async function handleSave(sendAfterSave = false, overrideCreditLimit = false) {
   if (!validateForm()) return;
 
   isSubmitting.value = true;
@@ -617,7 +638,11 @@ async function handleSave(sendAfterSave = false) {
 
     let result;
     if (isEditMode.value) {
-      const updatePayload: UpdateSalesOrderInput = { ...commonPayload, ...(loadedVersion.value ? { version: loadedVersion.value } : {}) };
+      const updatePayload: UpdateSalesOrderInput = {
+        ...commonPayload,
+        ...(loadedVersion.value ? { version: loadedVersion.value } : {}),
+        ...(overrideCreditLimit ? { overrideCreditLimit: true } : {}),
+      };
       result = await salesStore.updateOrder(orderId.value, updatePayload);
     } else {
       const createPayload: CreateSalesOrderInput = commonPayload;
@@ -641,7 +666,12 @@ async function handleSave(sendAfterSave = false) {
     });
     router.push(`/sales/orders/${result.id}`);
   } catch (err: any) {
-    formError.value = err.message || 'The sales document could not be saved.';
+    // Raising a confirmed order over the credit limit is asked about, not shown as an error
+    if (isEditMode.value && isConfirmedOrder.value && isCreditLimitRefusal(err?.message)) {
+      creditRefusal.value = err.message;
+    } else {
+      formError.value = err.message || 'The sales document could not be saved.';
+    }
   } finally {
     isSubmitting.value = false;
   }
@@ -1121,6 +1151,18 @@ function openCustomerContact(id: string | null) {
         </v-window-item>
       </v-window>
     </div>
+
+    <ConfirmDialog
+      v-model="isCreditDialogOpen"
+      title="Credit limit exceeded"
+      :message="creditDialogMessage"
+      confirm-text="Save anyway"
+      :cancel-text="canOverrideCredit ? 'Cancel' : 'Close'"
+      :hide-confirm="!canOverrideCredit"
+      color="warning"
+      icon="mdi-credit-card-off-outline"
+      @confirm="saveOverCreditLimit"
+    />
 
     <ConfirmDialog
       v-model="isDiscardConfirmOpen"

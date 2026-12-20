@@ -277,9 +277,13 @@ function openInvoice(b: BillMatchDto) {
   align-items: start;
 }
 
+.workspace > * {
+  min-width: 0;
+}
+
 @media (max-width: 1100px) {
   .workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

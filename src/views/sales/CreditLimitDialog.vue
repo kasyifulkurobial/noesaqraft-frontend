@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import { useSalesStore } from '@/stores/sales';
 import { useAuthStore } from '@/stores/auth';
+import { creditLimitDialogMessage } from '@/features/sales/credit-limit';
 
 /** Shown when the credit limit of the customer refused to confirm an order; those with sales.credit.override may confirm anyway. */
 const emit = defineEmits<{ (e: 'confirmed'): void }>();
@@ -16,13 +17,7 @@ const open = computed({
     if (!value) sales.creditBlock = null;
   },
 });
-/** The refusal ends with advice for those who cannot override: the dialog says its own */
-const reason = computed(() => (sales.creditBlock?.message ?? '').split(' Ask someone')[0]?.replace(/^Credit limit exceeded:\s*/, '') ?? '');
-const message = computed(() =>
-  canOverride.value
-    ? `${reason.value} Confirm anyway? The override is recorded in the audit log.`
-    : `${reason.value} Ask someone with the permission to override the credit limit, or settle part of the receivable first.`,
-);
+const message = computed(() => creditLimitDialogMessage(sales.creditBlock?.message ?? '', canOverride.value, 'Confirm anyway'));
 
 async function onConfirm() {
   const block = sales.creditBlock;
