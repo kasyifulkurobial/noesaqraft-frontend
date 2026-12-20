@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { SalesOrderListItemDto } from '@nusa-erp/core-manifest';
 import { useSalesStore } from '@/stores/sales';
@@ -35,7 +35,9 @@ const kanbanColumns = [
 const columnOf = (o: SalesOrderListItemDto) => (o.status === 'CANCELLED' ? 'CANCELLED' : (o.invoiceStatus || 'NOTHING'));
 
 type FilterPreset = 'all' | 'CONFIRMED' | 'CANCELLED';
-const activePreset = ref<FilterPreset>('all');
+// A report row opens this list already narrowed to Confirmed
+const presetFromRoute = (): FilterPreset => (route.query.status === 'CONFIRMED' || route.query.status === 'CANCELLED' ? route.query.status : 'all');
+const activePreset = ref<FilterPreset>(presetFromRoute());
 const filterOptions: FilterOption[] = [
   { id: 'all', label: 'All' },
   { id: 'CONFIRMED', label: 'Confirmed' },
@@ -74,7 +76,9 @@ function buildQueryParams() {
   };
   if (activePreset.value !== 'all') params.status = activePreset.value;
   // Opened from a related record (e.g. an opportunity's smart button): only its documents
-  for (const key of ['opportunityId', 'customerId'] as const) if (typeof route.query[key] === 'string') params[key] = route.query[key];
+  for (const key of ['opportunityId', 'customerId', 'salespersonId', 'startDate', 'endDate'] as const) {
+    if (typeof route.query[key] === 'string') params[key] = route.query[key];
+  }
   return params;
 }
 
@@ -83,6 +87,17 @@ async function loadData() {
 }
 
 onMounted(loadData);
+
+// The same tab can be re-opened with another filter (e.g. from a report row)
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.path !== '/sales/orders') return;
+    activePreset.value = presetFromRoute();
+    currentPage.value = 1;
+    loadData();
+  },
+);
 
 function handlePresetChange() {
   currentPage.value = 1;

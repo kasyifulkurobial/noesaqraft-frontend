@@ -37,8 +37,12 @@ export const salesApiService = {
   // -------------------------------------------------------------
   // DASHBOARD METRICS
   // -------------------------------------------------------------
-  async getDashboard(): Promise<SalesDashboardMetricsDto> {
-    return apiClient.get<SalesDashboardMetricsDto>('/sales/dashboard');
+  async getDashboard(params?: { startDate?: string; endDate?: string }): Promise<SalesDashboardMetricsDto> {
+    const query = new URLSearchParams();
+    if (params?.startDate) query.append('startDate', params.startDate);
+    if (params?.endDate) query.append('endDate', params.endDate);
+    const qs = query.toString();
+    return apiClient.get<SalesDashboardMetricsDto>(`/sales/dashboard${qs ? `?${qs}` : ''}`);
   },
 
   // -------------------------------------------------------------

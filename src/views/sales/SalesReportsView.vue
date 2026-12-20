@@ -1,21 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
-import type { SalesOrderListItemDto } from '@nusa-erp/core-manifest';
-import { useSalesStore } from '@/stores/sales';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { salesApiService } from '@/features/sales/api/sales.service';
 import PageHeader from '@/components/common/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
-import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
 import ViewSwitcher, { type ViewMode } from '@/components/common/ViewSwitcher.vue';
 
 type ReportTab = 'sales' | 'salespersons' | 'products' | 'customers';
 
 const router = useRouter();
 const route = useRoute();
-const salesStore = useSalesStore();
 const workspaceStore = useWorkspaceStore();
 
 const activeTab = ref<ReportTab>('sales');
@@ -23,6 +19,14 @@ const activeChartType = ref<ViewMode>('bar');
 const breakdownLoading = ref(false);
 const breakdownData = ref<any[]>([]);
 const selectedCompareIds = ref<string[]>([]);
+const metrics = ref<Awaited<ReturnType<typeof salesApiService.getDashboard>> | null>(null);
+const loadError = ref<string | null>(null);
+// Report period (by quotation date); empty = all time
+const periodFrom = ref('');
+const periodTo = ref('');
+const periodError = computed(() =>
+  periodFrom.value && periodTo.value && periodFrom.value > periodTo.value ? 'The start date cannot be after the end date' : '',
+);
 const hoveredIdx = ref<number | null>(null);
 
 // Responsive dynamic container tracking for 100% full-width and full-height charts
@@ -31,6 +35,11 @@ const containerWidth = ref(
   typeof window !== 'undefined' && window.innerWidth > 0 ? Math.max(800, window.innerWidth - 80) : 1200,
 );
 const CHART_HEIGHT = 580; // Expanded, prominent vertical dimension (hero visualization)
+const AXIS_W = 130; // fixed value axis on the left; the plot beside it scrolls sideways
+const SLOT_W = 100; // minimum width per entry, so every entry stays readable
+const PAD_RIGHT = 40;
+const CHART_PAD_TOP = 50;
+const CHART_PAD_BOTTOM = 80;
 
 // Azure & Navy palette
 const CHART_PALETTE = [
@@ -44,6 +53,15 @@ const CHART_PALETTE = [
   '#8A5A00', // Brown
 ];
 
+const REPORT_TITLES: Record<ReportTab, { title: string; subtitle: string }> = {
+  sales: { title: 'Sales analysis', subtitle: 'Quotations, confirmed orders and revenue by month' },
+  salespersons: { title: 'Sales by salesperson', subtitle: 'Orders and revenue per salesperson' },
+  products: { title: 'Sales by product', subtitle: 'Units sold and revenue per product' },
+  customers: { title: 'Sales by customer', subtitle: 'Orders and revenue per customer' },
+};
+const reportTitle = computed(() => REPORT_TITLES[activeTab.value].title);
+const reportSubtitle = computed(() => REPORT_TITLES[activeTab.value].subtitle);
+
 function determineActiveTab(): ReportTab {
   if (route.path.includes('salespersons')) return 'salespersons';
   if (route.path.includes('products')) return 'products';
@@ -51,20 +69,12 @@ function determineActiveTab(): ReportTab {
   return 'sales';
 }
 
-function handleTabChange(tab: ReportTab) {
-  activeTab.value = tab;
-  selectedCompareIds.value = [];
-  router.push(`/sales/reports/${tab}`);
-}
-
-const metrics = computed(() => salesStore.dashboardMetrics);
-
 // All items available for comparison in current tab
 const comparisonOptions = computed(() => {
   if (activeTab.value === 'sales') {
     return (breakdownData.value || []).map((m: any) => ({
       id: m.month,
-      name: `Month: ${m.month}`,
+      name: formatPeriod(m.month),
     }));
   }
   return (breakdownData.value || []).map((row: any) => ({
@@ -83,6 +93,62 @@ const filteredReportData = computed(() => {
   if (!selectedCompareIds.value.length) return breakdownData.value;
   return breakdownData.value.filter((row: any) => selectedCompareIds.value.includes(row.id || row.name));
 });
+
+function rowValue(item: any): number {
+  return Number((activeTab.value === 'sales' ? item.revenue : item.totalRevenue) || 0);
+}
+
+// Bar and Line plot every entry (the plot scrolls sideways); entries without revenue only show in the Table view
+const tablePage = ref(1);
+const tableLimit = ref(10);
+
+const chartRows = computed(() => {
+  const rows = filteredReportData.value;
+  return activeTab.value === 'sales' ? rows : rows.filter((r: any) => rowValue(r) > 0);
+});
+const chartNote = computed(() => {
+  const plotted = chartRows.value.length;
+  const hidden = filteredReportData.value.length - plotted;
+  const parts: string[] = [];
+  if (plotted > 12) parts.push(`${plotted} entries. Scroll sideways to see them all`);
+  if (hidden > 0) parts.push(`${hidden} without revenue only in the Table view`);
+  return parts.join(' · ');
+});
+
+const tableSource = computed(() => (activeTab.value === 'sales' ? [...filteredReportData.value].reverse() : filteredReportData.value));
+const tableRows = computed(() => tableSource.value.slice((tablePage.value - 1) * tableLimit.value, tablePage.value * tableLimit.value));
+
+function niceCeil(value: number): number {
+  if (value <= 0) return 100;
+  const exp = 10 ** Math.floor(Math.log10(value));
+  const f = value / exp;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * exp;
+}
+
+// Vertical scale of the plotted entries, rounded up so the axis ticks are round numbers (the headline "Peak" is the real maximum)
+const scaleMax = computed(() => niceCeil(Math.max(...chartRows.value.map(rowValue), 0)));
+
+// Total svg width: the container, or wider when the entries need more room than that (then the plot scrolls)
+const chartWidth = computed(() => {
+  const room = Math.max(300, containerWidth.value - 48 - AXIS_W);
+  return AXIS_W + Math.max(room, chartRows.value.length * SLOT_W + PAD_RIGHT);
+});
+const axisTicks = computed(() =>
+  [1, 0.75, 0.5, 0.25, 0].map((f) => ({
+    y: CHART_PAD_TOP + (CHART_HEIGHT - CHART_PAD_BOTTOM - CHART_PAD_TOP) * (1 - f),
+    label: f === 0 ? 'Rp 0' : formatIdr(scaleMax.value * f),
+  })),
+);
+
+// Bar/line labels are cut to what fits under one slot
+const labelChars = computed(() => {
+  const slot = (chartWidth.value - AXIS_W - PAD_RIGHT) / Math.max(1, chartRows.value.length);
+  return Math.max(6, Math.floor(slot / 8));
+});
+function shortLabel(name: string): string {
+  const max = labelChars.value;
+  return name.length > max ? `${name.slice(0, max - 1)}…` : name;
+}
 
 // Maximum value for scaling
 const maxChartValue = computed(() => {
@@ -105,13 +171,13 @@ const totalAggregateRevenue = computed(() => {
 
 // Dynamic Container-Aware Bar Chart Geometry (100% full width and 580px full height)
 const barChartGeometry = computed(() => {
-  const data = filteredReportData.value;
-  const width = Math.max(720, containerWidth.value);
+  const data = chartRows.value;
+  const width = chartWidth.value;
   const height = CHART_HEIGHT;
-  const padLeft = 130;
-  const padRight = 40;
-  const padTop = 50;
-  const padBottom = 80;
+  const padLeft = AXIS_W;
+  const padRight = PAD_RIGHT;
+  const padTop = CHART_PAD_TOP;
+  const padBottom = CHART_PAD_BOTTOM;
   const baselineY = height - padBottom; // 500
   const maxBarH = baselineY - padTop; // 450px vertical amplitude!
 
@@ -129,8 +195,8 @@ const barChartGeometry = computed(() => {
     };
   }
 
-  const max = maxChartValue.value || 1;
-  const total = totalAggregateRevenue.value || 1;
+  const max = scaleMax.value || 1;
+  const total = totalAggregateRevenue.value || 1; // share is of the whole selection, not of the page
   const count = data.length;
   const availableW = width - padLeft - padRight;
   const slotW = availableW / count;
@@ -162,7 +228,7 @@ const barChartGeometry = computed(() => {
 
     return {
       id: item.id || item.month || i,
-      name: item.name || item.month,
+      name: rowName(item),
       value: val,
       relativePct,
       sharePct,
@@ -178,8 +244,6 @@ const barChartGeometry = computed(() => {
   return { items, maxChartValue: max, width, height, padLeft, padRight, padTop, baselineY, maxBarH };
 });
 
-const barChartItems = computed(() => barChartGeometry.value.items);
-
 // Donut slices computation (Circumference = 2 * PI * 180 = 1130.97)
 interface DonutSlice {
   name: string;
@@ -192,25 +256,36 @@ interface DonutSlice {
 
 const CIRCUMFERENCE = 1130.97;
 
+// A donut cannot be paged: the largest entries get a slice each and the rest is added up as "Others"
+const DONUT_TOP = 7;
+const OTHERS_COLOR = '#B8C1D1';
+const donutRows = computed(() => {
+  const rows = filteredReportData.value.map((d: any) => ({ name: rowName(d), value: rowValue(d) }));
+  if (rows.length <= DONUT_TOP + 1) return rows;
+  const sorted = [...rows].sort((a, b) => b.value - a.value);
+  const rest = sorted.slice(DONUT_TOP);
+  return [...sorted.slice(0, DONUT_TOP), { name: `Others (${rest.length})`, value: rest.reduce((sum, r) => sum + r.value, 0), others: true }];
+});
+
 const donutSlices = computed<DonutSlice[]>(() => {
-  const data = filteredReportData.value;
+  const data = donutRows.value;
   const total = totalAggregateRevenue.value;
   if (!data.length || total === 0) return [];
 
   let accumulatedFraction = 0;
 
   return data.map((item: any, i: number) => {
-    const val = activeTab.value === 'sales' ? (item.revenue || 0) : (item.totalRevenue || 0);
+    const val = item.value;
     const fraction = total > 0 ? Math.max(0, val / total) : 0;
     const dashLength = fraction * CIRCUMFERENCE;
     const dashOffset = accumulatedFraction * CIRCUMFERENCE;
     accumulatedFraction += fraction;
 
     return {
-      name: item.name || item.month,
+      name: item.name,
       value: val,
       percent: Math.round(fraction * 100),
-      color: CHART_PALETTE[i % CHART_PALETTE.length] || '#1664C0',
+      color: item.others ? OTHERS_COLOR : CHART_PALETTE[i % CHART_PALETTE.length] || '#1664C0',
       dashLength,
       dashOffset,
     };
@@ -219,17 +294,17 @@ const donutSlices = computed<DonutSlice[]>(() => {
 
 // Dynamic Container-Aware Line graph coordinates (100% full width and 580px full height)
 const lineChartData = computed(() => {
-  const data = filteredReportData.value;
-  const width = Math.max(720, containerWidth.value);
+  const data = chartRows.value;
+  const width = chartWidth.value;
   const height = CHART_HEIGHT;
-  const padLeft = 130;
-  const padRight = 40;
-  const padTop = 50;
-  const padBottom = 80;
+  const padLeft = AXIS_W;
+  const padRight = PAD_RIGHT;
+  const padTop = CHART_PAD_TOP;
+  const padBottom = CHART_PAD_BOTTOM;
   const baseline = height - padBottom; // 500
   const chartW = width - padLeft - padRight;
   const chartH = baseline - padTop; // 450
-  const max = maxChartValue.value || 1;
+  const max = scaleMax.value || 1;
 
   if (!data.length) {
     return { lineD: '', areaD: '', points: [], isSingle: false, width, height, padLeft, padRight, padTop, baseline, chartH };
@@ -247,7 +322,7 @@ const lineChartData = computed(() => {
         x,
         y,
         val,
-        label: item.name || item.month,
+        label: rowName(item),
         color: CHART_PALETTE[0] || '#1664C0',
       }],
       isSingle: true,
@@ -269,7 +344,7 @@ const lineChartData = computed(() => {
       x,
       y,
       val,
-      label: item.name || item.month,
+      label: rowName(item),
       color: CHART_PALETTE[i % CHART_PALETTE.length] || '#1664C0',
     };
   });
@@ -284,7 +359,7 @@ const lineChartData = computed(() => {
 
 // Summary stats
 const summaryStats = computed(() => {
-  const items = barChartItems.value;
+  const items = filteredReportData.value.map((d: any) => ({ name: rowName(d), value: rowValue(d) }));
   if (!items.length) return null;
   const total = totalAggregateRevenue.value;
   const avg = total / items.length;
@@ -298,11 +373,11 @@ const summaryStats = computed(() => {
 });
 
 // Left-aligned column definitions strictly following Design System rules
-const overviewColumns: DataTableColumn[] = [
-  { key: 'documentNumber', label: 'Number', width: '160px' },
-  { key: 'customerName', label: 'Customer' },
-  { key: 'status', label: 'Status', width: '130px' },
-  { key: 'totalAmount', label: 'Total', width: '160px' },
+const periodColumns: DataTableColumn[] = [
+  { key: 'month', label: 'Period' },
+  { key: 'quotationCount', label: 'Open quotations', width: '160px' },
+  { key: 'orderCount', label: 'Confirmed orders', width: '160px' },
+  { key: 'revenue', label: 'Revenue (excl. PPN)', width: '200px' },
 ];
 
 const salespersonColumns: DataTableColumn[] = [
@@ -337,64 +412,104 @@ function formatIdr(amount: string | number | undefined | null): string {
 
 function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
-  return new Date(dateStr).toLocaleDateString('id-ID', { year: 'numeric', month: 'short', day: 'numeric' });
+  return new Date(dateStr).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-const conversionRate = computed(() => {
-  if (!metrics.value) return 0;
-  const totalQuotations = metrics.value.totalDraftQuotations + metrics.value.totalSentQuotations;
-  const total = totalQuotations + metrics.value.totalConfirmedOrders;
-  if (total === 0) return 0;
-  return Math.round((metrics.value.totalConfirmedOrders / total) * 100);
+/** "2026-11" → "Nov 2026" */
+function formatPeriod(month: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(month || '');
+  if (!m) return month || '—';
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+function rowName(item: any): string {
+  return item.name || formatPeriod(item.month);
+}
+
+/** The API answers "-" for a missing e-mail or phone */
+function known(value: string | null | undefined): string {
+  return value && value !== '-' ? value : '';
+}
+
+// Both rates are shares of every document in the period (draft, sent, confirmed and cancelled), so they read together
+const documentTotal = computed(() => {
+  const m = metrics.value;
+  return m ? m.totalDraftQuotations + m.totalSentQuotations + m.totalConfirmedOrders + m.totalCancelledOrders : 0;
 });
 
-const cancellationRate = computed(() => {
-  if (!metrics.value) return 0;
-  const total =
-    metrics.value.totalDraftQuotations +
-    metrics.value.totalSentQuotations +
-    metrics.value.totalConfirmedOrders +
-    metrics.value.totalCancelledOrders;
-  if (total === 0) return 0;
-  return Math.round((metrics.value.totalCancelledOrders / total) * 100);
-});
+const conversionRate = computed(() => (documentTotal.value ? Math.round((metrics.value!.totalConfirmedOrders / documentTotal.value) * 100) : 0));
+
+const cancellationRate = computed(() => (documentTotal.value ? Math.round((metrics.value!.totalCancelledOrders / documentTotal.value) * 100) : 0));
 
 async function loadTabData() {
   activeTab.value = determineActiveTab();
+  if (periodError.value) return;
+  const range = { startDate: periodFrom.value || undefined, endDate: periodTo.value || undefined };
   breakdownLoading.value = true;
+  loadError.value = null;
   try {
-    if (activeTab.value === 'sales') {
-      await salesStore.fetchDashboardMetrics();
-      const res = await salesApiService.getReportingBreakdown({ groupBy: 'sales' });
-      breakdownData.value = res.rows || [];
-    } else {
-      const groupBy =
-        activeTab.value === 'salespersons'
+    const groupBy =
+      activeTab.value === 'sales'
+        ? 'sales'
+        : activeTab.value === 'salespersons'
           ? 'salesperson'
           : activeTab.value === 'products'
             ? 'product'
             : 'customer';
-      const res = await salesApiService.getReportingBreakdown({ groupBy });
-      breakdownData.value = res.rows || [];
-    }
-  } catch (err) {
-    console.error('Failed to load report data:', err);
+    const [res, kpis] = await Promise.all([
+      salesApiService.getReportingBreakdown({ groupBy, ...range }),
+      activeTab.value === 'sales' ? salesApiService.getDashboard(range) : Promise.resolve(metrics.value),
+    ]);
+    breakdownData.value = res.rows || [];
+    metrics.value = kpis;
+  } catch (err: any) {
+    loadError.value = err?.message || 'The report could not be loaded.';
   } finally {
     breakdownLoading.value = false;
   }
 }
 
-function openOrderDetail(order: SalesOrderListItemDto) {
-  workspaceStore.openTab({
-    moduleId: 'sales',
-    viewId: 'order-detail',
-    recordId: order.id,
-    title: order.documentNumber,
-    icon: 'mdi-file-document-outline',
-    path: `/sales/orders/${order.id}`,
-    closable: true,
-  });
-  router.push(`/sales/orders/${order.id}`);
+function clearPeriod() {
+  periodFrom.value = '';
+  periodTo.value = '';
+}
+
+const canDrill = computed(() => activeTab.value !== 'products');
+
+/** Opens the confirmed orders behind a customer, a salesperson or a period (the products have no order filter) */
+function drillDown(row: any) {
+  const query = new URLSearchParams({ status: 'CONFIRMED' });
+  let title: string;
+  let from = periodFrom.value;
+  let to = periodTo.value;
+  if (activeTab.value === 'customers') {
+    query.set('customerId', row.id);
+    title = row.name;
+  } else if (activeTab.value === 'salespersons') {
+    if (!row.id || row.id === 'unassigned') return;
+    query.set('salespersonId', row.id);
+    title = row.name;
+  } else if (activeTab.value === 'sales') {
+    const m = /^(\d{4})-(\d{2})$/.exec(row.month || '');
+    if (!m) return;
+    const monthStart = `${row.month}-01`;
+    const monthEnd = `${row.month}-${String(new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).getUTCDate()).padStart(2, '0')}`;
+    from = from && from > monthStart ? from : monthStart;
+    to = to && to < monthEnd ? to : monthEnd;
+    title = formatPeriod(row.month);
+  } else {
+    return;
+  }
+  if (from) query.set('startDate', from);
+  if (to) query.set('endDate', to);
+  const path = `/sales/orders?${query.toString()}`;
+  workspaceStore.openTab({ moduleId: 'sales', viewId: 'orders', title: `Orders - ${title}`, icon: 'mdi-clipboard-list-outline', path, closable: true });
+  router.push(path);
+}
+
+function drillDownById(id: string | number) {
+  const row = filteredReportData.value.find((r: any) => (r.id || r.month) === id);
+  if (row) drillDown(row);
 }
 
 function measureContainerWidth() {
@@ -473,41 +588,25 @@ watch(activeTab, () => {
 });
 
 watch(() => route.path, loadTabData);
+watch([periodFrom, periodTo], loadTabData);
+
+// A new tab, comparison or data set starts again on the first page
+watch([activeTab, selectedCompareIds, breakdownData], () => {
+  tablePage.value = 1;
+});
 </script>
 
 <template>
   <div class="wp-page">
-    <PageHeader
-      title="Sales reporting & analytics"
-      subtitle="Performance breakdown by period, salesperson, product and customer"
-    />
-
-    <!-- Navigation Subtabs & Exact ViewSwitcher Component (Image 1 Style) -->
-    <div class="d-flex align-center justify-space-between flex-wrap gap-3 mb-4 border-b pb-2">
-      <v-tabs
-        :model-value="activeTab"
-        color="primary"
-        density="compact"
-        hide-slider
-        class="custom-tabs"
-        @update:model-value="(val) => handleTabChange(val as ReportTab)"
-      >
-        <v-tab value="sales" prepend-icon="mdi-chart-line">Sales analysis</v-tab>
-        <v-tab value="salespersons" prepend-icon="mdi-account-tie">Salespersons</v-tab>
-        <v-tab value="products" prepend-icon="mdi-package-variant">Products</v-tab>
-        <v-tab value="customers" prepend-icon="mdi-account-group">Customers</v-tab>
-      </v-tabs>
-
-      <!-- Reusable ViewSwitcher Component: 100% Identical to Image 1 -->
-      <ViewSwitcher
-        v-model="activeChartType"
-        :available-views="['bar', 'line', 'pie', 'table']"
-      />
-    </div>
+    <PageHeader :title="reportTitle" :subtitle="reportSubtitle">
+      <template #actions>
+        <ViewSwitcher v-model="activeChartType" :available-views="['bar', 'line', 'pie', 'table']" />
+      </template>
+    </PageHeader>
 
     <!-- Filter & Comparison Toolbar -->
     <div class="report-toolbar mb-4">
-      <div class="d-flex align-center flex-wrap gap-2" style="flex: 1; max-width: 680px;">
+      <div class="report-filter report-compare">
         <span class="report-toolbar-label">
           <v-icon icon="mdi-scale-balance" size="14" /> Compare
         </span>
@@ -523,8 +622,8 @@ watch(() => route.path, loadTabData);
           variant="outlined"
           bg-color="surface"
           hide-details
-          placeholder="Compare all (default) or select specific entities…"
-          class="flex-grow-1"
+          placeholder="All (default) or pick specific ones…"
+          class="report-compare-field"
         >
           <template #chip="{ props, item }">
             <v-chip v-bind="props" size="x-small" color="primary">
@@ -534,7 +633,34 @@ watch(() => route.path, loadTabData);
         </v-autocomplete>
       </div>
 
-      <div class="d-flex align-center gap-2">
+      <div class="report-filter report-period">
+        <span class="report-toolbar-label">
+          <v-icon icon="mdi-calendar-range" size="14" /> Period
+        </span>
+        <v-text-field
+          v-model="periodFrom"
+          type="date"
+          label="From"
+          density="compact"
+          variant="outlined"
+          bg-color="surface"
+          hide-details
+          :max="periodTo || undefined"
+        />
+        <v-text-field
+          v-model="periodTo"
+          type="date"
+          label="To"
+          density="compact"
+          variant="outlined"
+          bg-color="surface"
+          hide-details
+          :min="periodFrom || undefined"
+        />
+        <button v-if="periodFrom || periodTo" type="button" class="wp-btn-text" @click="clearPeriod">Clear period</button>
+      </div>
+
+      <div class="report-filter report-count">
         <button
           v-if="selectedCompareIds.length"
           type="button"
@@ -544,13 +670,16 @@ watch(() => route.path, loadTabData);
           Reset (show all)
         </button>
         <span class="wp-muted text-caption">
-          {{ filteredReportData.length }} items plotted
+          {{ activeChartType === 'bar' || activeChartType === 'line' ? chartRows.length : filteredReportData.length }} of {{ filteredReportData.length }} items shown
         </span>
       </div>
     </div>
 
-    <v-alert v-if="salesStore.error" type="error" variant="tonal" density="compact" class="mb-4">
-      {{ salesStore.error }}
+    <v-alert v-if="loadError" type="error" variant="tonal" density="compact" class="mb-4">
+      {{ loadError }}
+    </v-alert>
+    <v-alert v-if="periodError" type="warning" variant="tonal" density="compact" class="mb-4">
+      {{ periodError }}
     </v-alert>
 
     <!-- Top KPI Cards (Sales Overview) -->
@@ -569,12 +698,12 @@ watch(() => route.path, loadTabData);
         <div>
           <dt>Conversion rate</dt>
           <dd class="wp-num">{{ conversionRate }}%</dd>
-          <dd class="wp-muted">Quotations converted to confirmed orders</dd>
+          <dd class="wp-muted">Confirmed orders out of all {{ documentTotal }} documents</dd>
         </div>
         <div>
           <dt>Cancellation rate</dt>
           <dd class="wp-num">{{ cancellationRate }}%</dd>
-          <dd class="wp-muted">{{ metrics.totalCancelledOrders }} cancelled documents</dd>
+          <dd class="wp-muted">{{ metrics.totalCancelledOrders }} cancelled out of all {{ documentTotal }} documents</dd>
         </div>
       </dl>
     </section>
@@ -590,6 +719,7 @@ watch(() => route.path, loadTabData);
         <section v-if="activeChartType === 'bar'" class="wp-card mb-4">
           <div class="chart-header">
             <h2 class="wp-section-title mb-0">Distribution bar chart</h2>
+            <span v-if="chartNote" class="wp-muted text-caption">{{ chartNote }}</span>
             <span class="wp-muted text-caption">
               Peak: <strong class="wp-num text-primary">{{ formatIdr(maxChartValue) }}</strong>
             </span>
@@ -597,8 +727,22 @@ watch(() => route.path, loadTabData);
 
           <!-- Full-Width Responsive SVG Bar Chart -->
           <div class="chart-container py-2">
+            <svg :width="AXIS_W" :height="CHART_HEIGHT" class="chart-axis" aria-hidden="true">
+              <text
+                v-for="t in axisTicks"
+                :key="t.y"
+                :x="AXIS_W - 14"
+                :y="t.y + 4"
+                text-anchor="end"
+                font-size="11"
+                fill="var(--erp-text-muted)"
+                class="wp-num"
+              >{{ t.label }}</text>
+            </svg>
+            <div class="chart-scroll">
             <svg
-              :viewBox="`0 0 ${barChartGeometry.width} ${barChartGeometry.height}`"
+              :viewBox="`${AXIS_W} 0 ${barChartGeometry.width - AXIS_W} ${barChartGeometry.height}`"
+              :style="{ minWidth: `${barChartGeometry.width - AXIS_W}px` }"
               class="chart-svg"
               preserveAspectRatio="none"
             >
@@ -626,16 +770,6 @@ watch(() => route.path, loadTabData);
                 stroke="var(--erp-divider)"
                 stroke-dasharray="3"
               />
-              <text
-                :x="barChartGeometry.padLeft - 14"
-                :y="barChartGeometry.padTop + 4"
-                text-anchor="end"
-                font-size="11"
-                fill="var(--erp-text-muted)"
-                class="wp-num"
-              >
-                {{ formatIdr(maxChartValue) }}
-              </text>
 
               <!-- 75% level -->
               <line
@@ -646,16 +780,6 @@ watch(() => route.path, loadTabData);
                 stroke="var(--erp-divider)"
                 stroke-dasharray="3"
               />
-              <text
-                :x="barChartGeometry.padLeft - 14"
-                :y="barChartGeometry.padTop + barChartGeometry.maxBarH * 0.25 + 4"
-                text-anchor="end"
-                font-size="11"
-                fill="var(--erp-text-muted)"
-                class="wp-num"
-              >
-                {{ formatIdr(maxChartValue * 0.75) }}
-              </text>
 
               <!-- 50% level -->
               <line
@@ -666,16 +790,6 @@ watch(() => route.path, loadTabData);
                 stroke="var(--erp-divider)"
                 stroke-dasharray="3"
               />
-              <text
-                :x="barChartGeometry.padLeft - 14"
-                :y="barChartGeometry.padTop + barChartGeometry.maxBarH * 0.5 + 4"
-                text-anchor="end"
-                font-size="11"
-                fill="var(--erp-text-muted)"
-                class="wp-num"
-              >
-                {{ formatIdr(maxChartValue * 0.5) }}
-              </text>
 
               <!-- 25% level -->
               <line
@@ -686,16 +800,6 @@ watch(() => route.path, loadTabData);
                 stroke="var(--erp-divider)"
                 stroke-dasharray="3"
               />
-              <text
-                :x="barChartGeometry.padLeft - 14"
-                :y="barChartGeometry.padTop + barChartGeometry.maxBarH * 0.75 + 4"
-                text-anchor="end"
-                font-size="11"
-                fill="var(--erp-text-muted)"
-                class="wp-num"
-              >
-                {{ formatIdr(maxChartValue * 0.25) }}
-              </text>
 
               <!-- Baseline 0% -->
               <line
@@ -706,22 +810,14 @@ watch(() => route.path, loadTabData);
                 stroke="var(--erp-border)"
                 stroke-width="1.5"
               />
-              <text
-                :x="barChartGeometry.padLeft - 14"
-                :y="barChartGeometry.baselineY + 4"
-                text-anchor="end"
-                font-size="11"
-                fill="var(--erp-text-muted)"
-                class="wp-num"
-              >
-                Rp 0
-              </text>
 
               <!-- Bars -->
               <g
                 v-for="(item, idx) in barChartGeometry.items"
                 :key="item.id || idx"
                 class="bar-group"
+                :class="{ 'is-clickable': canDrill }"
+                @click="canDrill && drillDownById(item.id)"
                 @mouseenter="hoveredIdx = idx"
                 @mouseleave="hoveredIdx = null"
               >
@@ -773,7 +869,8 @@ watch(() => route.path, loadTabData);
                   font-weight="600"
                   fill="var(--erp-text-secondary)"
                 >
-                  {{ item.name.length > 26 ? item.name.slice(0, 24) + '…' : item.name }}
+                  {{ shortLabel(item.name) }}
+                  <title>{{ item.name }}</title>
                 </text>
 
                 <!-- Percentage Share -->
@@ -789,12 +886,13 @@ watch(() => route.path, loadTabData);
                 </text>
               </g>
             </svg>
+            </div>
           </div>
 
           <!-- Facts Summary Bar -->
           <dl v-if="summaryStats" class="wp-facts mt-4 pt-3 border-t">
             <div>
-              <dt>Total plotted</dt>
+              <dt>Total</dt>
               <dd class="wp-num wp-strong">{{ formatIdr(summaryStats.total) }}</dd>
             </div>
             <div>
@@ -814,13 +912,27 @@ watch(() => route.path, loadTabData);
           <div class="chart-header">
             <h2 class="wp-section-title mb-0">Trend & trajectory line graph</h2>
             <span class="wp-muted text-caption">
-              {{ lineChartData.points.length }} period(s) plotted
+              {{ chartNote || `${lineChartData.points.length} plotted` }}
             </span>
           </div>
 
           <div class="chart-container py-2">
+            <svg :width="AXIS_W" :height="CHART_HEIGHT" class="chart-axis" aria-hidden="true">
+              <text
+                v-for="t in axisTicks"
+                :key="t.y"
+                :x="AXIS_W - 14"
+                :y="t.y + 4"
+                text-anchor="end"
+                font-size="11"
+                fill="var(--erp-text-muted)"
+                class="wp-num"
+              >{{ t.label }}</text>
+            </svg>
+            <div class="chart-scroll">
             <svg
-              :viewBox="`0 0 ${lineChartData.width} ${lineChartData.height}`"
+              :viewBox="`${AXIS_W} 0 ${lineChartData.width - AXIS_W} ${lineChartData.height}`"
+              :style="{ minWidth: `${lineChartData.width - AXIS_W}px` }"
               class="chart-svg"
               preserveAspectRatio="none"
             >
@@ -840,16 +952,6 @@ watch(() => route.path, loadTabData);
                 stroke="var(--erp-divider)"
                 stroke-dasharray="3"
               />
-              <text
-                :x="lineChartData.padLeft - 14"
-                :y="lineChartData.padTop + 4"
-                text-anchor="end"
-                font-size="11"
-                fill="var(--erp-text-muted)"
-                class="wp-num"
-              >
-                {{ formatIdr(maxChartValue) }}
-              </text>
 
               <!-- 75% level -->
               <line
@@ -860,16 +962,6 @@ watch(() => route.path, loadTabData);
                 stroke="var(--erp-divider)"
                 stroke-dasharray="3"
               />
-              <text
-                :x="lineChartData.padLeft - 14"
-                :y="lineChartData.padTop + lineChartData.chartH * 0.25 + 4"
-                text-anchor="end"
-                font-size="11"
-                fill="var(--erp-text-muted)"
-                class="wp-num"
-              >
-                {{ formatIdr(maxChartValue * 0.75) }}
-              </text>
 
               <!-- 50% level -->
               <line
@@ -880,16 +972,6 @@ watch(() => route.path, loadTabData);
                 stroke="var(--erp-divider)"
                 stroke-dasharray="3"
               />
-              <text
-                :x="lineChartData.padLeft - 14"
-                :y="lineChartData.padTop + lineChartData.chartH * 0.5 + 4"
-                text-anchor="end"
-                font-size="11"
-                fill="var(--erp-text-muted)"
-                class="wp-num"
-              >
-                {{ formatIdr(maxChartValue * 0.5) }}
-              </text>
 
               <!-- 25% level -->
               <line
@@ -900,16 +982,6 @@ watch(() => route.path, loadTabData);
                 stroke="var(--erp-divider)"
                 stroke-dasharray="3"
               />
-              <text
-                :x="lineChartData.padLeft - 14"
-                :y="lineChartData.padTop + lineChartData.chartH * 0.75 + 4"
-                text-anchor="end"
-                font-size="11"
-                fill="var(--erp-text-muted)"
-                class="wp-num"
-              >
-                {{ formatIdr(maxChartValue * 0.25) }}
-              </text>
 
               <!-- Baseline 0% -->
               <line
@@ -920,16 +992,6 @@ watch(() => route.path, loadTabData);
                 stroke="var(--erp-border)"
                 stroke-width="1.5"
               />
-              <text
-                :x="lineChartData.padLeft - 14"
-                :y="lineChartData.baseline + 4"
-                text-anchor="end"
-                font-size="11"
-                fill="var(--erp-text-muted)"
-                class="wp-num"
-              >
-                Rp 0
-              </text>
 
               <!-- Gradient Area Fill -->
               <path :d="lineChartData.areaD" fill="url(#lineAreaGrad)" />
@@ -982,9 +1044,9 @@ watch(() => route.path, loadTabData);
                 />
                 <!-- Value badge above -->
                 <rect
-                  :x="p.x - 60"
+                  :x="p.x - 52"
                   :y="p.y - 34"
-                  width="120"
+                  width="104"
                   height="24"
                   rx="5"
                   fill="var(--erp-surface)"
@@ -1011,15 +1073,17 @@ watch(() => route.path, loadTabData);
                   font-weight="600"
                   fill="var(--erp-text-secondary)"
                 >
-                  {{ p.label }}
+                  {{ shortLabel(p.label) }}
+                  <title>{{ p.label }}</title>
                 </text>
               </g>
             </svg>
+            </div>
           </div>
 
           <dl v-if="summaryStats" class="wp-facts mt-4 pt-3 border-t">
             <div>
-              <dt>Total plotted</dt>
+              <dt>Total</dt>
               <dd class="wp-num wp-strong">{{ formatIdr(summaryStats.total) }}</dd>
             </div>
             <div>
@@ -1083,7 +1147,7 @@ watch(() => route.path, loadTabData);
                   {{ formatIdr(totalAggregateRevenue) }}
                 </span>
                 <v-chip size="x-small" variant="tonal" color="primary">
-                  {{ donutSlices.length }} item(s) plotted
+                  {{ filteredReportData.length }} item(s) plotted
                 </v-chip>
               </div>
             </div>
@@ -1132,7 +1196,7 @@ watch(() => route.path, loadTabData);
 
           <dl v-if="summaryStats" class="wp-facts mt-4 pt-3 border-t">
             <div>
-              <dt>Total plotted</dt>
+              <dt>Total</dt>
               <dd class="wp-num wp-strong">{{ formatIdr(summaryStats.total) }}</dd>
             </div>
             <div>
@@ -1148,44 +1212,47 @@ watch(() => route.path, loadTabData);
         </section>
       </div>
 
-      <!-- ================= 4. DETAILED DATA TABLE ================= -->
-      <!-- Appears either when Table mode is selected or as the data companion below charts -->
-      <section class="wp-card">
+      <!-- ================= 4. TABLE VIEW: every entry, paginated ================= -->
+      <section v-if="activeChartType === 'table'" class="wp-card">
         <div class="d-flex align-center justify-space-between mb-3">
           <h2 class="wp-section-title mb-0">Detailed data breakdown</h2>
-          <span class="wp-muted text-caption">
-            {{ filteredReportData.length }} records
-          </span>
+          <span class="wp-muted text-caption">{{ filteredReportData.length }} records</span>
         </div>
 
-        <!-- Sales Tab Table -->
+        <!-- Sales: one row per period -->
         <DataTable
-          v-if="activeTab === 'sales' && metrics"
-          :columns="overviewColumns"
-          :rows="metrics.recentOrders"
-          hide-pagination
-          empty-icon="mdi-cart-outline"
-          empty-title="No sales orders"
-          empty-description="Confirmed sales orders will appear here."
-          @row-click="openOrderDetail"
+          v-if="activeTab === 'sales'"
+          v-model:page="tablePage"
+          v-model:limit="tableLimit"
+          :columns="periodColumns"
+          :rows="tableRows"
+          :total="filteredReportData.length"
+          @row-click="drillDown"
         >
-          <template #cell:documentNumber="{ value }"><span class="wp-code">{{ value }}</span></template>
-          <template #cell:status="{ value }"><ErpStatusChip :status="value" /></template>
-          <template #cell:totalAmount="{ value }"><span class="wp-num wp-strong">{{ formatIdr(value) }}</span></template>
+          <template #cell:month="{ value }"><span class="wp-strong">{{ formatPeriod(value) }}</span></template>
+          <template #cell:quotationCount="{ value }"><span class="wp-num">{{ value }}</span></template>
+          <template #cell:orderCount="{ value }"><span class="wp-num">{{ value }}</span></template>
+          <template #cell:revenue="{ value }"><span class="wp-num wp-strong">{{ formatIdr(value) }}</span></template>
         </DataTable>
 
         <!-- Salespersons Tab Table -->
         <DataTable
           v-else-if="activeTab === 'salespersons'"
+          v-model:page="tablePage"
+          v-model:limit="tableLimit"
           :columns="salespersonColumns"
-          :rows="filteredReportData"
-          hide-pagination
+          :rows="tableRows"
+          :total="filteredReportData.length"
           empty-icon="mdi-account-tie-outline"
           empty-title="No salesperson data"
           empty-description="Confirmed sales orders with assigned salespersons will appear here."
+          @row-click="drillDown"
         >
           <template #cell:name="{ item }">
             <span class="wp-strong">{{ item.name }}</span>
+          </template>
+          <template #cell:email="{ item }">
+            <span>{{ known(item.email) || '—' }}</span>
           </template>
           <template #cell:orderCount="{ item }">
             <span class="wp-num">{{ item.orderCount }}</span>
@@ -1201,9 +1268,12 @@ watch(() => route.path, loadTabData);
         <!-- Products Tab Table -->
         <DataTable
           v-else-if="activeTab === 'products'"
+          v-model:page="tablePage"
+          v-model:limit="tableLimit"
           :columns="productColumns"
-          :rows="filteredReportData"
-          hide-pagination
+          :rows="tableRows"
+          :total="filteredReportData.length"
+          :clickable-rows="false"
           empty-icon="mdi-package-variant-closed"
           empty-title="No product sales data"
           empty-description="Products from confirmed sales orders will appear here."
@@ -1212,7 +1282,7 @@ watch(() => route.path, loadTabData);
             <span class="wp-strong">{{ item.name }}</span>
           </template>
           <template #cell:sku="{ item }">
-            <span class="wp-code">{{ item.sku }}</span>
+            <span class="wp-code">{{ known(item.sku) || '—' }}</span>
           </template>
           <template #cell:unitsSold="{ item }">
             <span class="wp-num">{{ item.unitsSold }} {{ item.uom }}</span>
@@ -1228,21 +1298,24 @@ watch(() => route.path, loadTabData);
         <!-- Customers Tab Table -->
         <DataTable
           v-else-if="activeTab === 'customers'"
+          v-model:page="tablePage"
+          v-model:limit="tableLimit"
           :columns="customerColumns"
-          :rows="filteredReportData"
-          hide-pagination
+          :rows="tableRows"
+          :total="filteredReportData.length"
           empty-icon="mdi-account-group-outline"
           empty-title="No customer sales data"
           empty-description="Customers with quotation and sales order activity will appear here."
+          @row-click="drillDown"
         >
           <template #cell:name="{ item }">
             <span class="wp-strong">{{ item.name }}</span>
           </template>
           <template #cell:contact="{ item }">
             <span class="text-caption">
-              <span v-if="item.email">{{ item.email }}</span>
-              <span v-if="item.phone" class="wp-muted ml-1">({{ item.phone }})</span>
-              <span v-if="!item.email && !item.phone" class="wp-muted">—</span>
+              <span v-if="known(item.email)">{{ item.email }}</span>
+              <span v-if="known(item.phone)" class="wp-muted ml-1">({{ item.phone }})</span>
+              <span v-if="!known(item.email) && !known(item.phone)" class="wp-muted">—</span>
             </span>
           </template>
           <template #cell:quotationCount="{ item }">
@@ -1287,13 +1360,28 @@ watch(() => route.path, loadTabData);
 .report-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 12px 24px;
   padding: 10px 14px;
   background-color: var(--erp-surface);
   border: 1px solid var(--erp-border);
   border-radius: var(--erp-radius-md, 8px);
+}
+.report-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.report-compare {
+  flex: 0 1 460px;
+  min-width: 280px;
+}
+.report-compare-field {
+  flex: 1;
+  min-width: 0;
+}
+.report-count {
+  margin-left: auto;
 }
 .report-toolbar-label {
   font-size: 12px;
@@ -1319,26 +1407,43 @@ watch(() => route.path, loadTabData);
   outline: 2px solid var(--erp-focus-ring, #3D8BE0);
   outline-offset: 2px;
 }
+.bar-group.is-clickable {
+  cursor: pointer;
+}
+.report-period :deep(.v-field) {
+  width: 160px;
+}
 .chart-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   margin-bottom: 16px;
+}
+.chart-header > :last-child {
+  margin-left: auto;
 }
 .chart-wrapper {
   width: 100%;
 }
 .chart-container {
+  display: flex;
   width: 100%;
-  height: 580px;
-  min-height: 580px;
   position: relative;
-  overflow: hidden;
+}
+.chart-axis {
+  flex: none;
+  display: block;
+}
+.chart-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
 }
 .chart-svg {
   display: block;
   width: 100%;
-  height: 100%;
+  height: 580px;
 }
 .bar-rect {
   transition: opacity 0.2s ease, filter 0.2s ease;

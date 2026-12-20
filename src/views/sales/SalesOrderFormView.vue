@@ -256,6 +256,9 @@ onMounted(async () => {
       // The opportunity names its customer without a linked contact: use the contact with that exact name
       await matchCustomerByName(q.customerName.trim());
     }
+    // As in Odoo, a new document belongs to the user who writes it (the Salespersons report groups on this)
+    const me = authStore.user?.id;
+    if (me && !salespersonId.value && companyUsers.value.some((u) => u.id === me)) salespersonId.value = me;
     // Seed one empty line for convenience
     lines.value = [
       {

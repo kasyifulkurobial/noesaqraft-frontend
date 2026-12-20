@@ -55,7 +55,6 @@ function onChange(value: ViewMode | null | undefined) {
       class="view-btn text-none"
       :title="`${viewConfig[mode]?.label || mode} view`"
       :prepend-icon="viewConfig[mode]?.icon"
-      :height="size === 'small' ? 30 : 34"
       :aria-pressed="modelValue === mode"
     >
       {{ viewConfig[mode]?.label }}
@@ -73,6 +72,9 @@ function onChange(value: ViewMode | null | undefined) {
 }
 
 .view-switcher-group .view-btn.v-btn {
+  /* Fill the whole bordered group so the active background has no inset gap */
+  height: auto;
+  align-self: stretch;
   padding: 0 12px;
   border-radius: 0;
   color: var(--erp-text-secondary);
