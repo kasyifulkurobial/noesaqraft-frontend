@@ -58,8 +58,10 @@ function openOrderDetail(order: PurchaseOrderListItemDto) {
   open(`/purchase/orders/${order.id}`, order.documentNumber, 'mdi-file-document-outline', 'order-detail', order.id);
 }
 
-function navigateToRfqs() {
-  open('/purchase/rfqs', 'Requests for Quotation', 'mdi-file-document-edit-outline', 'rfqs');
+// Each tile opens the RFQ list filtered to the documents it counts (Odoo purchase dashboard), in a tab of its own
+const RFQ_TILE_TITLES = { DRAFT: 'Draft RFQs', RFQ_SENT: 'RFQs sent', TO_APPROVE: 'RFQs to approve' } as const;
+function navigateToRfqs(status: keyof typeof RFQ_TILE_TITLES) {
+  open(`/purchase/rfqs?status=${status}`, RFQ_TILE_TITLES[status], 'mdi-file-document-edit-outline', 'rfqs', `status=${status}`);
 }
 
 function navigateToOrders() {
@@ -92,17 +94,17 @@ function createNewRfq() {
         <div v-for="n in 4" :key="n" class="wp-stat static" />
       </template>
       <template v-else>
-        <button type="button" class="wp-stat" @click="navigateToRfqs">
+        <button type="button" class="wp-stat" @click="navigateToRfqs('DRAFT')">
           <span class="wp-stat-value">{{ kpis.draftCount }}</span>
           <span class="wp-stat-label">Draft RFQs</span>
           <span class="wp-stat-hint">Not sent to the vendor yet</span>
         </button>
-        <button type="button" class="wp-stat" @click="navigateToRfqs">
+        <button type="button" class="wp-stat" @click="navigateToRfqs('RFQ_SENT')">
           <span class="wp-stat-value">{{ kpis.rfqSentCount }}</span>
           <span class="wp-stat-label">RFQs sent</span>
           <span class="wp-stat-hint">Waiting for the vendor quotation</span>
         </button>
-        <button type="button" class="wp-stat" @click="navigateToRfqs">
+        <button type="button" class="wp-stat" @click="navigateToRfqs('TO_APPROVE')">
           <span class="wp-stat-value">{{ kpis.toApproveCount }}</span>
           <span class="wp-stat-label">To approve</span>
           <span class="wp-stat-hint">Above approval threshold</span>

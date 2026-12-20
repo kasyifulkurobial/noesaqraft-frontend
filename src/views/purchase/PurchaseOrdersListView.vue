@@ -26,13 +26,21 @@ const authStore = useAuthStore();
 const currentViewMode = ref<ViewMode>('list');
 
 type FilterPreset = 'all' | 'rfq' | 'orders' | 'toReceive' | 'toBill' | 'DRAFT' | 'RFQ_SENT' | 'TO_APPROVE' | 'CONFIRMED' | 'CANCELLED';
-const presetFromRoute = (): FilterPreset => (route.path.includes('/rfqs') ? 'rfq' : route.path.includes('/orders') ? 'orders' : 'all');
+// The RFQ list opened from an Overview tile carries ?status=DRAFT|RFQ_SENT|TO_APPROVE
+const RFQ_STATUS_PRESETS: FilterPreset[] = ['DRAFT', 'RFQ_SENT', 'TO_APPROVE'];
+const statusQuery = computed(() => (typeof route.query.status === 'string' ? route.query.status : ''));
+const presetFromRoute = (): FilterPreset => {
+  if (route.path.includes('/rfqs') && RFQ_STATUS_PRESETS.includes(statusQuery.value as FilterPreset)) return statusQuery.value as FilterPreset;
+  return route.path.includes('/rfqs') ? 'rfq' : route.path.includes('/orders') ? 'orders' : 'all';
+};
 const activePreset = ref<FilterPreset>(presetFromRoute());
 
 // "Purchase order" is the confirmed status; a separate "Confirmed" option would run the same query
 const filterOptions: FilterOption[] = [
   { id: 'all', label: 'All' },
   { id: 'rfq', label: 'RFQ' },
+  { id: 'DRAFT', label: 'Draft' },
+  { id: 'RFQ_SENT', label: 'RFQ sent' },
   { id: 'TO_APPROVE', label: 'To approve' },
   { id: 'orders', label: 'Purchase order' },
   { id: 'toReceive', label: 'To receive' },
@@ -153,9 +161,9 @@ onMounted(loadData);
 
 // /purchase/rfqs and /purchase/orders share this view; following the menu between them switches the filter
 watch(
-  () => route.path,
-  (path, old) => {
-    if (path === old || !/^\/purchase\/(rfqs|orders)\/?$/.test(path)) return;
+  () => `${route.path}|${statusQuery.value}`,
+  (key, old) => {
+    if (key === old || !/^\/purchase\/(rfqs|orders)\/?$/.test(route.path)) return;
     activePreset.value = presetFromRoute();
     currentPage.value = 1;
     loadData();
