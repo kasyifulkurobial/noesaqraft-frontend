@@ -43,7 +43,6 @@ function selectFilter(id: string | null | undefined) {
         :value="opt.id"
         class="filter-chip text-none"
         :prepend-icon="opt.icon"
-        :height="34"
         :aria-pressed="modelValue === opt.id"
       >
         <span class="chip-label">{{ opt.label }}</span>
@@ -77,6 +76,8 @@ function selectFilter(id: string | null | undefined) {
 }
 
 .filter-chips-container .filter-chip.v-btn {
+  height: auto;
+  align-self: stretch;
   padding: 0 14px;
   border-radius: 0;
   font-size: 13px;

@@ -7,6 +7,8 @@ import PageHeader from '@/components/common/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import ViewSwitcher, { type ViewMode } from '@/components/common/ViewSwitcher.vue';
+import AppDatePicker from '@/components/common/AppDatePicker.vue';
+import ChartControls, { type ChartMeasure, type ChartSort } from '@/components/common/ChartControls.vue';
 
 type ReportTab = 'sales' | 'salespersons' | 'products' | 'customers';
 
@@ -94,24 +96,75 @@ const filteredReportData = computed(() => {
   return breakdownData.value.filter((row: any) => selectedCompareIds.value.includes(row.id || row.name));
 });
 
+// What a chart can plot per report (Odoo "Measures"). Money measures are in IDR excl. PPN; only additive ones have a meaningful total/share.
+interface ReportMeasure extends ChartMeasure {
+  money: boolean;
+  additive: boolean;
+}
+const MEASURES: Record<ReportTab, ReportMeasure[]> = {
+  sales: [
+    { key: 'revenue', label: 'Revenue (excl. PPN)', money: true, additive: true },
+    { key: 'orderCount', label: 'Confirmed orders', money: false, additive: true },
+    { key: 'quotationCount', label: 'Open quotations', money: false, additive: true },
+  ],
+  salespersons: [
+    { key: 'totalRevenue', label: 'Total revenue', money: true, additive: true },
+    { key: 'orderCount', label: 'Confirmed orders', money: false, additive: true },
+    { key: 'avgDealSize', label: 'Avg deal size', money: true, additive: false },
+  ],
+  products: [
+    { key: 'totalRevenue', label: 'Total sales', money: true, additive: true },
+    { key: 'unitsSold', label: 'Units sold', money: false, additive: true },
+    { key: 'ordersCount', label: 'Orders count', money: false, additive: true },
+  ],
+  customers: [
+    { key: 'totalRevenue', label: 'Total spent', money: true, additive: true },
+    { key: 'orderCount', label: 'Confirmed orders', money: false, additive: true },
+    { key: 'quotationCount', label: 'Quotations', money: false, additive: true },
+  ],
+};
+const measureKey = ref('revenue');
+const chartSort = ref<ChartSort>('desc'); // highest first unless switched off
+const chartLimit = ref(10); // 0 = all
+const measures = computed(() => MEASURES[activeTab.value]);
+const measure = computed(() => measures.value.find((m) => m.key === measureKey.value) ?? measures.value[0]!);
+
 function rowValue(item: any): number {
-  return Number((activeTab.value === 'sales' ? item.revenue : item.totalRevenue) || 0);
+  return Number(item[measure.value.key] || 0);
+}
+function formatValue(v: string | number | undefined | null): string {
+  return measure.value.money ? formatIdr(v) : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Number(v || 0));
 }
 
-// Bar and Line plot every entry (the plot scrolls sideways); entries without revenue only show in the Table view
 const tablePage = ref(1);
 const tableLimit = ref(10);
 
-const chartRows = computed(() => {
+const hasSelection = computed(() => selectedCompareIds.value.length > 0);
+// Entries a chart may show: report rows with a value (months always count)
+const chartPool = computed(() => {
   const rows = filteredReportData.value;
   return activeTab.value === 'sales' ? rows : rows.filter((r: any) => rowValue(r) > 0);
 });
+// Sorted and cut to "Show N"; the Compare selection is always shown completely
+const chartRows = computed(() => {
+  let rows = [...chartPool.value];
+  const dir = chartSort.value;
+  if (dir) rows.sort((a: any, b: any) => (dir === 'desc' ? rowValue(b) - rowValue(a) : rowValue(a) - rowValue(b)));
+  const n = chartLimit.value;
+  if (!hasSelection.value && n > 0 && rows.length > n) {
+    // Without a sort the months stay chronological and the latest ones are kept
+    rows = activeTab.value === 'sales' && !dir ? rows.slice(-n) : rows.slice(0, n);
+  }
+  return rows;
+});
 const chartNote = computed(() => {
   const plotted = chartRows.value.length;
-  const hidden = filteredReportData.value.length - plotted;
+  const pool = chartPool.value.length;
+  const hidden = filteredReportData.value.length - pool;
   const parts: string[] = [];
-  if (plotted > 12) parts.push(`${plotted} entries. Scroll sideways to see them all`);
-  if (hidden > 0) parts.push(`${hidden} without revenue only in the Table view`);
+  if (plotted < pool) parts.push(`${plotted} of ${pool} shown`);
+  if (plotted > 12) parts.push('scroll sideways to see them all');
+  if (hidden > 0) parts.push(`${hidden} without a value only in the Table view`);
   return parts.join(' · ');
 });
 
@@ -136,7 +189,7 @@ const chartWidth = computed(() => {
 const axisTicks = computed(() =>
   [1, 0.75, 0.5, 0.25, 0].map((f) => ({
     y: CHART_PAD_TOP + (CHART_HEIGHT - CHART_PAD_BOTTOM - CHART_PAD_TOP) * (1 - f),
-    label: f === 0 ? 'Rp 0' : formatIdr(scaleMax.value * f),
+    label: f === 0 ? formatValue(0) : formatValue(scaleMax.value * f),
   })),
 );
 
@@ -150,24 +203,8 @@ function shortLabel(name: string): string {
   return name.length > max ? `${name.slice(0, max - 1)}…` : name;
 }
 
-// Maximum value for scaling
-const maxChartValue = computed(() => {
-  const data = filteredReportData.value;
-  if (!data.length) return 100;
-  if (activeTab.value === 'sales') {
-    return Math.max(...data.map((d: any) => d.revenue || 0), 100);
-  }
-  return Math.max(...data.map((d: any) => d.totalRevenue || 0), 100);
-});
-
-// Total aggregate revenue
-const totalAggregateRevenue = computed(() => {
-  const data = filteredReportData.value;
-  if (activeTab.value === 'sales') {
-    return data.reduce((sum: number, d: any) => sum + (d.revenue || 0), 0);
-  }
-  return data.reduce((sum: number, d: any) => sum + (d.totalRevenue || 0), 0);
-});
+// Total over everything that matches the filters (not only the plotted entries)
+const totalAggregateRevenue = computed(() => filteredReportData.value.reduce((sum: number, d: any) => sum + rowValue(d), 0));
 
 // Dynamic Container-Aware Bar Chart Geometry (100% full width and 580px full height)
 const barChartGeometry = computed(() => {
@@ -184,7 +221,6 @@ const barChartGeometry = computed(() => {
   if (!data.length) {
     return {
       items: [],
-      maxChartValue: 100,
       width,
       height,
       padLeft,
@@ -218,9 +254,9 @@ const barChartGeometry = computed(() => {
   }
 
   const items = data.map((item: any, i: number) => {
-    const val = activeTab.value === 'sales' ? (item.revenue || 0) : (item.totalRevenue || 0);
+    const val = rowValue(item);
     const relativePct = Math.min(100, Math.max(4, Math.round((val / max) * 100)));
-    const sharePct = Math.round((val / total) * 100);
+    const sharePct = measure.value.additive ? Math.round((val / total) * 100) : null;
     const center = padLeft + (i + 0.5) * slotW;
     const x = center - barW / 2;
     const barH = Math.max(12, (val / max) * maxBarH);
@@ -241,7 +277,7 @@ const barChartGeometry = computed(() => {
     };
   });
 
-  return { items, maxChartValue: max, width, height, padLeft, padRight, padTop, baselineY, maxBarH };
+  return { items, width, height, padLeft, padRight, padTop, baselineY, maxBarH };
 });
 
 // Donut slices computation (Circumference = 2 * PI * 180 = 1130.97)
@@ -256,20 +292,21 @@ interface DonutSlice {
 
 const CIRCUMFERENCE = 1130.97;
 
-// A donut cannot be paged: the largest entries get a slice each and the rest is added up as "Others"
-const DONUT_TOP = 7;
+// A donut shows the "Show N" entries; what is left is added up as "Others" (only for measures that can be added up)
 const OTHERS_COLOR = '#B8C1D1';
 const donutRows = computed(() => {
-  const rows = filteredReportData.value.map((d: any) => ({ name: rowName(d), value: rowValue(d) }));
-  if (rows.length <= DONUT_TOP + 1) return rows;
-  const sorted = [...rows].sort((a, b) => b.value - a.value);
-  const rest = sorted.slice(DONUT_TOP);
-  return [...sorted.slice(0, DONUT_TOP), { name: `Others (${rest.length})`, value: rest.reduce((sum, r) => sum + r.value, 0), others: true }];
+  const rows: { name: string; value: number; others?: boolean }[] = chartRows.value.map((d: any) => ({ name: rowName(d), value: rowValue(d) }));
+  if (!measure.value.additive || hasSelection.value) return rows;
+  const shown = new Set(chartRows.value);
+  const rest = chartPool.value.filter((r: any) => !shown.has(r));
+  if (rest.length) rows.push({ name: `Others (${rest.length})`, value: rest.reduce((sum: number, r: any) => sum + rowValue(r), 0), others: true });
+  return rows;
 });
+const donutTotal = computed(() => donutRows.value.reduce((sum, r) => sum + r.value, 0));
 
 const donutSlices = computed<DonutSlice[]>(() => {
   const data = donutRows.value;
-  const total = totalAggregateRevenue.value;
+  const total = donutTotal.value;
   if (!data.length || total === 0) return [];
 
   let accumulatedFraction = 0;
@@ -312,7 +349,7 @@ const lineChartData = computed(() => {
 
   if (data.length === 1) {
     const item = data[0];
-    const val = activeTab.value === 'sales' ? (item.revenue || 0) : (item.totalRevenue || 0);
+    const val = rowValue(item);
     const x = padLeft + chartW / 2;
     const y = baseline - (val / max) * chartH;
     return {
@@ -337,7 +374,7 @@ const lineChartData = computed(() => {
   }
 
   const points = data.map((item: any, i: number) => {
-    const val = activeTab.value === 'sales' ? (item.revenue || 0) : (item.totalRevenue || 0);
+    const val = rowValue(item);
     const x = padLeft + (i / (data.length - 1)) * chartW;
     const y = baseline - (val / max) * chartH;
     return {
@@ -361,12 +398,11 @@ const lineChartData = computed(() => {
 const summaryStats = computed(() => {
   const items = filteredReportData.value.map((d: any) => ({ name: rowName(d), value: rowValue(d) }));
   if (!items.length) return null;
-  const total = totalAggregateRevenue.value;
-  const avg = total / items.length;
+  const total = items.reduce((sum, r) => sum + r.value, 0);
   const sorted = [...items].sort((a, b) => b.value - a.value);
   return {
-    total,
-    avg,
+    total: measure.value.additive ? total : null,
+    avg: total / items.length,
     peak: sorted[0],
     lowest: sorted[sorted.length - 1],
   };
@@ -583,7 +619,9 @@ watch(activeChartType, () => {
   nextTick(measureContainerWidth);
 });
 
-watch(activeTab, () => {
+watch(activeTab, (tab) => {
+  measureKey.value = MEASURES[tab][0]!.key;
+  chartSort.value = 'desc';
   nextTick(measureContainerWidth);
 });
 
@@ -608,7 +646,7 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
     <div class="report-toolbar mb-4">
       <div class="report-filter report-compare">
         <span class="report-toolbar-label">
-          <v-icon icon="mdi-scale-balance" size="14" /> Compare
+          <v-icon icon="mdi-scale-balance" size="20" /> Compare
         </span>
         <v-autocomplete
           v-model="selectedCompareIds"
@@ -635,27 +673,23 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
 
       <div class="report-filter report-period">
         <span class="report-toolbar-label">
-          <v-icon icon="mdi-calendar-range" size="14" /> Period
+          <v-icon icon="mdi-calendar-range" size="20" /> Period
         </span>
-        <v-text-field
-          v-model="periodFrom"
-          type="date"
+        <AppDatePicker
+          :model-value="periodFrom"
           label="From"
           density="compact"
-          variant="outlined"
-          bg-color="surface"
           hide-details
           :max="periodTo || undefined"
+          @update:model-value="periodFrom = $event ?? ''"
         />
-        <v-text-field
-          v-model="periodTo"
-          type="date"
+        <AppDatePicker
+          :model-value="periodTo"
           label="To"
           density="compact"
-          variant="outlined"
-          bg-color="surface"
           hide-details
           :min="periodFrom || undefined"
+          @update:model-value="periodTo = $event ?? ''"
         />
         <button v-if="periodFrom || periodTo" type="button" class="wp-btn-text" @click="clearPeriod">Clear period</button>
       </div>
@@ -720,9 +754,12 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           <div class="chart-header">
             <h2 class="wp-section-title mb-0">Distribution bar chart</h2>
             <span v-if="chartNote" class="wp-muted text-caption">{{ chartNote }}</span>
-            <span class="wp-muted text-caption">
-              Peak: <strong class="wp-num text-primary">{{ formatIdr(maxChartValue) }}</strong>
-            </span>
+            <ChartControls
+              v-model:measure="measureKey"
+              v-model:sort="chartSort"
+              v-model:limit="chartLimit"
+              :measures="measures"
+            />
           </div>
 
           <!-- Full-Width Responsive SVG Bar Chart -->
@@ -844,7 +881,7 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                   class="bar-rect"
                   :class="{ 'bar-rect-hovered': hoveredIdx === idx }"
                 >
-                  <title>{{ item.name }}: {{ formatIdr(item.value) }} ({{ item.sharePct }}%)</title>
+                  <title>{{ item.name }}: {{ formatValue(item.value) }} <template v-if="item.sharePct !== null"> ({{ item.sharePct }}%)</template></title>
                 </rect>
 
                 <!-- Value Above Bar -->
@@ -857,7 +894,7 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                   fill="var(--erp-text-primary)"
                   class="wp-num"
                 >
-                  {{ formatIdr(item.value) }}
+                  {{ formatValue(item.value) }}
                 </text>
 
                 <!-- Label Below Baseline -->
@@ -875,6 +912,7 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
 
                 <!-- Percentage Share -->
                 <text
+                  v-if="item.sharePct !== null"
                   :x="item.center"
                   :y="barChartGeometry.baselineY + 48"
                   text-anchor="middle"
@@ -891,17 +929,17 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
 
           <!-- Facts Summary Bar -->
           <dl v-if="summaryStats" class="wp-facts mt-4 pt-3 border-t">
-            <div>
+            <div v-if="summaryStats.total !== null">
               <dt>Total</dt>
-              <dd class="wp-num wp-strong">{{ formatIdr(summaryStats.total) }}</dd>
+              <dd class="wp-num wp-strong">{{ formatValue(summaryStats.total) }}</dd>
             </div>
             <div>
               <dt>Average per entity</dt>
-              <dd class="wp-num">{{ formatIdr(summaryStats.avg) }}</dd>
+              <dd class="wp-num">{{ formatValue(summaryStats.avg) }}</dd>
             </div>
             <div>
               <dt>Highest contribution</dt>
-              <dd class="wp-num text-primary">{{ formatIdr(summaryStats.peak?.value) }}</dd>
+              <dd class="wp-num text-primary">{{ formatValue(summaryStats.peak?.value) }}</dd>
               <dd class="wp-muted">{{ summaryStats.peak?.name }}</dd>
             </div>
           </dl>
@@ -911,9 +949,13 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
         <section v-else-if="activeChartType === 'line'" class="wp-card mb-4">
           <div class="chart-header">
             <h2 class="wp-section-title mb-0">Trend & trajectory line graph</h2>
-            <span class="wp-muted text-caption">
-              {{ chartNote || `${lineChartData.points.length} plotted` }}
-            </span>
+            <span v-if="chartNote" class="wp-muted text-caption">{{ chartNote }}</span>
+            <ChartControls
+              v-model:measure="measureKey"
+              v-model:sort="chartSort"
+              v-model:limit="chartLimit"
+              :measures="measures"
+            />
           </div>
 
           <div class="chart-container py-2">
@@ -1062,7 +1104,7 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                   fill="var(--erp-text-primary)"
                   class="wp-num"
                 >
-                  {{ formatIdr(p.val) }}
+                  {{ formatValue(p.val) }}
                 </text>
                 <!-- Label below -->
                 <text
@@ -1082,17 +1124,17 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           </div>
 
           <dl v-if="summaryStats" class="wp-facts mt-4 pt-3 border-t">
-            <div>
+            <div v-if="summaryStats.total !== null">
               <dt>Total</dt>
-              <dd class="wp-num wp-strong">{{ formatIdr(summaryStats.total) }}</dd>
+              <dd class="wp-num wp-strong">{{ formatValue(summaryStats.total) }}</dd>
             </div>
             <div>
               <dt>Average</dt>
-              <dd class="wp-num">{{ formatIdr(summaryStats.avg) }}</dd>
+              <dd class="wp-num">{{ formatValue(summaryStats.avg) }}</dd>
             </div>
             <div>
               <dt>Peak period</dt>
-              <dd class="wp-num text-primary">{{ formatIdr(summaryStats.peak?.value) }}</dd>
+              <dd class="wp-num text-primary">{{ formatValue(summaryStats.peak?.value) }}</dd>
               <dd class="wp-muted">{{ summaryStats.peak?.name }}</dd>
             </div>
           </dl>
@@ -1102,9 +1144,13 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
         <section v-else-if="activeChartType === 'pie'" class="wp-card mb-4">
           <div class="chart-header mb-3">
             <h2 class="wp-section-title mb-0">Share ratio donut chart</h2>
-            <span class="wp-muted text-caption">
-              Total: <strong class="wp-num text-primary">{{ formatIdr(totalAggregateRevenue) }}</strong>
-            </span>
+            <span v-if="chartNote" class="wp-muted text-caption">{{ chartNote }}</span>
+            <ChartControls
+              v-model:measure="measureKey"
+              v-model:sort="chartSort"
+              v-model:limit="chartLimit"
+              :measures="measures"
+            />
           </div>
 
           <div class="donut-grid">
@@ -1137,17 +1183,17 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                   @mouseenter="hoveredIdx = sIdx"
                   @mouseleave="hoveredIdx = null"
                 >
-                  <title>{{ slice.name }}: {{ formatIdr(slice.value) }} ({{ slice.percent }}%)</title>
+                  <title>{{ slice.name }}: {{ formatValue(slice.value) }} ({{ slice.percent }}%)</title>
                 </circle>
               </svg>
               <!-- Center Total Metric -->
               <div class="donut-center-metric">
-                <span class="text-caption text-muted font-weight-medium text-uppercase" style="letter-spacing: 0.5px;">Total Plotted</span>
+                <span class="text-caption text-muted font-weight-medium text-uppercase" style="letter-spacing: 0.5px;">{{ measure.additive ? 'Total' : 'Sum of entries' }}</span>
                 <span class="wp-num font-weight-bold my-1" style="font-size: 26px; color: var(--erp-text-primary); line-height: 1.2;">
-                  {{ formatIdr(totalAggregateRevenue) }}
+                  {{ formatValue(donutTotal) }}
                 </span>
                 <v-chip size="x-small" variant="tonal" color="primary">
-                  {{ filteredReportData.length }} item(s) plotted
+                  {{ chartPool.length }} item(s)
                 </v-chip>
               </div>
             </div>
@@ -1186,7 +1232,7 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                       </div>
                     </td>
                     <td>
-                      <span class="wp-num wp-strong">{{ formatIdr(slice.value) }}</span>
+                      <span class="wp-num wp-strong">{{ formatValue(slice.value) }}</span>
                     </td>
                   </tr>
                 </tbody>
@@ -1195,17 +1241,17 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           </div>
 
           <dl v-if="summaryStats" class="wp-facts mt-4 pt-3 border-t">
-            <div>
+            <div v-if="summaryStats.total !== null">
               <dt>Total</dt>
-              <dd class="wp-num wp-strong">{{ formatIdr(summaryStats.total) }}</dd>
+              <dd class="wp-num wp-strong">{{ formatValue(summaryStats.total) }}</dd>
             </div>
             <div>
               <dt>Average</dt>
-              <dd class="wp-num">{{ formatIdr(summaryStats.avg) }}</dd>
+              <dd class="wp-num">{{ formatValue(summaryStats.avg) }}</dd>
             </div>
             <div>
               <dt>Top contributor</dt>
-              <dd class="wp-num text-primary">{{ formatIdr(summaryStats.peak?.value) }}</dd>
+              <dd class="wp-num text-primary">{{ formatValue(summaryStats.peak?.value) }}</dd>
               <dd class="wp-muted">{{ summaryStats.peak?.name }}</dd>
             </div>
           </dl>
@@ -1384,12 +1430,12 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
   margin-left: auto;
 }
 .report-toolbar-label {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--erp-text-secondary);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 .wp-btn-text {
   background: transparent;
@@ -1410,8 +1456,8 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
 .bar-group.is-clickable {
   cursor: pointer;
 }
-.report-period :deep(.v-field) {
-  width: 160px;
+.report-period :deep(.v-input) {
+  width: 170px;
 }
 .chart-header {
   display: flex;
@@ -1421,6 +1467,9 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
   margin-bottom: 16px;
 }
 .chart-header > :last-child {
+  margin-left: auto;
+}
+.chart-header :deep(.chart-controls) {
   margin-left: auto;
 }
 .chart-wrapper {

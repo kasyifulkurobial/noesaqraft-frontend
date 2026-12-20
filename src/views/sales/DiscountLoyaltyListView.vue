@@ -3,6 +3,11 @@ import { ref, computed, onMounted } from 'vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
+import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
+import PaginationControl from '@/components/fragments/PaginationControl.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
+import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
+import { useClientPage } from '@/composables/useClientPage';
 import ViewSwitcher, { type ViewMode } from '@/components/common/ViewSwitcher.vue';
 import { salesApiService } from '@/features/sales/api/sales.service';
 
@@ -61,19 +66,42 @@ onMounted(() => {
   loadData();
 });
 
+// Quick filters by program type and a status select, like the Products list
+type FilterPreset = 'all' | LoyaltyProgram['programType'];
+const activePreset = ref<FilterPreset>('all');
+const filterOptions: FilterOption[] = [
+  { id: 'all', label: 'All' },
+  { id: 'PROMOTION', label: 'Promotions' },
+  { id: 'COUPON', label: 'Discount codes' },
+  { id: 'LOYALTY_CARD', label: 'Loyalty cards' },
+  { id: 'EWALLET', label: 'eWallet & gift' },
+];
+const statusFilter = ref<'' | 'active' | 'inactive'>('');
+const statusItems = [
+  { id: '', title: 'All statuses' },
+  { id: 'active', title: 'Active' },
+  { id: 'inactive', title: 'Inactive' },
+];
+
 const filteredPrograms = computed(() => {
   const q = search.value.trim().toLowerCase();
-  if (!q) return programs.value;
-  return programs.value.filter(
-    (p) =>
-      p.name.toLowerCase().includes(q) ||
-      (p.promoCode && p.promoCode.toLowerCase().includes(q)) ||
-      p.programType.toLowerCase().includes(q),
-  );
+  return programs.value.filter((p) => {
+    if (activePreset.value !== 'all' && p.programType !== activePreset.value) return false;
+    if (statusFilter.value === 'active' && !p.isActive) return false;
+    if (statusFilter.value === 'inactive' && p.isActive) return false;
+    return !q || p.name.toLowerCase().includes(q) || (p.promoCode?.toLowerCase().includes(q) ?? false) || getProgramTypeLabel(p.programType).toLowerCase().includes(q);
+  });
 });
+const { page, limit, rows: pageRows, total } = useClientPage(filteredPrograms);
 
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
+}
+
+function rewardText(p: LoyaltyProgram): string {
+  if (p.rewardType === 'PERCENT') return `${p.rewardValue}% off`;
+  if (p.rewardType === 'FIXED') return `${formatCurrency(p.rewardValue)} off`;
+  return `${p.rewardValue}x loyalty points`;
 }
 
 function getProgramTypeLabel(type: string): string {
@@ -124,45 +152,45 @@ async function saveProgram() {
 </script>
 
 <template>
-  <div class="wp-page pa-4 pa-md-6">
-    <div class="d-flex align-center justify-space-between mb-4">
-      <PageHeader
-        title="Discount & Loyalty"
-        subtitle="Manage promotional discount rules, coupons, vouchers, and customer loyalty reward schemes"
-      />
-      <v-btn
-        color="primary"
-        prepend-icon="mdi-plus"
-        elevation="0"
-        @click="dialogOpen = true"
-      >
-        New Program
-      </v-btn>
-    </div>
+  <div class="wp-page wp-list-page">
+    <PageHeader
+      title="Discount & Loyalty"
+      subtitle="Promotional discount rules, coupons, vouchers and customer loyalty reward schemes."
+    >
+      <template #actions>
+        <v-btn color="primary" variant="flat" class="text-none" prepend-icon="mdi-plus" @click="dialogOpen = true">New program</v-btn>
+      </template>
+    </PageHeader>
 
-    <!-- Toolbar: Search on Left, View Switcher on Right -->
-    <div class="d-flex align-center justify-space-between flex-wrap gap-3 mb-4">
-      <div class="search-box">
-        <SearchField
-          :model-value="search"
-          placeholder="Search loyalty programs or coupons..."
-          @update:model-value="(val) => (search = val)"
+    <FilterToolbar v-model="activePreset" :options="filterOptions" class="mb-4">
+      <template #append>
+        <v-select
+          v-model="statusFilter"
+          :items="statusItems"
+          item-title="title"
+          item-value="id"
+          density="compact"
+          hide-details
+          aria-label="Status filter"
+          class="list-select-filter"
         />
-      </div>
-      <div class="d-flex align-center">
-        <ViewSwitcher v-model="currentViewMode" :available-views="['list', 'kanban']" />
-      </div>
-    </div>
+        <SearchField v-model="search" placeholder="Search program or code…" :loading="loading" />
+        <ViewSwitcher v-model="currentViewMode" :available-views="['list', 'grid']" />
+      </template>
+    </FilterToolbar>
 
     <!-- List View -->
     <DataTable
       v-if="currentViewMode === 'list'"
       :columns="columns"
-      :rows="filteredPrograms"
+      v-model:page="page"
+      v-model:limit="limit"
+      :rows="pageRows"
       :loading="loading"
+      :total="total"
       empty-icon="mdi-ticket-percent-outline"
-      empty-title="No Programs Found"
-      empty-description="No loyalty programs or discount codes currently defined."
+      empty-title="No programs"
+      :empty-description="search || activePreset !== 'all' || statusFilter ? 'No program matches the filter or search.' : 'No loyalty programs or discount codes are defined yet.'"
     >
       <template #cell:name="{ item }">
         <div class="font-weight-bold">{{ item.name }}</div>
@@ -179,13 +207,13 @@ async function saveProgram() {
 
       <template #cell:reward="{ item }">
         <span v-if="item.rewardType === 'PERCENT'" class="font-weight-medium text-success font-weight-bold">
-          {{ item.rewardValue }}% Diskon
+          {{ item.rewardValue }}% off
         </span>
         <span v-else-if="item.rewardType === 'FIXED'" class="font-weight-medium text-success font-weight-bold">
-          Potongan {{ formatCurrency(item.rewardValue) }}
+          {{ formatCurrency(item.rewardValue) }} off
         </span>
         <span v-else-if="item.rewardType === 'POINTS'" class="font-weight-medium text-primary font-weight-bold">
-          {{ item.rewardValue }}x Poin Loyalitas
+          {{ item.rewardValue }}x loyalty points
         </span>
       </template>
 
@@ -201,69 +229,38 @@ async function saveProgram() {
       </template>
 
       <template #cell:isActive="{ item }">
-        <v-chip size="small" :color="item.isActive ? 'success' : 'grey'" variant="tonal">
-          {{ item.isActive ? 'Active' : 'Inactive' }}
-        </v-chip>
+        <ErpStatusChip :status="item.isActive ? 'active' : 'inactive'" />
       </template>
     </DataTable>
 
-    <!-- Kanban View -->
+    <!-- Cards View -->
     <div v-else>
-      <div v-if="!filteredPrograms.length" class="text-center py-12 border rounded-lg bg-surface">
-        <v-icon icon="mdi-ticket-percent-outline" size="48" color="grey" class="mb-2" />
-        <div class="text-subtitle-1 font-weight-bold">No programs found</div>
-        <div class="text-caption text-medium-emphasis">No discount or loyalty programs match your search.</div>
+      <EmptyState
+        v-if="!loading && !total"
+        icon="mdi-ticket-percent-outline"
+        title="No programs"
+        description="No discount or loyalty program matches the filter or search."
+      />
+      <div v-else class="wp-card-grid">
+        <div v-for="p in pageRows" :key="p.id" class="wp-record">
+          <div class="wp-record-top">
+            <v-icon icon="mdi-ticket-percent-outline" size="24" />
+            <span class="wp-muted text-caption">{{ getProgramTypeLabel(p.programType) }}</span>
+            <v-spacer />
+            <ErpStatusChip :status="p.isActive ? 'active' : 'inactive'" />
+          </div>
+          <div class="wp-record-title" :title="p.name">{{ p.name }}</div>
+          <div class="wp-record-meta">
+            <span class="wp-strong reward-text">{{ rewardText(p) }}</span>
+            <span v-if="p.startDate && p.endDate" class="d-block mt-1">Valid {{ p.startDate }} – {{ p.endDate }}</span>
+          </div>
+          <div class="wp-record-foot">
+            <span class="wp-muted text-caption foot-min">Min. {{ formatCurrency(p.minPurchase) }}</span>
+            <span v-if="p.promoCode" class="wp-code text-caption">{{ p.promoCode }}</span>
+          </div>
+        </div>
       </div>
-      <v-row v-else dense>
-        <v-col
-          v-for="p in filteredPrograms"
-          :key="p.id"
-          cols="12"
-          sm="6"
-          md="4"
-        >
-          <v-card class="pa-4 h-100 border rounded-lg d-flex flex-column justify-space-between kanban-card">
-            <div>
-              <div class="d-flex align-center justify-space-between mb-2">
-                <v-chip size="x-small" variant="tonal" color="primary">
-                  {{ getProgramTypeLabel(p.programType) }}
-                </v-chip>
-                <v-chip size="x-small" :color="p.isActive ? 'success' : 'grey'" variant="tonal">
-                  {{ p.isActive ? 'Active' : 'Inactive' }}
-                </v-chip>
-              </div>
-
-              <div class="text-subtitle-1 font-weight-bold mb-2">
-                {{ p.name }}
-              </div>
-
-              <div class="pa-3 bg-grey-lighten-4 rounded-lg mb-3">
-                <div class="text-caption text-medium-emphasis">Reward / Benefit</div>
-                <div class="text-h6 font-weight-bold text-success">
-                  <span v-if="p.rewardType === 'PERCENT'">{{ p.rewardValue }}% Diskon</span>
-                  <span v-else-if="p.rewardType === 'FIXED'">Potongan {{ formatCurrency(p.rewardValue) }}</span>
-                  <span v-else-if="p.rewardType === 'POINTS'">{{ p.rewardValue }}x Poin Loyalitas</span>
-                </div>
-                <div class="text-caption text-medium-emphasis mt-1">
-                  Min. Belanja: {{ formatCurrency(p.minPurchase) }}
-                </div>
-              </div>
-
-              <div v-if="p.promoCode" class="d-flex align-center justify-space-between text-caption py-1">
-                <span class="text-medium-emphasis">Promo Code:</span>
-                <v-chip size="x-small" color="secondary" variant="outlined" class="font-mono">
-                  {{ p.promoCode }}
-                </v-chip>
-              </div>
-
-              <div v-if="p.startDate && p.endDate" class="d-flex align-center justify-space-between text-caption py-1">
-                <span class="text-medium-emphasis">Valid Period:</span>
-                <span class="text-muted">{{ p.startDate }} - {{ p.endDate }}</span>
-              </div>
-            </div>
-          </v-card>
-        </v-col>
-      </v-row>
+      <PaginationControl v-if="total > 0" class="mt-4" :total="total" :page="page" :limit="limit" @update:page="page = $event" @update:limit="limit = $event" />
     </div>
 
     <!-- Create Program Dialog -->
@@ -352,13 +349,9 @@ async function saveProgram() {
 </template>
 
 <style scoped>
-.search-box {
-  min-width: 280px;
-  max-width: 380px;
-  flex: 1;
-}
-.gap-3 {
-  gap: 12px;
+.list-select-filter {
+  flex: 0 1 180px;
+  min-width: 150px;
 }
 .font-mono {
   font-family: monospace;
@@ -372,5 +365,11 @@ async function saveProgram() {
 .kanban-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+.foot-min {
+  white-space: nowrap;
+}
+.reward-text {
+  color: var(--erp-text-primary);
 }
 </style>

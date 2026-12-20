@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import type { ProductTemplateListItemDto } from '@nusa-erp/core-manifest';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
+import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
+import PaginationControl from '@/components/fragments/PaginationControl.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
+import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
+import { useClientPage } from '@/composables/useClientPage';
 import ViewSwitcher, { type ViewMode } from '@/components/common/ViewSwitcher.vue';
 import { useRequest } from '@/composables/useRequest';
 import { useTabNavigation } from '@/composables/useTabNavigation';
@@ -18,8 +23,23 @@ const open = useTabNavigation('products');
 const search = ref('');
 const currentViewMode = ref<ViewMode>('list');
 
+// Same quick filters as Products: "All" is the active templates, archived ones have their own filter
+type FilterPreset = 'all' | 'archived';
+const activePreset = ref<FilterPreset>('all');
+const filterOptions: FilterOption[] = [
+  { id: 'all', label: 'All' },
+  { id: 'archived', label: 'Archived' },
+];
+
 const list = useRequest(() => variantsApi.getTemplates(search.value.trim() || undefined));
-watch(search, () => list.run(), { immediate: true });
+list.run();
+function onSearch(query: string) {
+  search.value = query;
+  list.run();
+}
+
+const filtered = computed(() => (list.data.value ?? []).filter((t) => (activePreset.value === 'archived' ? !t.isActive : t.isActive)));
+const { page, limit, rows: pageRows, total } = useClientPage(filtered);
 
 const columns: DataTableColumn[] = [
   { key: 'name', label: 'Template' },
@@ -34,7 +54,7 @@ const openTemplate = (t: ProductTemplateListItemDto) =>
 </script>
 
 <template>
-  <div class="wp-page pa-4 pa-md-6">
+  <div class="wp-page wp-list-page">
     <PageHeader
       title="Product Variants"
       subtitle="Templates with attributes (size, colour). Each variant is an ordinary product, so stock, sales, purchasing and POS apply directly."
@@ -43,7 +63,7 @@ const openTemplate = (t: ProductTemplateListItemDto) =>
         <v-btn
           v-if="auth.hasPermission('products.create')"
           color="primary"
-          elevation="0"
+          variant="flat"
           class="text-none"
           prepend-icon="mdi-plus"
           @click="open('/products/templates/new', 'New Template', 'mdi-plus-box-outline', 'template-new')"
@@ -53,15 +73,12 @@ const openTemplate = (t: ProductTemplateListItemDto) =>
       </template>
     </PageHeader>
 
-    <!-- Toolbar: Search on Left, View Switcher on Right -->
-    <div class="d-flex align-center justify-space-between flex-wrap gap-3 mb-4">
-      <div class="search-box">
-        <SearchField v-model="search" placeholder="Search name or SKU prefix…" />
-      </div>
-      <div class="d-flex align-center">
-        <ViewSwitcher v-model="currentViewMode" :available-views="['list', 'kanban']" />
-      </div>
-    </div>
+    <FilterToolbar v-model="activePreset" :options="filterOptions" class="mb-4">
+      <template #append>
+        <SearchField v-model="search" placeholder="Search name or prefix…" :loading="list.loading.value" @search="onSearch" />
+        <ViewSwitcher v-model="currentViewMode" :available-views="['list', 'grid']" />
+      </template>
+    </FilterToolbar>
 
     <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4">
       {{ list.error.value }}
@@ -71,12 +88,14 @@ const openTemplate = (t: ProductTemplateListItemDto) =>
     <DataTable
       v-if="currentViewMode === 'list'"
       :columns="columns"
-      :rows="list.data.value ?? []"
+      :rows="pageRows"
       :loading="list.loading.value"
-      hide-pagination
+      :total="total"
+      v-model:page="page"
+      v-model:limit="limit"
       empty-icon="mdi-shape-plus-outline"
-      empty-title="No templates yet"
-      empty-description="Create attributes (e.g. Size, Colour), then a template, then select the variant combinations you actually sell."
+      empty-title="No templates"
+      :empty-description="search || activePreset === 'archived' ? 'No template matches the filter or search.' : 'Create attributes (e.g. Size, Colour), then a template, then select the variant combinations you actually sell.'"
       @row-click="openTemplate"
     >
       <template #cell:name="{ item }">
@@ -99,101 +118,34 @@ const openTemplate = (t: ProductTemplateListItemDto) =>
       </template>
     </DataTable>
 
-    <!-- Kanban View -->
+    <!-- Cards View -->
     <div v-else>
       <div v-if="list.loading.value" class="text-center py-8">
         <v-progress-circular indeterminate color="primary" />
       </div>
-      <div v-else-if="!(list.data.value?.length)" class="text-center py-12 border rounded-lg bg-surface">
-        <v-icon icon="mdi-shape-plus-outline" size="48" color="grey" class="mb-2" />
-        <div class="text-subtitle-1 font-weight-bold">No templates found</div>
-        <div class="text-caption text-medium-emphasis">Try adjusting your search criteria.</div>
+      <EmptyState
+        v-else-if="!total"
+        icon="mdi-shape-plus-outline"
+        title="No templates"
+        description="No template matches the filter or search."
+      />
+      <div v-else class="wp-card-grid">
+        <div v-for="t in pageRows" :key="t.id" class="wp-record is-clickable" @click="openTemplate(t)">
+          <div class="wp-record-top">
+            <v-icon icon="mdi-shape-plus-outline" size="24" />
+            <span class="wp-code">{{ t.skuPrefix }}</span>
+            <v-spacer />
+            <ErpStatusChip :status="t.isActive ? 'active' : 'archived'" />
+          </div>
+          <div class="wp-record-title" :title="t.name">{{ t.name }}</div>
+          <div class="wp-record-meta">{{ t.attributeNames?.length ? t.attributeNames.join(' × ') : 'No attributes' }}</div>
+          <div class="wp-record-foot">
+            <span class="wp-num wp-strong">{{ formatIdr(t.salePrice) }}</span>
+            <span class="wp-muted text-caption">{{ t.variantCount }} variants</span>
+          </div>
+        </div>
       </div>
-      <v-row v-else dense>
-        <v-col
-          v-for="t in list.data.value"
-          :key="t.id"
-          cols="12"
-          sm="6"
-          md="4"
-          lg="3"
-        >
-          <v-card
-            hover
-            class="pa-4 h-100 cursor-pointer border rounded-lg d-flex flex-column justify-space-between kanban-card"
-            @click="openTemplate(t)"
-          >
-            <div>
-              <div class="d-flex align-center justify-space-between mb-2">
-                <v-chip size="x-small" color="primary" variant="tonal" class="font-mono">
-                  {{ t.skuPrefix }}
-                </v-chip>
-                <v-chip v-if="!t.isActive" size="x-small" color="grey" variant="flat">
-                  Archived
-                </v-chip>
-              </div>
-
-              <div class="text-subtitle-1 font-weight-bold mb-1">
-                {{ t.name }}
-              </div>
-
-              <div v-if="t.attributeNames?.length" class="d-flex flex-wrap gap-1 mb-3">
-                <v-chip
-                  v-for="attr in t.attributeNames"
-                  :key="attr"
-                  size="x-small"
-                  variant="outlined"
-                  color="secondary"
-                >
-                  {{ attr }}
-                </v-chip>
-              </div>
-            </div>
-
-            <div class="pt-3 border-t d-flex align-center justify-space-between mt-auto">
-              <div>
-                <div class="text-caption text-medium-emphasis">Base Price</div>
-                <div class="font-weight-bold text-primary">{{ formatIdr(t.salePrice) }}</div>
-              </div>
-              <v-chip size="small" variant="flat" color="primary-lighten-4" class="text-primary font-weight-bold">
-                {{ t.variantCount }} variants
-              </v-chip>
-            </div>
-          </v-card>
-        </v-col>
-      </v-row>
+      <PaginationControl v-if="total > 0" class="mt-4" :total="total" :page="page" :limit="limit" @update:page="page = $event" @update:limit="limit = $event" />
     </div>
   </div>
 </template>
-
-<style scoped>
-.search-box {
-  min-width: 280px;
-  max-width: 380px;
-  flex: 1;
-}
-.gap-1 {
-  gap: 4px;
-}
-.gap-3 {
-  gap: 12px;
-}
-.font-mono {
-  font-family: monospace;
-}
-.kanban-card {
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.kanban-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kanban-card,
-  .kanban-card:hover {
-    transition: none;
-    transform: none;
-  }
-}
-</style>
