@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { SalesOrderListItemDto } from '@nusa-erp/core-manifest';
 import { useSalesStore } from '@/stores/sales';
@@ -16,7 +16,12 @@ import CreditLimitDialog from './CreditLimitDialog.vue';
 import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
 import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
+import FilterFacets from '@/components/fragments/FilterFacets.vue';
+import ToggleFilter from '@/components/fragments/ToggleFilter.vue';
 import CancelOrderModal from './CancelOrderModal.vue';
+import { salesApiService, type SalesQueryParams, type SalesStatusCountsDto } from '@/features/sales/api/sales.service';
+import { useSalesListFilters } from '@/features/sales/composables/useSalesListFilters';
+import { useBulkAction } from '@/features/sales/composables/useBulkAction';
 
 const route = useRoute();
 
@@ -31,17 +36,33 @@ const currentViewMode = ref<ViewMode>('list');
 const kanbanColumns = [
   { key: 'DRAFT', label: 'Draft', tone: 'var(--erp-text-secondary)' },
   { key: 'SENT', label: 'Quotation sent', tone: 'var(--erp-status-info)' },
-  { key: 'CANCELLED', label: 'Cancelled', tone: 'var(--erp-status-error)' },
 ];
 const columnOf = (o: SalesOrderListItemDto) => o.status;
 
 type FilterPreset = 'all' | 'DRAFT' | 'SENT';
 const activePreset = ref<FilterPreset>('all');
-const filterOptions: FilterOption[] = [
-  { id: 'all', label: 'All' },
-  { id: 'DRAFT', label: 'Draft' },
-  { id: 'SENT', label: 'Sent' },
-];
+// Documents per status over every page (the list itself only holds one page)
+const statusCounts = ref<SalesStatusCountsDto | null>(null);
+const filterOptions = computed<FilterOption[]>(() => {
+  const c = statusCounts.value;
+  return [
+    { id: 'all', label: 'All', badge: c ? c.counts.DRAFT + c.counts.SENT : undefined },
+    { id: 'DRAFT', label: 'Draft', badge: c?.counts.DRAFT },
+    { id: 'SENT', label: 'Sent', badge: c?.counts.SENT },
+  ];
+});
+const kanbanCounts = computed(() => (statusCounts.value ? { DRAFT: statusCounts.value.counts.DRAFT, SENT: statusCounts.value.counts.SENT } : undefined));
+
+const filters = useSalesListFilters(() => salesStore.quotations.find((q) => q.opportunityId === route.query.opportunityId)?.opportunityTitle);
+const facets = computed(() => filters.facets.value.filter((f) => !(f.key === 'salespersonId' && filters.mine.value)));
+const bulk = useBulkAction();
+const selected = ref<string[]>([]);
+const selectedRows = computed(() => salesStore.quotations.filter((q) => selected.value.includes(q.id)));
+const sendable = computed(() => (canUpdate.value ? selectedRows.value.filter((q) => q.status === 'DRAFT') : []));
+const cancellable = computed(() => (canCancel.value ? selectedRows.value.filter(isOpen) : []));
+const deletable = computed(() => (canCancel.value ? selectedRows.value.filter((q) => q.status === 'DRAFT') : []));
+const isBulkCancelOpen = ref(false);
+const isBulkDeleteOpen = ref(false);
 
 const searchQuery = ref('');
 const sortBy = ref<string>('createdAt');
@@ -74,24 +95,36 @@ const canCancelItem = (item: SalesOrderListItemDto) => canCancel.value && isOpen
 const hasMenu = (item: SalesOrderListItemDto) => canMarkSent(item) || canConfirmItem(item) || canCancelItem(item);
 
 function buildQueryParams() {
-  const params: any = {
+  const params: SalesQueryParams = {
     search: searchQuery.value.trim() || undefined,
     sortBy: sortBy.value,
     sortOrder: sortOrder.value,
     page: currentPage.value,
     limit: pageSize.value,
+    ...filters.params(),
   };
   if (activePreset.value !== 'all') params.status = activePreset.value;
-  // Opened from a related record (e.g. an opportunity's smart button): only its documents
-  for (const key of ['opportunityId', 'customerId'] as const) if (typeof route.query[key] === 'string') params[key] = route.query[key];
   return params;
 }
 
 async function loadData() {
-  await salesStore.fetchQuotations(buildQueryParams());
+  selected.value = [];
+  const { page: _page, limit: _limit, sortBy: _sortBy, sortOrder: _sortOrder, status: _status, ...scope } = buildQueryParams();
+  const [, counts] = await Promise.allSettled([salesStore.fetchQuotations(buildQueryParams()), salesApiService.getQuotationStatusCounts(scope)]);
+  if (counts.status === 'fulfilled') statusCounts.value = counts.value;
 }
 
 onMounted(loadData);
+
+// A facet removed or "My quotations" switched: the filters in the address changed
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.path !== '/sales/quotations') return;
+    currentPage.value = 1;
+    loadData();
+  },
+);
 
 function handlePresetChange() {
   currentPage.value = 1;
@@ -185,8 +218,8 @@ async function executeConfirmOrder() {
     selectedOrder.value = null;
     await loadData();
   } catch {
-    // Handled in store; a credit limit refusal opens its own dialog
-    if (salesStore.creditBlock) isConfirmDialogOpen.value = false;
+    // The store keeps the message (shown above the list); a credit limit refusal opens its own dialog
+    isConfirmDialogOpen.value = false;
   }
 }
 
@@ -203,8 +236,26 @@ async function executeCancelOrder(reason: string) {
     selectedOrder.value = null;
     await loadData();
   } catch {
-    // Handled in store
+    // The store keeps the message, shown above the list
+    isCancelModalOpen.value = false;
   }
+}
+
+async function bulkMarkSent() {
+  await bulk.run(sendable.value, 'Marked as sent', (id) => salesApiService.markAsSent(id));
+  await loadData();
+}
+
+async function bulkCancel(reason: string) {
+  await bulk.run(cancellable.value, 'Cancelled', (id) => salesApiService.cancelOrder(id, { reason }));
+  isBulkCancelOpen.value = false;
+  await loadData();
+}
+
+async function bulkDelete() {
+  await bulk.run(deletable.value, 'Deleted', (id) => salesApiService.deleteOrder(id));
+  isBulkDeleteOpen.value = false;
+  await loadData();
 }
 
 async function executeMarkAsSent(item: SalesOrderListItemDto) {
@@ -227,15 +278,49 @@ async function executeMarkAsSent(item: SalesOrderListItemDto) {
 
     <FilterToolbar v-model="activePreset" :options="filterOptions" class="mb-4" @change="handlePresetChange">
       <template #append>
+        <ToggleFilter v-model="filters.mine.value" label="My quotations" icon="mdi-account-outline" />
         <SearchField v-model="searchQuery" placeholder="Search number or customer…" @search="handleSearch" />
         <ViewSwitcher v-model="currentViewMode" :available-views="['list', 'kanban']" />
       </template>
     </FilterToolbar>
 
+    <FilterFacets :facets="facets" @remove="filters.removeFacet" />
+
     <v-alert v-if="salesStore.error" type="error" variant="tonal" density="compact" class="mb-4">{{ salesStore.error }}</v-alert>
+
+    <v-alert
+      v-if="bulk.result.value"
+      :type="bulk.result.value.ok ? 'success' : 'warning'"
+      variant="tonal"
+      density="compact"
+      closable
+      class="mb-4"
+      @click:close="bulk.dismiss"
+    >
+      <div>{{ bulk.result.value.summary }}</div>
+      <ul v-if="bulk.result.value.failures.length" class="bulk-failures">
+        <li v-for="line in bulk.result.value.failures" :key="line">{{ line }}</li>
+      </ul>
+    </v-alert>
+
+    <div v-if="currentViewMode === 'list' && selected.length" class="bulk-bar" role="toolbar" aria-label="Actions on selected quotations">
+      <span class="bulk-count">{{ selected.length }} selected</span>
+      <v-btn v-if="sendable.length" variant="text" size="small" class="text-none" prepend-icon="mdi-send-outline" :loading="bulk.busy.value" @click="bulkMarkSent">
+        Mark as sent ({{ sendable.length }})
+      </v-btn>
+      <v-btn v-if="cancellable.length" variant="text" size="small" class="text-none" prepend-icon="mdi-cancel" :disabled="bulk.busy.value" @click="isBulkCancelOpen = true">
+        Cancel ({{ cancellable.length }})
+      </v-btn>
+      <v-btn v-if="deletable.length" variant="text" size="small" color="error" class="text-none" prepend-icon="mdi-delete-outline" :disabled="bulk.busy.value" @click="isBulkDeleteOpen = true">
+        Delete drafts ({{ deletable.length }})
+      </v-btn>
+      <v-btn variant="text" size="small" class="text-none ml-auto" @click="selected = []">Clear selection</v-btn>
+    </div>
 
     <DataTable
       v-if="currentViewMode === 'list'"
+      v-model:selected="selected"
+      selectable
       :columns="columns"
       :rows="salesStore.quotations"
       :loading="salesStore.isLoading"
@@ -310,7 +395,7 @@ async function executeMarkAsSent(item: SalesOrderListItemDto) {
     </DataTable>
 
     <template v-else>
-      <KanbanBoard :columns="kanbanColumns" :items="salesStore.quotations" :column-of="columnOf" disabled @open="openQuotationDetail">
+      <KanbanBoard :columns="kanbanColumns" :counts="kanbanCounts" :items="salesStore.quotations" :column-of="columnOf" disabled @open="openQuotationDetail">
         <template #card="{ item }">
           <div class="kcard" @click="openQuotationDetail(item)">
             <div class="kcard-row">
@@ -355,6 +440,24 @@ async function executeMarkAsSent(item: SalesOrderListItemDto) {
     />
 
     <CancelOrderModal
+      v-model="isBulkCancelOpen"
+      :document-number="`${cancellable.length} quotation${cancellable.length === 1 ? '' : 's'}`"
+      :loading="bulk.busy.value"
+      @confirm="bulkCancel"
+    />
+
+    <ConfirmDialog
+      v-model="isBulkDeleteOpen"
+      title="Delete the selected drafts?"
+      :message="`${deletable.length} draft quotation${deletable.length === 1 ? '' : 's'} will be deleted for good. Sent quotations are not affected.`"
+      confirm-text="Delete"
+      icon="mdi-delete-outline"
+      color="error"
+      :loading="bulk.busy.value"
+      @confirm="bulkDelete"
+    />
+
+    <CancelOrderModal
       v-model="isCancelModalOpen"
       :document-number="selectedOrder?.documentNumber"
       :loading="salesStore.isLoading"
@@ -364,6 +467,29 @@ async function executeMarkAsSent(item: SalesOrderListItemDto) {
 </template>
 
 <style scoped>
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--erp-border-control);
+  border-radius: var(--erp-radius-md, 8px);
+  background-color: var(--erp-primary-soft);
+}
+
+.bulk-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--erp-text-primary);
+}
+
+.bulk-failures {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
 .kcard {
   display: flex;
   flex-direction: column;

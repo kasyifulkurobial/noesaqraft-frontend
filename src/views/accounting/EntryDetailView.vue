@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { todayIso } from '@/lib/date';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { ManualEntryDetailDto } from '@nusa-erp/core-manifest';
@@ -31,7 +32,7 @@ const postOpen = ref(false);
 const cancelOpen = ref(false);
 const reverseOpen = ref(false);
 const reverseReason = ref('');
-const reverseDate = ref(new Date().toISOString().slice(0, 10));
+const reverseDate = ref(todayIso());
 const deleteOpen = ref(false);
 const resetOpen = ref(false);
 

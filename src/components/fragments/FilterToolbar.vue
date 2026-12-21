@@ -69,7 +69,7 @@ function selectFilter(id: string | null | undefined) {
 
 .filter-chips-container {
   height: 38px;
-  border: 1px solid var(--erp-border);
+  border: 1px solid var(--erp-border-control);
   background-color: var(--erp-surface);
   box-sizing: border-box;
   overflow: hidden;

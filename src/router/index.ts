@@ -380,10 +380,34 @@ const router = createRouter({
       meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-subscription-plans', title: 'Subscription Plans', icon: 'mdi-calendar-sync-outline' } },
     },
     {
+      path: '/sales/subscription-plans/new',
+      name: 'sales-subscription-plan-new',
+      component: () => import('@/views/sales/subscriptions/SubscriptionPlanFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-subscription-plan-new', title: 'New Subscription Plan', icon: 'mdi-calendar-sync-outline' } },
+    },
+    {
+      path: '/sales/subscription-plans/:id',
+      name: 'sales-subscription-plan-detail',
+      component: () => import('@/views/sales/subscriptions/SubscriptionPlanFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-subscription-plan-detail', title: 'Subscription Plan', icon: 'mdi-calendar-sync-outline' } },
+    },
+    {
       path: '/sales/subscription-close-reasons',
       name: 'sales-subscription-close-reasons',
       component: () => import('@/views/sales/subscriptions/SubscriptionCloseReasonsView.vue'),
       meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-subscription-close-reasons', title: 'Close Reasons', icon: 'mdi-close-octagon-outline' } },
+    },
+    {
+      path: '/sales/subscription-close-reasons/new',
+      name: 'sales-subscription-close-reason-new',
+      component: () => import('@/views/sales/subscriptions/SubscriptionCloseReasonFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-subscription-close-reason-new', title: 'New Close Reason', icon: 'mdi-close-octagon-outline' } },
+    },
+    {
+      path: '/sales/subscription-close-reasons/:id',
+      name: 'sales-subscription-close-reason-detail',
+      component: () => import('@/views/sales/subscriptions/SubscriptionCloseReasonFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-subscription-close-reason-detail', title: 'Close Reason', icon: 'mdi-close-octagon-outline' } },
     },
     {
       path: '/sales/orders',
@@ -437,12 +461,7 @@ const router = createRouter({
       component: QuotationTemplateFormView,
       meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'quotation-template-detail', title: 'Quotation Template', icon: 'mdi-file-table-box-outline' } },
     },
-    {
-      path: '/sales/quotation-templates/:id/edit',
-      name: 'sales-quotation-template-edit',
-      component: QuotationTemplateFormView,
-      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'quotation-template-edit', title: 'Edit Quotation Template', icon: 'mdi-file-table-box-outline' } },
-    },
+    { path: '/sales/quotation-templates/:id/edit', redirect: (to) => `/sales/quotation-templates/${to.params.id}` },
     {
       path: '/sales/customers',
       name: 'sales-customers',
@@ -454,6 +473,18 @@ const router = createRouter({
       name: 'sales-discount-loyalty',
       component: DiscountLoyaltyListView,
       meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-discount-loyalty', title: 'Discount & Loyalty', icon: 'mdi-ticket-percent-outline' } },
+    },
+    {
+      path: '/sales/loyalty-programs/new',
+      name: 'sales-loyalty-program-new',
+      component: () => import('@/views/sales/LoyaltyProgramFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-loyalty-program-new', title: 'New Program', icon: 'mdi-ticket-percent-outline' } },
+    },
+    {
+      path: '/sales/loyalty-programs/:id',
+      name: 'sales-loyalty-program-detail',
+      component: () => import('@/views/sales/LoyaltyProgramFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-loyalty-program-detail', title: 'Program', icon: 'mdi-ticket-percent-outline' } },
     },
     {
       path: '/sales/reports',
@@ -495,12 +526,7 @@ const router = createRouter({
       component: SalesTeamFormView,
       meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-team-new', title: 'New Sales Team', icon: 'mdi-account-multiple-plus-outline' } },
     },
-    {
-      path: '/sales/teams/:id/edit',
-      name: 'sales-team-edit',
-      component: SalesTeamFormView,
-      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-team-edit', title: 'Edit Sales Team', icon: 'mdi-pencil-outline' } },
-    },
+    { path: '/sales/teams/:id/edit', redirect: (to) => `/sales/teams/${to.params.id}` },
     {
       path: '/sales/teams/:id',
       name: 'sales-team-detail',
@@ -512,6 +538,18 @@ const router = createRouter({
       name: 'sales-tags',
       component: TagsListView,
       meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-tags', title: 'Tags', icon: 'mdi-tag-multiple-outline' } },
+    },
+    {
+      path: '/sales/tags/new',
+      name: 'sales-tag-new',
+      component: () => import('@/views/commercial/TagFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-tag-new', title: 'New Tag', icon: 'mdi-tag-plus-outline' } },
+    },
+    {
+      path: '/sales/tags/:id',
+      name: 'sales-tag-detail',
+      component: () => import('@/views/commercial/TagFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-tag-detail', title: 'Tag', icon: 'mdi-tag-multiple-outline' } },
     },
     {
       path: '/sales/activity-types',
@@ -920,12 +958,7 @@ const router = createRouter({
       component: SalesTeamFormView,
       meta: { moduleId: 'crm', permission: 'crm.manage', tab: { viewId: 'crm-sales-team-new', title: 'New Sales Team', icon: 'mdi-account-multiple-plus-outline' } },
     },
-    {
-      path: '/crm/sales-teams/:id/edit',
-      name: 'crm-sales-team-edit',
-      component: SalesTeamFormView,
-      meta: { moduleId: 'crm', permission: 'crm.manage', tab: { viewId: 'crm-sales-team-edit', title: 'Edit Sales Team', icon: 'mdi-pencil-outline' } },
-    },
+    { path: '/crm/sales-teams/:id/edit', redirect: (to) => `/crm/sales-teams/${to.params.id}` },
     {
       path: '/crm/sales-teams/:id',
       name: 'crm-sales-team-detail',
@@ -937,6 +970,18 @@ const router = createRouter({
       name: 'crm-tags',
       component: TagsListView,
       meta: { moduleId: 'crm', permission: 'crm.manage', tab: { viewId: 'crm-tags', title: 'Tags', icon: 'mdi-tag-multiple-outline' } },
+    },
+    {
+      path: '/crm/tags/new',
+      name: 'crm-tag-new',
+      component: () => import('@/views/commercial/TagFormView.vue'),
+      meta: { moduleId: 'crm', permission: 'crm.manage', tab: { viewId: 'crm-tag-new', title: 'New Tag', icon: 'mdi-tag-plus-outline' } },
+    },
+    {
+      path: '/crm/tags/:id',
+      name: 'crm-tag-detail',
+      component: () => import('@/views/commercial/TagFormView.vue'),
+      meta: { moduleId: 'crm', permission: 'crm.manage', tab: { viewId: 'crm-tag-detail', title: 'Tag', icon: 'mdi-tag-multiple-outline' } },
     },
     {
       path: '/crm/lost-reasons',
@@ -1124,7 +1169,7 @@ const router = createRouter({
       path: '/invoicing/invoices/:id',
       name: 'invoicing-invoice-detail',
       component: InvoiceDetailView,
-      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'invoice', title: 'Document', icon: 'mdi-receipt-text-outline' } },
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'invoice', title: 'Invoice', icon: 'mdi-receipt-text-outline' } },
     },
     {
       path: '/invoicing/payments',
@@ -1204,12 +1249,7 @@ const router = createRouter({
       component: PaymentTermFormView,
       meta: { moduleId: 'invoicing', permission: 'invoicing.manage', tab: { viewId: 'payment-term-new', title: 'New Payment Term', icon: 'mdi-plus-box-outline' } },
     },
-    {
-      path: '/invoicing/payment-terms/:id/edit',
-      name: 'invoicing-payment-term-edit',
-      component: PaymentTermFormView,
-      meta: { moduleId: 'invoicing', permission: 'invoicing.manage', tab: { viewId: 'payment-term-edit', title: 'Edit Payment Term', icon: 'mdi-pencil-outline' } },
-    },
+    { path: '/invoicing/payment-terms/:id/edit', redirect: (to) => `/invoicing/payment-terms/${to.params.id}` },
     {
       path: '/invoicing/payment-terms/:id',
       name: 'invoicing-payment-term-detail',
@@ -2059,7 +2099,7 @@ function syncRouteTab(
       workspaceStore.openTab({
         moduleId: 'sales',
         viewId: 'orders',
-        title: 'Sales Orders',
+        title: 'Sales Order',
         icon: 'mdi-clipboard-list-outline',
         path: to.fullPath,
       });

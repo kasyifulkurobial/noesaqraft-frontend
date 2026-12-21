@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { StorageAllowNewProduct } from '@nusa-erp/core-manifest';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useTabBack } from '@/composables/useTabNavigation';
@@ -31,6 +32,8 @@ const nameError = ref<string | undefined>();
 const isDirty = ref(false);
 const discardOpen = ref(false);
 let pendingTarget: string | null = null;
+
+useRecordTitle(() => isEdit.value && name.value ? `Edit ${name.value}` : undefined);
 
 onMounted(async () => {
   try {

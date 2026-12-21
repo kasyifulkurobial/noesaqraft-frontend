@@ -26,6 +26,7 @@ import {
   PAYMENT_STATE_META,
   WITHHOLDING_STATUS_META,
   WITHHOLDING_TYPE_LABELS,
+  documentTitle,
   formatDate,
   formatIdr,
   isOverdue,
@@ -95,7 +96,7 @@ async function load() {
 
 function set(res: InvoiceDetailDto) {
   inv.value = res;
-  workspace.updateTabTitle(`invoicing:invoice:${res.id}`, res.documentNumber ?? 'Draft');
+  workspace.updateTabTitle(`invoicing:invoice:${res.id}`, documentTitle(res));
 }
 
 watch(() => route.params.id, (id) => id && route.name === 'invoicing-invoice-detail' && load(), { immediate: true });
@@ -115,15 +116,15 @@ async function run(action: () => Promise<InvoiceDetailDto>) {
 }
 
 async function postDocument() {
-  if (await run(() => invoicingApi.postInvoice(inv.value!.id, inv.value!.version))) postOpen.value = false;
+  await run(() => invoicingApi.postInvoice(inv.value!.id, inv.value!.version));
+  postOpen.value = false;
 }
 
 async function cancelDocument() {
   if (cancelReason.value.trim().length < 3) return;
-  if (await run(() => invoicingApi.cancelInvoice(inv.value!.id, { version: inv.value!.version, reason: cancelReason.value.trim() }))) {
-    cancelOpen.value = false;
-    cancelReason.value = '';
-  }
+  const cancelled = await run(() => invoicingApi.cancelInvoice(inv.value!.id, { version: inv.value!.version, reason: cancelReason.value.trim() }));
+  cancelOpen.value = false;
+  if (cancelled) cancelReason.value = '';
 }
 
 async function createCreditNote() {

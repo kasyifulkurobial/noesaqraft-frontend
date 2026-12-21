@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { LotExpirationStatus, LotSerialDto, LotTraceabilityReportDto, MrpLotGenealogyDto } from '@nusa-erp/core-manifest';
 import PageHeader from '@/components/common/PageHeader.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -62,6 +63,8 @@ async function loadData() {
     loading.value = false;
   }
 }
+
+useRecordTitle(() => lot.value?.lotNumber);
 
 onMounted(() => loadData());
 watch(lotId, () => loadData());

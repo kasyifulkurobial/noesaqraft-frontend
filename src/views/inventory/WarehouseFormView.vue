@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useTabBack } from '@/composables/useTabNavigation';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
@@ -33,6 +34,8 @@ const errors = ref<{ name?: string; code?: string }>({});
 const isDirty = ref(false);
 const discardOpen = ref(false);
 let pendingTarget: string | null = null;
+
+useRecordTitle(() => isEdit.value && (name.value || code.value) ? `Edit ${name.value || code.value}` : undefined);
 
 onMounted(async () => {
   if (!isEdit.value) return;

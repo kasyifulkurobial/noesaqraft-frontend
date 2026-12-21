@@ -77,7 +77,7 @@ const salesButtons = useRelatedButtons(
   (d, id) =>
     (['quotations', 'orders'] as const).map((kind) => {
       const res = d?.[kind];
-      const title = kind === 'quotations' ? 'Quotations' : 'Sales Orders';
+      const title = kind === 'quotations' ? 'Quotations' : 'Sales Order';
       return {
         id: `contact-${kind}-${id}`,
         icon: kind === 'quotations' ? 'mdi-file-document-edit-outline' : 'mdi-clipboard-list-outline',

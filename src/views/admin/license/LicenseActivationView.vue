@@ -135,7 +135,7 @@ const openStatus = () => open('/admin/license', 'License', 'mdi-license', 'licen
           {{ copied ? 'Copied' : 'Copy request' }}
         </v-btn>
       </div>
-      <p class="wp-hint mb-3">Send this text to the Nusa ERP license issuer. The license is issued for the Deployment ID of this installation only. The text contains no passwords or confidential data.</p>
+      <p class="wp-hint mb-3">Send this text to the Noesa Craft license issuer. The license is issued for the Deployment ID of this installation only. The text contains no passwords or confidential data.</p>
       <v-alert v-if="deployment.error.value" type="error" variant="tonal" density="compact">{{ deployment.error.value }}</v-alert>
       <v-skeleton-loader v-else-if="deployment.loading.value" type="paragraph" />
       <pre v-else-if="deployment.data.value" class="request">{{ deployment.data.value.activationRequest }}</pre>

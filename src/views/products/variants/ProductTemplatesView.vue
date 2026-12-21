@@ -84,7 +84,6 @@ const openTemplate = (t: ProductTemplateListItemDto) =>
       {{ list.error.value }}
     </v-alert>
 
-    <!-- List View -->
     <DataTable
       v-if="currentViewMode === 'list'"
       :columns="columns"
@@ -118,7 +117,6 @@ const openTemplate = (t: ProductTemplateListItemDto) =>
       </template>
     </DataTable>
 
-    <!-- Cards View -->
     <div v-else>
       <div v-if="list.loading.value" class="text-center py-8">
         <v-progress-circular indeterminate color="primary" />

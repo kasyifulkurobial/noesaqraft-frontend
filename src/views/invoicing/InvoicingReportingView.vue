@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { todayIso } from '@/lib/date';
 import { computed, ref, watch } from 'vue';
 import type { AgedPartnerBalanceDto, PartnerBalanceRowDto, PartnerLedgerDto, PartnerLedgerLineDto } from '@nusa-erp/core-manifest';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
@@ -10,7 +11,6 @@ import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
 import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvoicingNavigation';
 import { formatDate, formatIdr } from '@/features/invoicing/invoicing.meta';
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
 
 type TabMode = 'CUSTOMER' | 'VENDOR' | 'LEDGER';
 
@@ -94,7 +94,7 @@ function clearPartnerFilter() {
 
 function openLedgerSource(line: PartnerLedgerLineDto) {
   if (line.source.kind === 'INVOICE' && line.source.id) {
-    nav.open(`/invoicing/invoices/${line.source.id}`, line.reference || 'Document', 'mdi-receipt-text-outline', 'invoice', line.source.id);
+    nav.open(`/invoicing/invoices/${line.source.id}`, line.reference || 'Invoice', 'mdi-receipt-text-outline', 'invoice', line.source.id);
   } else if (line.source.kind === 'PAYMENT' && line.source.id) {
     nav.open(`/invoicing/payments/${line.source.id}`, line.reference || 'Payment', 'mdi-cash-multiple', 'payment', line.source.id);
   }

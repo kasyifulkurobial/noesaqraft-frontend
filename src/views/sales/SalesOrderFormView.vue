@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { addDaysIso, todayIso } from '@/lib/date';
 import { useAnalyticAccounts } from '@/composables/useAnalyticAccounts';
 import { useTabBack } from '@/composables/useTabNavigation';
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import { useSalesStore } from '@/stores/sales';
 import { useContactsStore } from '@/stores/contacts';
-import { useProductsStore } from '@/stores/products';
 import { useAuthStore } from '@/stores/auth';
 import { contactsApiService } from '@/features/contacts/contacts.service';
 import { useCrmStore } from '@/stores/crm';
@@ -13,23 +14,25 @@ import { useWorkspaceStore } from '@/stores/workspace';
 import SalesOrderLines, { type EditableOrderLine } from './SalesOrderLines.vue';
 import { useCompanyTaxes } from '@/features/taxes/useCompanyTaxes';
 import LoadingState from '@/components/common/LoadingState.vue';
+import ContactSelect from '@/components/common/ContactSelect.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
+import PromotionsDialog from './PromotionsDialog.vue';
 import { useLeaveGuard } from '@/composables/useLeaveGuard';
+import { customDescription } from '@/features/sales/line-description';
 import { creditLimitDialogMessage, isCreditLimitRefusal } from '@/features/sales/credit-limit';
 import { commercialApi } from '@/features/commercial/api';
 import { paymentTermsApi } from '@/features/invoicing/payment-terms.api';
-import { retailApi } from '@/features/retail/retail.service';
 import { inventoryApi } from '@/features/inventory/api/inventory.service';
-import { salesApiService } from '@/features/sales/api/sales.service';
+import { salesApiService, type AvailablePriceListDto } from '@/features/sales/api/sales.service';
+import { documentMarginOf, isBillableLine } from '@/features/sales/line-margin';
 import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
 import type { ContactInvoicingSummaryDto } from '@nusa-erp/core-manifest';
 import type {
   SalesTeamDto,
   TagDto,
   PaymentTermDto,
-  PriceListDto,
   WarehouseDto,
   UtmCampaignDto,
   UtmMediumDto,
@@ -38,13 +41,13 @@ import type {
   CreateSalesOrderInput,
   UpdateSalesOrderInput,
   SubscriptionPlanDto,
+  SalesOrderDetailDto,
 } from '@nusa-erp/core-manifest';
 
 const route = useRoute();
 const router = useRouter();
 const salesStore = useSalesStore();
 const contactsStore = useContactsStore();
-const productsStore = useProductsStore();
 const authStore = useAuthStore();
 const crmStore = useCrmStore();
 const workspaceStore = useWorkspaceStore();
@@ -58,10 +61,8 @@ const activeTab = ref<'lines' | 'other' | 'notes'>('lines');
 // Form state - Header
 const customerId = ref<string>('');
 const opportunityId = ref<string | null>(null);
-const quotationDate = ref<string>(new Date().toISOString().substring(0, 10));
-const expirationDate = ref<string>(
-  new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().substring(0, 10),
-);
+const quotationDate = ref<string>(todayIso());
+const expirationDate = ref<string>(addDaysIso(30));
 const currencyCode = ref<string>('IDR');
 const priceListId = ref<string | null>(null);
 const templateId = ref<string | null>(null);
@@ -103,7 +104,10 @@ const companyUsers = ref<Array<{ id: string; fullName: string }>>([]);
 const salesTeams = ref<SalesTeamDto[]>([]);
 const availableTags = ref<TagDto[]>([]);
 const paymentTerms = ref<PaymentTermDto[]>([]);
-const priceLists = ref<PriceListDto[]>([]);
+const priceLists = ref<AvailablePriceListDto[]>([]);
+/** A confirmed order keeps its price list even when it has since expired; it is listed by the name stored with the order */
+const loadedPriceList = ref<{ id: string; name: string } | null>(null);
+const priceListNotice = ref<string | null>(null);
 const warehouses = ref<WarehouseDto[]>([]);
 const campaigns = ref<UtmCampaignDto[]>([]);
 const mediums = ref<UtmMediumDto[]>([]);
@@ -119,21 +123,76 @@ const loadedVersion = ref<number | null>(null);
 // A confirmed order can still be edited (lines, notes); the customer, currency, price list, payment term and warehouse are fixed
 const loadedStatus = ref<string | null>(null);
 const isConfirmedOrder = computed(() => loadedStatus.value === 'CONFIRMED');
+/** A sent quotation or a confirmed order is changed, not saved as a draft again */
+const isAlreadyIssued = computed(() => loadedStatus.value === 'CONFIRMED' || loadedStatus.value === 'SENT');
 const isDirty = ref(false);
 const isDiscardConfirmOpen = ref(false);
 // Menu, tab and route changes ask before unsaved changes are lost
 const leaveGuard = useLeaveGuard(isDirty, isDiscardConfirmOpen);
 
+/** A saved line as the editable table holds it */
+function lineOfDto(l: SalesOrderDetailDto['lines'][number]): EditableOrderLine {
+  return {
+    id: l.id,
+    lineType: l.lineType || 'PRODUCT',
+    loyaltyProgramId: l.loyaltyProgramId ?? null,
+    isOptional: Boolean(l.isOptional),
+    productId: l.productId,
+    productNameSnapshot: l.productNameSnapshot,
+    productSkuSnapshot: l.productSkuSnapshot,
+    description: l.lineType === 'SECTION' || l.lineType === 'NOTE' ? l.description || '' : customDescription(l.description, l.productNameSnapshot, l.productSkuSnapshot),
+    quantity: Number(l.quantity),
+    uomId: l.uomId || '',
+    uomNameSnapshot: l.uomNameSnapshot,
+    unitPrice: Number(l.unitPrice),
+    discountPercent: Number(l.discountPercent),
+    costPrice: l.costPrice !== undefined && l.costPrice !== null ? Number(l.costPrice) : undefined,
+    deliveredQuantity: l.deliveredQuantity,
+    invoicedQuantity: l.invoicedQuantity,
+    returnedQuantity: l.returnedQuantity,
+    taxCodeId: l.taxCodeId,
+    taxName: l.taxName,
+    analyticDistribution: l.analyticDistribution ?? null,
+  };
+}
+
+// Promotions (Discount & Loyalty programs): the server writes the discount lines from the saved lines, so the form must be saved
+const isRewardLine = (l: EditableOrderLine) => l.lineType === 'REWARD';
+const productLineCount = computed(() => lines.value.filter((l) => !isRewardLine(l)).length);
+const showPromotions = computed(() => !isConfirmedOrder.value && !isSubscription.value && authStore.hasPermission('sales.update'));
+const canApplyPromotions = computed(() => isEditMode.value && !isDirty.value && !isLoadingOrder.value);
+const promotionsHint = computed(() => (canApplyPromotions.value ? '' : 'Save the quotation first: promotions are applied on its saved lines.'));
+const isPromotionsOpen = ref(false);
+
+/** The order the server returned after a promotion changed: lines and version are replaced without marking the form as edited */
+function takeServerOrder(order: SalesOrderDetailDto) {
+  isHydratingOrder.value = true;
+  loadedVersion.value = order.version;
+  lines.value = order.lines.map(lineOfDto);
+  salesStore.currentOrder = order;
+  setTimeout(() => {
+    isHydratingOrder.value = false;
+    isDirty.value = false;
+  }, 50);
+}
+
+async function removeReward(line: EditableOrderLine) {
+  if (!line.id || !canApplyPromotions.value) return;
+  formError.value = null;
+  try {
+    takeServerOrder(await salesApiService.removeReward(orderId.value, line.id));
+  } catch (err: any) {
+    formError.value = err.message || 'The discount could not be removed.';
+  }
+}
+
+useRecordTitle(() => isEditMode.value && documentNumber.value ? `Edit ${documentNumber.value}` : undefined);
+
 onMounted(async () => {
   isLoadingOrder.value = isEditMode.value;
   await Promise.all([companyTaxes.load('SALE'), analytic.load()]);
 
-  // 1. Fetch contacts
-  if (contactsStore.contacts.length === 0) {
-    await contactsStore.fetchContacts({ isActive: true, limit: 100 });
-  }
-
-  // 2. Fetch CRM opportunities if available
+  // 1. Fetch CRM opportunities if available
   try {
     if (crmStore.opportunities.length === 0) {
       await crmStore.fetchOpportunities({ limit: 100 });
@@ -142,14 +201,13 @@ onMounted(async () => {
     // CRM might be inactive or restricted - that's optional
   }
 
-  // 3. Load commercial dropdown metadata in parallel
-  const [usersRes, teamsRes, tagsRes, termsRes, pricesRes, whRes, campRes, medRes, srcRes] =
+  // 2. Load commercial dropdown metadata in parallel
+  const [usersRes, teamsRes, tagsRes, termsRes, whRes, campRes, medRes, srcRes] =
     await Promise.allSettled([
       commercialApi.getCompanyUsers(),
       commercialApi.listSalesTeams(),
       commercialApi.listTags(),
       paymentTermsApi.list(),
-      retailApi.getPriceLists(),
       inventoryApi.getWarehouses(),
       commercialApi.listCampaigns(),
       commercialApi.listMediums(),
@@ -160,7 +218,6 @@ onMounted(async () => {
   if (teamsRes.status === 'fulfilled') salesTeams.value = teamsRes.value;
   if (tagsRes.status === 'fulfilled') availableTags.value = tagsRes.value;
   if (termsRes.status === 'fulfilled') paymentTerms.value = termsRes.value;
-  if (pricesRes.status === 'fulfilled') priceLists.value = pricesRes.value;
   if (whRes.status === 'fulfilled') warehouses.value = whRes.value;
   if (campRes.status === 'fulfilled') campaigns.value = campRes.value;
   if (medRes.status === 'fulfilled') mediums.value = medRes.value;
@@ -180,7 +237,7 @@ onMounted(async () => {
     console.error('Failed to load subscription plans:', err);
   }
 
-  // 4. If edit mode, load existing order
+  // 3. If edit mode, load existing order
   if (isEditMode.value) {
     isHydratingOrder.value = true;
     try {
@@ -196,6 +253,7 @@ onMounted(async () => {
         expirationDate.value = existing.expirationDate ? existing.expirationDate.substring(0, 10) : '';
         currencyCode.value = existing.currencyCode || 'IDR';
         priceListId.value = existing.priceListId || null;
+        loadedPriceList.value = existing.priceListId ? { id: existing.priceListId, name: existing.priceListName || existing.priceList?.name || 'Price list' } : null;
         templateId.value = (existing as any).templateId || null;
         isSubscription.value = Boolean(existing.isSubscription);
         subscriptionPlanId.value = existing.subscriptionPlanId || null;
@@ -216,23 +274,7 @@ onMounted(async () => {
 
         notes.value = existing.notes || '';
         termsAndConditions.value = existing.termsAndConditions || '';
-        lines.value = existing.lines.map((l) => ({
-          id: l.id,
-          lineType: l.lineType || 'PRODUCT',
-          isOptional: Boolean(l.isOptional),
-          productId: l.productId,
-          productNameSnapshot: l.productNameSnapshot,
-          productSkuSnapshot: l.productSkuSnapshot,
-          description: l.description || l.productNameSnapshot || '',
-          quantity: Number(l.quantity),
-          uomId: l.uomId || '',
-          uomNameSnapshot: l.uomNameSnapshot,
-          unitPrice: Number(l.unitPrice),
-          discountPercent: Number(l.discountPercent),
-          costPrice: l.costPrice !== undefined && l.costPrice !== null ? Number(l.costPrice) : undefined,
-          taxCodeId: l.taxCodeId,
-          analyticDistribution: l.analyticDistribution ?? null,
-        }));
+        lines.value = existing.lines.map(lineOfDto);
       }
     } catch (err: any) {
       formError.value = err.message || 'The order could not be loaded for editing.';
@@ -259,20 +301,8 @@ onMounted(async () => {
     // As in Odoo, a new document belongs to the user who writes it (the Salespersons report groups on this)
     const me = authStore.user?.id;
     if (me && !salespersonId.value && companyUsers.value.some((u) => u.id === me)) salespersonId.value = me;
-    // Seed one empty line for convenience
-    lines.value = [
-      {
-        lineType: 'PRODUCT',
-        isOptional: false,
-        productId: null,
-        description: '',
-        quantity: 1,
-        uomId: '',
-        unitPrice: 0,
-        discountPercent: 0,
-      },
-    ];
   }
+  await reloadPriceLists();
   setTimeout(() => (isDirty.value = false));
 });
 
@@ -370,21 +400,12 @@ watch(
   { deep: true },
 );
 
-// Dropdown item maps. The loaded contact page may not include the order's customer, so it is added from the order
+// The customer picker looks contacts up by id and search itself; the name is kept for the contact tab title
 const currentCustomer = ref<{ id: string; name: string } | null>(null);
-const customerOptions = computed(() => {
-  const options = contactsStore.contacts.map((c) => ({
-    id: c.id,
-    name: c.name,
-    displayName: c.email ? `${c.name} (${c.email})` : c.name,
-  }));
-  const current = currentCustomer.value;
-  if (current && !options.some((o) => o.id === current.id)) {
-    options.unshift({ id: current.id, name: current.name, displayName: current.name });
-  }
-  return options;
-});
 
+function onCustomerPicked(contact: { id: string; name: string } | null) {
+  currentCustomer.value = contact ? { id: contact.id, name: contact.name } : null;
+}
 
 async function matchCustomerByName(name: string) {
   try {
@@ -430,33 +451,12 @@ const opportunityOptions = computed(() => {
 // Live totals with the server's calculation (lines, DPP nilai lain, PPN)
 const totals = computed(() => companyTaxes.previewTotals(lines.value));
 
-// Gross Profit Margin computation (Odoo 19 sale_margin parity)
-const orderMargin = computed(() => {
-  let totalCost = 0;
-  let totalSubtotal = 0;
-  for (const line of lines.value) {
-    if (line.lineType === 'SECTION' || line.lineType === 'NOTE' || line.isOptional) continue;
-    const qty = Number(line.quantity) || 0;
-    const unitPrice = Number(line.unitPrice) || 0;
-    const discountPercent = Number(line.discountPercent) || 0;
-    const subtotal = qty * unitPrice * (1 - discountPercent / 100);
-    totalSubtotal += subtotal;
-
-    let cost = 0;
-    if (line.costPrice !== undefined && line.costPrice !== null && line.costPrice !== '') {
-      cost = Number(line.costPrice) || 0;
-    } else if (line.productId) {
-      const prod = productsStore.products.find((p) => p.id === line.productId);
-      if (prod) {
-        cost = Number(prod.averageCost) > 0 ? Number(prod.averageCost) : (Number(prod.purchasePrice) || 0);
-      }
-    }
-    totalCost += cost * qty;
-  }
-  const margin = totalSubtotal - totalCost;
-  const marginPercent = totalSubtotal > 0 ? (margin / totalSubtotal) * 100 : 0;
-  return { margin, marginPercent, isNegative: margin < 0 && totalSubtotal > 0 };
-});
+// Gross Profit Margin as the server computes it: untaxed amount after discount minus cost, percent over the untaxed amount
+const orderMargin = computed(() => documentMarginOf(lines.value, companyTaxes.codes.value));
+// Until the cost of every chosen product is read the preview would show a margin of 100%
+const marginPending = computed(() =>
+  lines.value.some((l) => l.productId && isBillableLine(l) && (l.costPrice === undefined || l.costPrice === null || l.costPrice === '') && l.autoCost === undefined),
+);
 
 const creditLimitWarning = computed(() => {
   const s = customerCreditSummary.value;
@@ -489,9 +489,7 @@ async function handleTemplateSelected(val: string | null) {
   if (!tpl) return;
 
   if (tpl.validityDays && tpl.validityDays > 0) {
-    const baseDate = quotationDate.value ? new Date(quotationDate.value) : new Date();
-    baseDate.setDate(baseDate.getDate() + tpl.validityDays);
-    expirationDate.value = baseDate.toISOString().substring(0, 10);
+    expirationDate.value = addDaysIso(tpl.validityDays, quotationDate.value);
   }
 
   if (tpl.notes) notes.value = tpl.notes;
@@ -506,7 +504,7 @@ async function handleTemplateSelected(val: string | null) {
         productId: l.productId,
         productNameSnapshot: l.productName || l.name,
         productSkuSnapshot: l.productSku,
-        description: l.name,
+        description: l.lineType === 'SECTION' || l.lineType === 'NOTE' ? l.name : customDescription(l.name, l.productName, l.productSku),
         quantity: Number(l.quantity) || 1,
         uomId: l.uomId || '',
         uomNameSnapshot: l.uomName,
@@ -532,18 +530,23 @@ function validateForm(): boolean {
     return false;
   }
 
-  if (lines.value.length === 0) {
+  if (productLineCount.value === 0) {
     formError.value = 'Add at least one order line.';
     return false;
   }
 
   for (const [i, line] of lines.value.entries()) {
+    if (isRewardLine(line)) continue;
     if (line.lineType === 'SECTION' || line.lineType === 'NOTE') {
       if (!line.description?.trim()) {
         formError.value = `Line ${i + 1}: ${line.lineType === 'SECTION' ? 'section title' : 'note'} cannot be empty.`;
         return false;
       }
       continue;
+    }
+    if (!line.productId) {
+      formError.value = `Line ${i + 1}: choose a product.`;
+      return false;
     }
     if (Number(line.quantity) <= 0) {
       formError.value = `Line ${i + 1}: the quantity must be greater than 0.`;
@@ -589,17 +592,15 @@ async function handleSave(sendAfterSave = false, overrideCreditLimit = false) {
   formError.value = null;
 
   try {
-    const lineInputs = lines.value.map((l, index) => ({
+    // Discount lines belong to the server: it writes them again from the applied promotions
+    const lineInputs = lines.value.filter((l) => !isRewardLine(l)).map((l, index) => ({
       // The id of an existing line: a confirmed order is edited line by line
       ...(isConfirmedOrder.value && l.id ? { id: l.id } : {}),
       sequence: index + 1,
       lineType: l.lineType || 'PRODUCT',
       isOptional: Boolean(l.isOptional),
       productId: l.productId || null,
-      description:
-        l.description ||
-        l.productNameSnapshot ||
-        (l.lineType === 'SECTION' ? 'Section' : l.lineType === 'NOTE' ? 'Note' : 'Sales item'),
+      description: l.description || '',
       quantity: l.quantity,
       uomId: l.uomId || null,
       unitPrice: l.unitPrice,
@@ -680,6 +681,33 @@ async function handleSave(sendAfterSave = false, overrideCreditLimit = false) {
   }
 }
 
+/** Only price lists that are active on the quotation date can be used; a chosen list that no longer qualifies is cleared */
+async function reloadPriceLists() {
+  const date = quotationDate.value;
+  if (!date) return;
+  try {
+    priceLists.value = await salesApiService.getAvailablePriceLists(date);
+  } catch {
+    return;
+  }
+  if (isConfirmedOrder.value) return;
+  const chosen = priceListId.value;
+  if (chosen && !priceLists.value.some((p) => p.id === chosen)) {
+    const name = loadedPriceList.value?.id === chosen ? loadedPriceList.value.name : 'The chosen price list';
+    priceListId.value = null;
+    priceListNotice.value = `${name} is not available on ${date} and was removed from the quotation.`;
+  } else {
+    priceListNotice.value = null;
+  }
+}
+
+watch(quotationDate, () => void reloadPriceLists());
+
+const priceListOptions = computed(() => {
+  const kept = loadedPriceList.value;
+  return kept && isConfirmedOrder.value && !priceLists.value.some((p) => p.id === kept.id) ? [...priceLists.value, kept] : priceLists.value;
+});
+
 function handleCancel() {
   if (isDirty.value) isDiscardConfirmOpen.value = true;
   else navigateBack();
@@ -725,17 +753,17 @@ function openCustomerContact(id: string | null) {
       <template #actions>
         <v-btn variant="outlined" class="text-none" :disabled="isSubmitting" @click="handleCancel">Discard</v-btn>
         <v-btn
-          :variant="isConfirmedOrder ? 'flat' : 'outlined'"
-          :color="isConfirmedOrder ? 'primary' : undefined"
+          :variant="isAlreadyIssued ? 'flat' : 'outlined'"
+          :color="isAlreadyIssued ? 'primary' : undefined"
           class="text-none"
           prepend-icon="mdi-content-save-outline"
           :loading="isSubmitting"
           :disabled="isLoadingOrder"
           @click="handleSave(false)"
         >
-          {{ isConfirmedOrder ? 'Save changes' : 'Save draft' }}
+          {{ isAlreadyIssued ? 'Save changes' : 'Save draft' }}
         </v-btn>
-        <v-btn v-if="!isConfirmedOrder" color="primary" elevation="0" class="text-none" prepend-icon="mdi-send-outline" :loading="isSubmitting" :disabled="isLoadingOrder" @click="handleSave(true)">
+        <v-btn v-if="!isAlreadyIssued" color="primary" elevation="0" class="text-none" prepend-icon="mdi-send-outline" :loading="isSubmitting" :disabled="isLoadingOrder" @click="handleSave(true)">
           Save and mark as sent
         </v-btn>
       </template>
@@ -747,6 +775,10 @@ function openCustomerContact(id: string | null) {
     </v-alert>
     <v-alert v-if="formError" type="error" variant="tonal" density="compact" closable class="mb-4" @click:close="formError = null">
       {{ formError }}
+    </v-alert>
+
+    <v-alert v-if="priceListNotice" type="warning" variant="tonal" density="compact" closable class="mb-4" @click:close="priceListNotice = null">
+      {{ priceListNotice }}
     </v-alert>
 
     <v-alert v-if="creditLimitWarning" type="warning" variant="tonal" density="compact" class="mb-4">
@@ -771,17 +803,17 @@ function openCustomerContact(id: string | null) {
         <div class="so-customer-dates-grid">
           <!-- Left Column: Customer, Quotation template, Currency -->
           <div class="so-grid-col">
-            <v-autocomplete
-              v-model="customerId"
+            <ContactSelect
+              :model-value="customerId"
               :disabled="isConfirmedOrder"
-              :items="customerOptions"
-              item-title="displayName"
-              item-value="id"
+              :clearable="!isConfirmedOrder"
               label="Customer *"
               variant="outlined"
               density="comfortable"
               hide-details="auto"
               class="w-100"
+              @update:model-value="customerId = $event ?? ''"
+              @update:contact="onCustomerPicked"
             >
               <template v-if="customerId" #append-inner>
                 <v-tooltip text="Open master contact" location="top">
@@ -800,7 +832,7 @@ function openCustomerContact(id: string | null) {
                   </template>
                 </v-tooltip>
               </template>
-            </v-autocomplete>
+            </ContactSelect>
 
             <v-autocomplete
               v-model="templateId"
@@ -844,11 +876,13 @@ function openCustomerContact(id: string | null) {
             <v-autocomplete
               v-model="priceListId"
               :disabled="isConfirmedOrder"
-              :items="priceLists"
+              :items="priceListOptions"
               item-title="name"
               item-value="id"
               label="Pricelist"
               placeholder="Default catalog prices"
+              :hint="isConfirmedOrder ? 'Fixed once the order is confirmed.' : 'Only lists valid on the quotation date. Empty: catalog prices.'"
+              persistent-hint
               variant="outlined"
               density="comfortable"
               hide-details="auto"
@@ -862,7 +896,7 @@ function openCustomerContact(id: string | null) {
       <div class="px-4 pt-2">
         <v-tabs v-model="activeTab" density="compact" color="primary">
           <v-tab value="lines" prepend-icon="mdi-format-list-bulleted">
-            Order Lines ({{ lines.length }})
+            Order Lines ({{ productLineCount }})
           </v-tab>
           <v-tab value="other" prepend-icon="mdi-information-outline">
             Other Info
@@ -879,7 +913,21 @@ function openCustomerContact(id: string | null) {
         <!-- Tab 1: Order Lines -->
         <v-window-item value="lines">
           <section class="wp-doc-section" aria-labelledby="so-lines">
-            <SalesOrderLines v-model="lines" :tax-codes="companyTaxes.codes.value" :analytic-accounts="analytic.accounts.value" :price-list-id="priceListId" />
+            <div v-if="showPromotions" class="promo-bar">
+              <v-btn variant="tonal" color="primary" size="small" class="text-none" prepend-icon="mdi-ticket-percent-outline" :disabled="!canApplyPromotions" @click="isPromotionsOpen = true">
+                Promotions
+              </v-btn>
+              <span v-if="promotionsHint" class="wp-muted promo-hint">{{ promotionsHint }}</span>
+            </div>
+            <SalesOrderLines
+              v-model="lines"
+              :tax-codes="companyTaxes.codes.value"
+              :analytic-accounts="analytic.accounts.value"
+              :price-list-id="priceListId"
+              :show-delivery="isConfirmedOrder"
+              :rewards-removable="canApplyPromotions && showPromotions"
+              @remove-reward="removeReward"
+            />
             <dl class="doc-totals">
               <div><dt>Subtotal</dt><dd>{{ formatIdr(Number(totals.subtotal)) }}</dd></div>
               <div v-if="Number(totals.discountTotal)"><dt>Discount</dt><dd>− {{ formatIdr(Number(totals.discountTotal)) }}</dd></div>
@@ -891,14 +939,15 @@ function openCustomerContact(id: string | null) {
               <div class="border-t pt-2 mt-2">
                 <dt>Gross Margin</dt>
                 <dd>
+                  <span v-if="marginPending" class="wp-muted">Calculating…</span>
                   <v-chip
-                    v-if="orderMargin.isNegative"
+                    v-else-if="orderMargin.isNegative"
                     size="x-small"
                     color="error"
                     variant="flat"
                     prepend-icon="mdi-alert-circle"
                   >
-                    {{ formatIdr(orderMargin.margin) }} ({{ orderMargin.marginPercent.toFixed(1) }}%)
+                    {{ formatIdr(orderMargin.margin) }} ({{ orderMargin.percent.toFixed(1) }}%)
                   </v-chip>
                   <span
                     v-else
@@ -907,7 +956,7 @@ function openCustomerContact(id: string | null) {
                   >
                     {{ formatIdr(orderMargin.margin) }}
                     <span v-if="orderMargin.margin > 0" class="text-caption wp-muted">
-                      ({{ orderMargin.marginPercent.toFixed(1) }}%)
+                      ({{ orderMargin.percent.toFixed(1) }}%)
                     </span>
                   </span>
                 </dd>
@@ -1167,6 +1216,8 @@ function openCustomerContact(id: string | null) {
       @confirm="saveOverCreditLimit"
     />
 
+    <PromotionsDialog v-if="isEditMode" v-model="isPromotionsOpen" :order-id="orderId" :document-number="documentNumber" @applied="takeServerOrder" />
+
     <ConfirmDialog
       v-model="isDiscardConfirmOpen"
       title="Discard changes?"
@@ -1181,6 +1232,17 @@ function openCustomerContact(id: string | null) {
 </template>
 
 <style scoped>
+.promo-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.promo-hint {
+  font-size: 12px;
+}
+
 .so-customer-dates-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

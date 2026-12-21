@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { PosLoyaltyProgramPayload } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -50,10 +51,13 @@ const isCard = computed(() => form.programType === 'LOYALTY_CARD');
 const isVoucher = computed(() => form.programType === 'COUPON');
 const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : null);
 
+useRecordTitle(() => id.value ? form.name : undefined);
+
 onMounted(async () => {
   try {
     if (id.value) {
-      const p = await posApi.getLoyaltyProgram(id.value);
+      // The record's own id is not part of the payload (the API refuses unknown fields)
+      const { id: _recordId, ...p } = await posApi.getLoyaltyProgram(id.value);
       Object.assign(form, { ...p, promoCode: p.promoCode ?? '', startDate: day(p.startDate), endDate: day(p.endDate) });
     }
   } catch (err) {
@@ -96,9 +100,9 @@ async function save() {
       promoCode: isCard.value ? null : String(form.promoCode ?? '').trim() || null,
       usageLimit: form.usageLimit || null,
       perCustomerLimit: form.perCustomerLimit || null,
-      startDate: form.startDate ? new Date(form.startDate).toISOString() : null,
-      // The end date is the last valid day, so it runs to the end of that day
-      endDate: form.endDate ? new Date(`${form.endDate}T23:59:59`).toISOString() : null,
+      // Plain calendar days: the API reads them as Jakarta days, the end date inclusive
+      startDate: form.startDate || null,
+      endDate: form.endDate || null,
     };
     if (id.value) await posApi.updateLoyaltyProgram(id.value, payload);
     else await posApi.createLoyaltyProgram(payload);

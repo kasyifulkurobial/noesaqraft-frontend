@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { AccountDto, JournalConfigDto } from '@nusa-erp/core-manifest';
 import PageHeader from '@/components/common/PageHeader.vue';
 import { useTabBack } from '@/composables/useTabNavigation';
@@ -41,6 +42,8 @@ const journalOptions = computed(() => [
   ...journals.value.filter((j) => (j.type === 'BANK' || j.type === 'CASH') && j.isActive).map((j) => ({ value: j.id, title: `${j.code}, ${j.name}` })),
 ]);
 const percentTotal = computed(() => (lines.value.every((l) => l.amountType === 'PERCENTAGE') ? lines.value.reduce((s, l) => s + (l.amount ?? 0), 0) : null));
+
+useRecordTitle(() => id.value && name.value ? `Edit ${name.value}` : undefined);
 
 onMounted(async () => {
   try {

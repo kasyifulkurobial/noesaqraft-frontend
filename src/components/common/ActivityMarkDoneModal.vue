@@ -162,7 +162,7 @@ async function handleDone(scheduleNext = false) {
 }
 
 .action-btn-cancel {
-  border-color: #BFC9DA !important;
+  border-color: var(--erp-border-control) !important;
   color: var(--erp-text-primary, #1A202C) !important;
   text-transform: none !important;
   font-weight: 600;

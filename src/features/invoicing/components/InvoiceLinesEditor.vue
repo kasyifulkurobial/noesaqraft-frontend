@@ -10,7 +10,7 @@ import {
 } from '@nusa-erp/core-manifest';
 import type { AnalyticAccountDto } from '@nusa-erp/core-manifest';
 import AnalyticDistributionField from '@/features/accounting/components/AnalyticDistributionField.vue';
-import { formatIdr } from '../invoicing.meta';
+import { formatIdr, isDiscountLine } from '../invoicing.meta';
 
 export interface EditableInvoiceLine {
   key: number;
@@ -28,6 +28,10 @@ export interface EditableInvoiceLine {
   withholdingTaxCodeId: string | null;
   /** Analytic distribution { accountId: percent } (Phase 18.8) */
   analyticDistribution?: Record<string, number> | null;
+  /** Quantity the draft was loaded with, to tell whether a credit note still credits everything it was created for */
+  loadedQuantity?: number | null;
+  /** Down payment deduction line of a credit note: the user's explicit choice to give it back (undefined = the server decides) */
+  reverseDownPayment?: boolean;
 }
 
 interface Option {
@@ -39,6 +43,8 @@ const props = defineProps<{
   modelValue: EditableInvoiceLine[];
   /** Lines generated from an order or original document: product, unit and links are fixed. */
   linked: boolean;
+  /** A credit note: its down payment deduction can be given back or left */
+  creditNote?: boolean;
   productOptions: Option[];
   uomOptionsFor: (productId: string | null) => Option[];
   errors?: Record<number, string>;
@@ -78,11 +84,18 @@ const showAnalytic = computed(() => (props.analyticAccounts?.length ?? 0) > 0 ||
 const totalLabelColspan = computed(() => 6 + (showTax.value ? 1 : 0) + (showWithholding.value ? 1 : 0) + (showAnalytic.value ? 1 : 0));
 
 /** Same calculation as the server (core-manifest tax-calc); the server result is what gets stored. */
+const quantitiesUnchanged = computed(() => props.modelValue.every((l) => l.lineKind !== 'PRODUCT' || l.loadedQuantity === undefined || l.quantity === l.loadedQuantity));
+
+/** Unless chosen, the deduction follows the server rule: it is given back only while every quantity is still credited (an estimate: earlier credit notes are not known here) */
+function givesBack(l: EditableInvoiceLine): boolean {
+  return l.reverseDownPayment ?? (Number(l.quantity) > 0 && quantitiesUnchanged.value);
+}
+
 function amountsOf(l: EditableInvoiceLine): LineAmounts {
   const code = l.taxCodeId ? codeById.value.get(l.taxCodeId) : undefined;
   const wht = l.withholdingTaxCodeId ? whtById.value.get(l.withholdingTaxCodeId) : undefined;
   return computeTaxedLine({
-    quantity: l.quantity ?? 0,
+    quantity: props.creditNote && l.lineKind === 'DOWN_PAYMENT_DEDUCTION' ? (givesBack(l) ? 1 : 0) : l.quantity ?? 0,
     unitPrice: l.unitPrice ?? 0,
     discountPercent: l.discountPercent ?? 0,
     tax: code ?? null,
@@ -211,7 +224,25 @@ function onProduct(key: number, productId: string | null) {
               <span v-else class="muted">—</span>
             </td>
             <template v-if="line.lineKind === 'DOWN_PAYMENT_DEDUCTION'">
-              <td class="num">1</td>
+              <td class="num">
+                <v-checkbox
+                  v-if="creditNote"
+                  :model-value="givesBack(line)"
+                  label="Give back"
+                  density="compact"
+                  hide-details
+                  aria-label="Give the down payment deduction back"
+                  @update:model-value="(v: boolean | null) => update(line.key, { reverseDownPayment: Boolean(v) })"
+                />
+                <template v-else>1</template>
+              </td>
+              <td class="num">{{ formatIdr(line.unitPrice) }}</td>
+              <td class="disc">—</td>
+            </template>
+            <template v-else-if="isDiscountLine(line)">
+              <td class="num">
+                <v-text-field :model-value="line.quantity ?? ''" type="number" min="0" step="any" density="compact" variant="outlined" hide-details class="right" aria-label="Quantity" @update:model-value="(v: string) => update(line.key, { quantity: num(v) })" />
+              </td>
               <td class="num">{{ formatIdr(line.unitPrice) }}</td>
               <td class="disc">—</td>
             </template>
@@ -228,7 +259,7 @@ function onProduct(key: number, productId: string | null) {
             </template>
             <td v-if="showTax" class="tax">
               <v-select
-                v-if="line.lineKind === 'PRODUCT'"
+                v-if="line.lineKind === 'PRODUCT' && !isDiscountLine(line)"
                 :model-value="line.taxCodeId"
                 :items="taxItemsFor(line)"
                 placeholder="No VAT"
@@ -244,7 +275,7 @@ function onProduct(key: number, productId: string | null) {
             </td>
             <td v-if="showWithholding" class="tax">
               <v-select
-                v-if="line.lineKind === 'PRODUCT'"
+                v-if="line.lineKind === 'PRODUCT' && !isDiscountLine(line)"
                 :model-value="line.withholdingTaxCodeId"
                 :items="whtItemsFor(line)"
                 placeholder="No PPh"
@@ -303,6 +334,9 @@ function onProduct(key: number, productId: string | null) {
     <p class="hint">
       The server recalculates the final total: line amounts to 2 decimals; PPN and PPh per line are rounded to whole rupiah.
       <template v-if="!showTax">VAT (PPN) is only available for PKP companies.</template>
+      <template v-if="creditNote && modelValue.some((l) => l.lineKind === 'DOWN_PAYMENT_DEDUCTION')">
+        The down payment deduction is given back by default only by the credit note that completes the credit of the invoice; tick Give back to return it earlier.
+      </template>
     </p>
   </div>
 </template>

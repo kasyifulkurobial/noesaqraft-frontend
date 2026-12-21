@@ -29,12 +29,16 @@ export interface OpenTabOptions {
   root?: boolean;
 }
 
+/** A path with an id segment shows one record; its title (document number, name) never goes to storage. */
+const isRecordPath = (path: string) => /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\/|\?|$)/i.test(path);
+
 /** Forms are replaced, not stacked: leaving a create/edit page for its result does not add a breadcrumb. */
 const isFormPath = (path: string) => /\/(new|edit)(\?|$)/.test(path);
 
 /**
  * Tabs are kept per user in sessionStorage (cleared with the browser session, never shared between accounts).
- * Record tabs are stored without their titles (names, document numbers); on restore they get their view's title.
+ * Record tabs and breadcrumbs are stored without their titles (names, document numbers); on restore they get their
+ * view's title, and a view's own title ("Sales Order") is kept.
  */
 const STORAGE_PREFIX = 'nusa_erp_workspace_tabs_v6';
 const LEGACY_KEYS = ['nusa_erp_workspace_tabs_v3', 'nusa_erp_workspace_tabs_v4'];
@@ -74,13 +78,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         moduleId: t.moduleId,
         viewId: t.viewId,
         recordId: t.recordId,
-        title: t.recordId ? undefined : t.title,
+        title: t.recordId || isRecordPath(t.path) ? undefined : t.title,
         icon: t.icon,
         path: t.path,
         closable: t.closable,
         appId: t.appId,
-        // Breadcrumb paths only; record names stay out of storage like tab titles
-        trail: t.trail.map((c) => c.path),
+        trail: t.trail.map((c) => (isRecordPath(c.path) ? c.path : { path: c.path, title: c.title })),
       }));
       sessionStorage.setItem(storageKey, JSON.stringify({ tabs: safe, activeId: activeTabId.value }));
     } catch {
@@ -91,10 +94,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   watch([tabs, activeTabId], persist, { deep: true });
 
   /**
-   * Restores the signed-in user's tabs. `titleFor` supplies the generic title of a record tab's view.
+   * Restores the signed-in user's tabs. `titleFor` supplies the neutral title of a record's view until the record loads.
    * Tabs opened before restore (e.g. by the first navigation) are kept.
    */
-  function restoreForUser(userId: string, titleFor: (path: string) => string | undefined) {
+  function restoreForUser(userId: string, titleFor: (path: string) => string) {
     const key = `${STORAGE_PREFIX}:${userId}`;
     if (storageKey === key) return;
     storageKey = key;
@@ -117,16 +120,19 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           moduleId: String(t.moduleId || 'workspace'),
           viewId: String(t.viewId || 'home'),
           recordId: t.recordId ? String(t.recordId) : undefined,
-          title: t.title ? String(t.title) : (titleFor(String(t.path)) ?? 'Document'),
+          title: t.title ? String(t.title) : titleFor(String(t.path)),
           placeholderTitle: !t.title,
           icon: t.icon ? String(t.icon) : 'mdi-file-outline',
           path: String(t.path),
           closable: t.closable !== false,
           appId: String(t.appId || t.moduleId || 'workspace'),
           trail: Array.isArray(t.trail)
-            ? t.trail
-                .filter((p: unknown): p is string => typeof p === 'string' && p.startsWith('/'))
-                .map((p: string) => ({ path: p, title: titleFor(p) ?? 'Document', placeholderTitle: true }))
+            ? t.trail.flatMap((c: unknown): Crumb[] => {
+                const path = typeof c === 'string' ? c : (c as { path?: unknown } | null)?.path;
+                if (typeof path !== 'string' || !path.startsWith('/')) return [];
+                const title = typeof c === 'object' && c && typeof (c as { title?: unknown }).title === 'string' ? (c as { title: string }).title : '';
+                return [{ path, title: title || titleFor(path), placeholderTitle: !title }];
+              })
             : [],
         });
       }
@@ -300,6 +306,20 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
+  /**
+   * Titles the tab that shows `path` (the active tab when it is on that path) with a loaded record's number or name.
+   * Used by record pages through `useRecordTitle`, which does not need to know the tab id.
+   */
+  function setTitleForPath(path: string, title: string) {
+    const bare = (p: string) => p.split('?')[0];
+    const active = getActiveTab();
+    const target = bare(active.path) === bare(path) ? active : tabs.value.find((t) => bare(t.path) === bare(path));
+    if (target) {
+      target.title = title;
+      target.placeholderTitle = false;
+    }
+  }
+
   function requestClose(tabId: string) {
     pendingCloseId.value = tabId;
   }
@@ -340,6 +360,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     expectTab,
     takeExpectedTab,
     updateTabTitle,
+    setTitleForPath,
     restoreForUser,
     resetToDefault,
   };

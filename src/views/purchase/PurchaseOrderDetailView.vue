@@ -3,7 +3,6 @@ import { useAnalyticAccounts } from '@/composables/useAnalyticAccounts';
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { usePurchaseStore } from '@/stores/purchase';
-import { useContactsStore } from '@/stores/contacts';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useAuthStore } from '@/stores/auth';
 import type { PurchaseSettingsDto } from '@nusa-erp/core-manifest';
@@ -12,6 +11,7 @@ import RecordHeader, { type RecordAction } from '@/components/common/RecordHeade
 import PurchaseOrderLines, { type EditablePurchaseOrderLine } from './PurchaseOrderLines.vue';
 import CancelPurchaseOrderModal from './CancelPurchaseOrderModal.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import ContactSelect from '@/components/common/ContactSelect.vue';
 import RecordChatter from '@/components/common/RecordChatter.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
@@ -27,7 +27,6 @@ import CreateOrderInvoiceDialog from '@/features/invoicing/components/CreateOrde
 const route = useRoute();
 const router = useRouter();
 const purchaseStore = usePurchaseStore();
-const contactsStore = useContactsStore();
 const workspaceStore = useWorkspaceStore();
 const authStore = useAuthStore();
 
@@ -81,6 +80,16 @@ const isAlternativeDialogOpen = ref(false);
 const targetVendorId = ref('');
 const alternativeNotes = ref('');
 
+// Send by email (RFQ before confirmation, purchase order after)
+const isEmailDialogOpen = ref(false);
+const emailRecipient = ref('');
+const emailSubject = ref('');
+const emailBody = ref('');
+const emailAttachPdf = ref(true);
+const isSendingEmail = ref(false);
+const emailError = ref<string | null>(null);
+const chatterKey = ref(0);
+
 // Permissions
 const canUpdate = computed(() => authStore.hasPermission('purchase.update'));
 const canConfirm = computed(() => authStore.hasPermission('purchase.confirm'));
@@ -104,16 +113,16 @@ const CANCELLED_TONE = { label: 'Cancelled', color: 'var(--erp-status-error)', b
 const analytic = useAnalyticAccounts();
 
 onMounted(async () => {
+  purchaseStore.currentOrder = null;
   analytic.load();
   purchaseApiService.getSettings().then((s) => (purchaseSettings.value = s)).catch(() => undefined);
   await loadOrder();
-  if (contactsStore.contacts.length === 0) {
-    await contactsStore.fetchContacts({ isVendor: true, isActive: true, limit: 100 });
-  }
 });
 
 watch(orderId, async (next, prev) => {
-  if (next && next !== prev) await loadOrder();
+  if (!next || next === prev) return;
+  purchaseStore.currentOrder = null;
+  await loadOrder();
 });
 
 async function loadOrder() {
@@ -198,16 +207,6 @@ const smartButtons = computed<SmartButtonItem[]>(() => {
   }
   items.push(...stock.buttons.value, ...subcontract.value, ...billing.buttons.value, ...matching.value);
   return items;
-});
-
-const vendorOptions = computed(() => {
-  return contactsStore.contacts
-    .filter((c) => c.isVendor && c.id !== order.value?.vendorId)
-    .map((c) => ({
-      id: c.id,
-      name: c.name,
-      displayName: c.email ? `${c.name} (${c.email})` : c.name,
-    }));
 });
 
 function formatMoney(amount: string | number | undefined | null): string {
@@ -352,6 +351,7 @@ async function handleConfirmCancel(reason: string) {
 function handleOpenAlternative() {
   targetVendorId.value = '';
   alternativeNotes.value = '';
+  purchaseStore.error = null;
   isAlternativeDialogOpen.value = true;
 }
 
@@ -376,6 +376,44 @@ function navigateToComparison() {
   openPurchase(`/purchase/comparison/${groupId}`, 'Compare Vendor Prices', 'mdi-compare-horizontal', 'comparison', groupId);
 }
 
+function openSendEmailDialog() {
+  const o = order.value;
+  if (!o) return;
+  const kind = isRfq.value ? 'permintaan penawaran harga (RFQ)' : 'pesanan pembelian (Purchase Order)';
+  emailRecipient.value = o.vendorEmailSnapshot || '';
+  emailSubject.value = `${isRfq.value ? 'Request for Quotation' : 'Purchase Order'} ${o.documentNumber}`;
+  emailBody.value = `Yth. Bapak/Ibu ${o.vendorNameSnapshot},\n\nDengan hormat, kami menyampaikan ${kind} nomor ${o.documentNumber}. Dokumen lengkap terlampir.\n\n${isRfq.value ? 'Mohon kirimkan penawaran harga terbaik Anda beserta waktu pengiriman.' : 'Mohon konfirmasi penerimaan pesanan ini beserta jadwal pengiriman.'}\n\nSalam hormat,\n${authStore.activeCompany?.name ?? ''}`.trimEnd();
+  emailAttachPdf.value = true;
+  emailError.value = null;
+  isEmailDialogOpen.value = true;
+}
+
+async function executeSendEmail() {
+  const o = order.value;
+  if (!o) return;
+  if (!emailRecipient.value.trim()) {
+    emailError.value = 'Recipient email address is required.';
+    return;
+  }
+  isSendingEmail.value = true;
+  emailError.value = null;
+  try {
+    const sent = await purchaseApiService.sendOrderEmail(o.id, {
+      recipientEmail: emailRecipient.value.trim(),
+      subject: emailSubject.value.trim() || undefined,
+      bodyText: emailBody.value.trim() || undefined,
+      attachPdf: emailAttachPdf.value,
+    });
+    purchaseStore.currentOrder = sent.order;
+    isEmailDialogOpen.value = false;
+    chatterKey.value++;
+  } catch (err: any) {
+    emailError.value = err.message || 'The email could not be sent.';
+  } finally {
+    isSendingEmail.value = false;
+  }
+}
+
 function printDocumentPdf() {
   if (!order.value) return;
   const url = purchaseApiService.getPdfDownloadUrl(
@@ -390,8 +428,11 @@ const actions = computed<RecordAction[]>(() => {
   const o = order.value;
   if (!o) return [];
   const list: RecordAction[] = [];
+  if (canUpdate.value && o.status !== 'CANCELLED') {
+    list.push({ id: 'send-email', label: isRfq.value ? 'Send RFQ by email' : 'Send PO by email', icon: 'mdi-email-outline', primary: o.status === 'DRAFT', onClick: openSendEmailDialog });
+  }
   if (canUpdate.value && o.status === 'DRAFT') {
-    list.push({ id: 'sent', label: 'Mark as sent', icon: 'mdi-send-outline', primary: true, loading: purchaseStore.isLoading, onClick: handleMarkAsSent });
+    list.push({ id: 'sent', label: 'Mark as sent', icon: 'mdi-send-outline', loading: purchaseStore.isLoading, onClick: handleMarkAsSent });
   }
   if (canApprove.value && o.status === 'TO_APPROVE') {
     list.push({ id: 'approve', label: 'Approve order', icon: 'mdi-shield-check-outline', primary: true, loading: purchaseStore.isLoading, onClick: handleApproveOrder });
@@ -530,11 +571,44 @@ const actions = computed<RecordAction[]>(() => {
       </div>
 
       <RecordChatter
+        :key="chatterKey"
         document-type="PURCHASE_ORDER"
         :document-id="order.id"
         :document-number="order.documentNumber"
         class="mt-4"
       />
+
+      <v-dialog v-model="isEmailDialogOpen" max-width="640" :persistent="isSendingEmail">
+        <v-card class="pa-4">
+          <v-card-title class="d-flex align-center gap-2">
+            <v-icon icon="mdi-email-outline" color="primary" />
+            <span>{{ isRfq ? 'Send RFQ by email' : 'Send purchase order by email' }}</span>
+          </v-card-title>
+          <v-card-subtitle class="text-wrap">
+            Email the document to the vendor with the PDF attached.{{ order.status === 'DRAFT' ? ' A draft RFQ is marked as sent.' : '' }}
+          </v-card-subtitle>
+          <v-alert v-if="emailError" type="error" variant="tonal" density="compact" class="my-3">{{ emailError }}</v-alert>
+          <v-card-text class="pt-2">
+            <div class="mb-3">
+              <label class="wp-label required">Recipient email</label>
+              <v-text-field v-model="emailRecipient" placeholder="vendor@example.com" variant="outlined" density="compact" hide-details="auto" aria-label="Recipient email" />
+            </div>
+            <div class="mb-3">
+              <label class="wp-label required">Subject</label>
+              <v-text-field v-model="emailSubject" variant="outlined" density="compact" hide-details="auto" aria-label="Subject" />
+            </div>
+            <div class="mb-3">
+              <label class="wp-label">Message</label>
+              <v-textarea v-model="emailBody" rows="7" variant="outlined" density="compact" hide-details="auto" aria-label="Message" />
+            </div>
+            <v-checkbox v-model="emailAttachPdf" label="Attach PDF document" color="primary" hide-details density="compact" />
+          </v-card-text>
+          <v-card-actions class="d-flex justify-end gap-2 pt-2">
+            <v-btn variant="text" class="text-none" :disabled="isSendingEmail" @click="isEmailDialogOpen = false">Cancel</v-btn>
+            <v-btn color="primary" variant="flat" class="text-none" prepend-icon="mdi-send" :loading="isSendingEmail" @click="executeSendEmail">Send email</v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
 
       <CreateOrderInvoiceDialog
         v-model="billDialogOpen"
@@ -600,11 +674,10 @@ const actions = computed<RecordAction[]>(() => {
             <p class="wp-hint mb-4">
               The lines of {{ order.documentNumber }} are copied to a new draft RFQ for another vendor, so the prices can be compared.
             </p>
-            <v-autocomplete
+            <ContactSelect
               v-model="targetVendorId"
-              :items="vendorOptions"
-              item-title="displayName"
-              item-value="id"
+              role="vendor"
+              :clearable="false"
               label="Alternative vendor *"
               variant="outlined"
               density="comfortable"
@@ -619,6 +692,7 @@ const actions = computed<RecordAction[]>(() => {
               density="comfortable"
               hide-details
             />
+            <v-alert v-if="purchaseStore.error" type="error" variant="tonal" density="compact" class="mt-4">{{ purchaseStore.error }}</v-alert>
           </v-card-text>
           <v-card-actions class="px-6 pb-4">
             <v-spacer />

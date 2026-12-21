@@ -17,6 +17,14 @@ import type {
   PurchaseAnalysisGroupBy,
 } from '@nusa-erp/core-manifest';
 
+export interface SendPurchaseOrderEmailInput {
+  recipientEmail?: string;
+  recipientName?: string;
+  subject?: string;
+  bodyText?: string;
+  attachPdf?: boolean;
+}
+
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
 
 export interface PurchaseQueryParams {
@@ -96,6 +104,10 @@ export const purchaseApiService = {
   // -------------------------------------------------------------
   async markAsSent(id: string): Promise<PurchaseOrderDetailDto> {
     return apiClient.post<PurchaseOrderDetailDto>(`/purchase/orders/${id}/send`);
+  },
+
+  async sendOrderEmail(id: string, payload: SendPurchaseOrderEmailInput): Promise<{ success: true; recipientEmail: string; sentAt: string; order: PurchaseOrderDetailDto }> {
+    return apiClient.post(`/purchase/orders/${id}/send-email`, payload);
   },
 
   async confirmOrder(id: string, payload?: ConfirmPurchaseOrderPayload): Promise<PurchaseOrderDetailDto> {

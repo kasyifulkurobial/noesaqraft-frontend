@@ -12,6 +12,9 @@ import PaginationControl from '@/components/fragments/PaginationControl.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
 import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
+import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
+import { useConfirmAction } from '@/features/sales/composables/useConfirmAction';
+import { subscriptionStateChip } from '@/features/sales/subscription-state';
 
 const router = useRouter();
 const workspaceStore = useWorkspaceStore();
@@ -65,11 +68,9 @@ const selectedCloseReasonId = ref<string>('');
 const closeReasonDetail = ref<string>('');
 const closeReasons = ref<SubscriptionCloseReasonDto[]>([]);
 
-// Confirm Action Dialog State
-const isConfirmOpen = ref(false);
-const confirmTitle = ref('');
-const confirmMessage = ref('');
-const confirmAction = ref<() => Promise<void>>(() => Promise.resolve());
+const isClosing = ref(false);
+const closeError = ref<string | null>(null);
+const confirm = useConfirmAction();
 
 function formatCurrency(amount: string | number) {
   const num = typeof amount === 'string' ? parseFloat(amount) : amount;
@@ -84,7 +85,7 @@ function formatCurrency(amount: string | number) {
 function formatDate(dateStr: string | null) {
   if (!dateStr) return '—';
   try {
-    return new Date(dateStr).toLocaleDateString('id-ID', {
+    return new Date(dateStr).toLocaleDateString('en-GB', {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -112,9 +113,6 @@ async function loadData() {
     totalCount.value = listRes.meta?.total || 0;
     kpis.value = kpiRes;
     closeReasons.value = reasonsRes.filter((r) => r.isActive);
-    if (!selectedCloseReasonId.value && closeReasons.value.length > 0 && closeReasons.value[0]) {
-      selectedCloseReasonId.value = closeReasons.value[0].id;
-    }
   } catch (error) {
     console.error('Failed to load subscription data:', error);
   } finally {
@@ -157,39 +155,28 @@ function createNewSubscription() {
 
 // Subscription Actions
 function promptPause(sub: SubscriptionListItemDto) {
-  confirmTitle.value = 'Pause Subscription';
-  confirmMessage.value = `Are you sure you want to pause contract ${sub.documentNumber}? Recurring invoicing will be halted.`;
-  confirmAction.value = async () => {
+  confirm.ask('Pause Subscription', `Are you sure you want to pause contract ${sub.documentNumber}? Recurring invoicing will be halted.`, async () => {
     await salesApiService.pauseSubscription(sub.id);
     await loadData();
-  };
-  isConfirmOpen.value = true;
+  });
 }
 
 function promptResume(sub: SubscriptionListItemDto) {
-  confirmTitle.value = 'Resume Subscription';
-  confirmMessage.value = `Resume subscription ${sub.documentNumber}? Recurring billing will reactivate.`;
-  confirmAction.value = async () => {
+  confirm.ask('Resume Subscription', `Resume subscription ${sub.documentNumber}? Recurring billing will reactivate.`, async () => {
     await salesApiService.resumeSubscription(sub.id);
     await loadData();
-  };
-  isConfirmOpen.value = true;
+  });
 }
 
 function promptGenerateInvoice(sub: SubscriptionListItemDto) {
-  confirmTitle.value = 'Generate Next Cycle Invoice';
-  confirmMessage.value = `Generate customer draft invoice for contract ${sub.documentNumber} and advance the next invoice date?`;
-  confirmAction.value = async () => {
+  confirm.ask('Generate Next Cycle Invoice', `Generate customer draft invoice for contract ${sub.documentNumber} and advance the next invoice date?`, async () => {
     await salesApiService.generateSubscriptionInvoice(sub.id);
     await loadData();
-  };
-  isConfirmOpen.value = true;
+  });
 }
 
 function promptRenew(sub: SubscriptionListItemDto) {
-  confirmTitle.value = 'Renew Subscription';
-  confirmMessage.value = `Create a renewal quotation linked to parent contract ${sub.documentNumber}?`;
-  confirmAction.value = async () => {
+  confirm.ask('Renew Subscription', `Create a renewal quotation linked to parent contract ${sub.documentNumber}?`, async () => {
     const res = await salesApiService.renewSubscription(sub.id);
     if (res?.id) {
       workspaceStore.openTab({
@@ -203,18 +190,21 @@ function promptRenew(sub: SubscriptionListItemDto) {
     } else {
       await loadData();
     }
-  };
-  isConfirmOpen.value = true;
+  });
 }
 
 function openCloseDialog(sub: SubscriptionListItemDto) {
   closeTargetId.value = sub.id;
+  selectedCloseReasonId.value = '';
   closeReasonDetail.value = '';
+  closeError.value = null;
   isCloseDialogOpen.value = true;
 }
 
 async function executeCloseSubscription() {
-  if (!closeTargetId.value || !selectedCloseReasonId.value) return;
+  if (!closeTargetId.value || !selectedCloseReasonId.value || isClosing.value) return;
+  isClosing.value = true;
+  closeError.value = null;
   try {
     await salesApiService.closeSubscription(closeTargetId.value, {
       closeReasonId: selectedCloseReasonId.value,
@@ -222,8 +212,10 @@ async function executeCloseSubscription() {
     });
     isCloseDialogOpen.value = false;
     await loadData();
-  } catch (error) {
-    console.error('Failed to close subscription:', error);
+  } catch (error: any) {
+    closeError.value = error?.message || 'The contract could not be closed.';
+  } finally {
+    isClosing.value = false;
   }
 }
 
@@ -248,6 +240,8 @@ onMounted(loadData);
         </v-btn>
       </template>
     </PageHeader>
+
+    <v-alert v-if="confirm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="confirm.clearError">{{ confirm.error.value }}</v-alert>
 
     <!-- Top KPI Analytics Row -->
     <div class="kpi-grid">
@@ -316,25 +310,17 @@ onMounted(loadData);
         </template>
 
         <template #cell:recurringMonthly="{ item }">
-          <span class="wp-num">{{ formatCurrency(item.recurringMonthly) }}</span>
+          <span v-if="item.subscriptionState === 'CLOSED'" class="date-text">—</span>
+          <span v-else class="wp-num">{{ formatCurrency(item.recurringMonthly) }}</span>
         </template>
 
         <template #cell:nextInvoiceDate="{ item }">
-          <span class="date-text wp-num">{{ formatDate(item.nextInvoiceDate) }}</span>
+          <span v-if="item.subscriptionState === 'CLOSED'" class="date-text">—</span>
+          <span v-else class="date-text wp-num">{{ formatDate(item.nextInvoiceDate) }}</span>
         </template>
 
         <template #cell:subscriptionState="{ item }">
-          <span
-            class="state-pill"
-            :class="{
-              'state-in-progress': item.subscriptionState === 'IN_PROGRESS',
-              'state-paused': item.subscriptionState === 'PAUSED',
-              'state-closed': item.subscriptionState === 'CLOSED',
-              'state-draft': item.subscriptionState === 'DRAFT',
-            }"
-          >
-            {{ item.subscriptionState }}
-          </span>
+          <ErpStatusChip v-bind="subscriptionStateChip(item.subscriptionState)" />
         </template>
 
         <template #cell:invoicesCount="{ item }">
@@ -410,8 +396,11 @@ onMounted(loadData);
             </div>
             <div class="card-customer">{{ item.customerName }}</div>
             <div class="card-metrics">
-              <span class="mrr-val wp-num">{{ formatCurrency(item.recurringMonthly) }}/bln</span>
-              <span class="date-val wp-num">Next: {{ formatDate(item.nextInvoiceDate) }}</span>
+              <template v-if="item.subscriptionState !== 'CLOSED'">
+                <span class="mrr-val wp-num">{{ formatCurrency(item.recurringMonthly) }}/mo</span>
+                <span class="date-val wp-num">Next: {{ formatDate(item.nextInvoiceDate) }}</span>
+              </template>
+              <ErpStatusChip v-else v-bind="subscriptionStateChip(item.subscriptionState)" />
             </div>
             <div class="card-footer" @click.stop>
               <span class="invoices-tag wp-num">{{ item.invoicesCount }} Invoices</span>
@@ -444,7 +433,7 @@ onMounted(loadData);
     </div>
 
     <!-- Close Subscription Dialog -->
-    <v-dialog v-model="isCloseDialogOpen" max-width="480px">
+    <v-dialog v-model="isCloseDialogOpen" max-width="480px" :persistent="isClosing">
       <v-card class="close-dialog-card">
         <v-card-title class="dialog-title">Close Subscription (Churn)</v-card-title>
         <v-card-text class="dialog-body">
@@ -452,6 +441,7 @@ onMounted(loadData);
             Closing this subscription marks the contract as ended and cancels future automated cycle invoices.
           </p>
 
+          <v-alert v-if="closeError" type="error" variant="tonal" density="compact" class="mb-3">{{ closeError }}</v-alert>
           <v-select
             v-model="selectedCloseReasonId"
             label="Close Reason *"
@@ -473,12 +463,13 @@ onMounted(loadData);
           />
         </v-card-text>
         <v-card-actions class="dialog-actions">
-          <v-btn variant="text" class="text-none" @click="isCloseDialogOpen = false">Cancel</v-btn>
+          <v-btn variant="text" class="text-none" :disabled="isClosing" @click="isCloseDialogOpen = false">Cancel</v-btn>
           <v-btn
             color="error"
             variant="flat"
             class="text-none"
             :disabled="!selectedCloseReasonId"
+            :loading="isClosing"
             @click="executeCloseSubscription"
           >
             Confirm Close
@@ -489,12 +480,13 @@ onMounted(loadData);
 
     <!-- Confirm Action Dialog -->
     <ConfirmDialog
-      v-model="isConfirmOpen"
-      :title="confirmTitle"
-      :message="confirmMessage"
+      v-model="confirm.open.value"
+      :title="confirm.title.value"
+      :message="confirm.message.value"
       confirm-text="Proceed"
       cancel-text="Cancel"
-      @confirm="confirmAction"
+      :loading="confirm.busy.value"
+      @confirm="confirm.confirm"
     />
   </div>
 </template>
@@ -587,40 +579,6 @@ onMounted(loadData);
   color: var(--erp-text-primary, #0f172a);
   font-size: 12px;
   font-weight: 500;
-}
-
-.state-pill {
-  display: inline-flex;
-  padding: 2px 8px;
-  border-radius: 12px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
-.state-in-progress {
-  background-color: #ecfdf5;
-  color: #065f46;
-  border: 1px solid #a7f3d0;
-}
-
-.state-paused {
-  background-color: #fffbeb;
-  color: #92400e;
-  border: 1px solid #fde68a;
-}
-
-.state-closed {
-  background-color: #f8fafc;
-  color: #475569;
-  border: 1px solid #cbd5e1;
-}
-
-.state-draft {
-  background-color: #f1f5f9;
-  color: #334155;
-  border: 1px solid #cbd5e1;
 }
 
 .date-text {

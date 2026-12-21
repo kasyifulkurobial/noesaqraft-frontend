@@ -127,7 +127,7 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
           permissions: ['sales.read'],
           children: [
             { id: 'sales-quotations', label: 'Quotations', path: '/sales/quotations', icon: 'mdi-file-document-outline', order: 10, permissions: ['sales.read'] },
-            { id: 'sales-orders', label: 'Sales Orders', path: '/sales/orders', icon: 'mdi-clipboard-list-outline', order: 20, permissions: ['sales.read'] },
+            { id: 'sales-orders', label: 'Sales Order', path: '/sales/orders', icon: 'mdi-clipboard-list-outline', order: 20, permissions: ['sales.read'] },
             { id: 'sales-subscriptions', label: 'Subscriptions', path: '/sales/subscriptions', icon: 'mdi-autorenew', order: 22, permissions: ['sales.read'] },
             { id: 'sales-teams-orders', label: 'Sales Teams', path: '/sales/teams', icon: 'mdi-account-group-outline', order: 25, permissions: ['sales.read'] },
             { id: 'sales-customers', label: 'Customers', path: '/sales/customers', icon: 'mdi-account-box-multiple-outline', order: 30, permissions: ['sales.read'] },

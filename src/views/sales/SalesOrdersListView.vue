@@ -14,7 +14,12 @@ import PaginationControl from '@/components/fragments/PaginationControl.vue';
 import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
 import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
+import FilterFacets from '@/components/fragments/FilterFacets.vue';
+import ToggleFilter from '@/components/fragments/ToggleFilter.vue';
 import CancelOrderModal from './CancelOrderModal.vue';
+import { salesApiService, type SalesQueryParams, type SalesStatusCountsDto } from '@/features/sales/api/sales.service';
+import { useSalesListFilters } from '@/features/sales/composables/useSalesListFilters';
+import { useBulkAction } from '@/features/sales/composables/useBulkAction';
 
 const route = useRoute();
 
@@ -26,23 +31,43 @@ const { openContact } = useMasterDataNavigation();
 
 const currentViewMode = ref<ViewMode>('list');
 
-const kanbanColumns = [
+const invoiceColumns: Array<{ key: NonNullable<SalesQueryParams['invoiceStatus']>; label: string; tone: string }> = [
   { key: 'TO_INVOICE', label: 'To invoice', tone: 'var(--erp-status-warning)' },
+  { key: 'UPSELLING', label: 'Upselling', tone: 'var(--erp-status-info)' },
   { key: 'NOTHING', label: 'Nothing to invoice', tone: 'var(--erp-text-secondary)' },
   { key: 'INVOICED', label: 'Invoiced', tone: 'var(--erp-status-success)' },
-  { key: 'CANCELLED', label: 'Cancelled', tone: 'var(--erp-status-error)' },
 ];
+const cancelledColumn = { key: 'CANCELLED', label: 'Cancelled', tone: 'var(--erp-status-error)' };
 const columnOf = (o: SalesOrderListItemDto) => (o.status === 'CANCELLED' ? 'CANCELLED' : (o.invoiceStatus || 'NOTHING'));
 
 type FilterPreset = 'all' | 'CONFIRMED' | 'CANCELLED';
-// A report row opens this list already narrowed to Confirmed
-const presetFromRoute = (): FilterPreset => (route.query.status === 'CONFIRMED' || route.query.status === 'CANCELLED' ? route.query.status : 'all');
+// Like Odoo's Sales Orders, the list opens on confirmed orders; a report row can open it on another status
+const presetFromRoute = (): FilterPreset => (route.query.status === 'CANCELLED' || route.query.status === 'all' ? (route.query.status as FilterPreset) : 'CONFIRMED');
 const activePreset = ref<FilterPreset>(presetFromRoute());
-const filterOptions: FilterOption[] = [
-  { id: 'all', label: 'All' },
-  { id: 'CONFIRMED', label: 'Confirmed' },
-  { id: 'CANCELLED', label: 'Cancelled' },
-];
+// Orders per status over every page (the list itself only holds one page)
+const statusCounts = ref<SalesStatusCountsDto | null>(null);
+const invoiceCounts = ref<Record<string, number>>({});
+const filterOptions = computed<FilterOption[]>(() => {
+  const c = statusCounts.value?.counts;
+  return [
+    { id: 'CONFIRMED', label: 'Confirmed', badge: c?.CONFIRMED },
+    { id: 'CANCELLED', label: 'Cancelled', badge: c?.CANCELLED },
+    { id: 'all', label: 'All', badge: c ? c.CONFIRMED + c.CANCELLED : undefined },
+  ];
+});
+const kanbanColumns = computed(() => {
+  if (activePreset.value === 'CONFIRMED') return invoiceColumns;
+  if (activePreset.value === 'CANCELLED') return [cancelledColumn];
+  return [...invoiceColumns, cancelledColumn];
+});
+const kanbanCounts = computed(() => (statusCounts.value ? { ...invoiceCounts.value, CANCELLED: statusCounts.value.counts.CANCELLED } : undefined));
+
+const filters = useSalesListFilters(() => salesStore.orders.find((o) => o.opportunityId === route.query.opportunityId)?.opportunityTitle);
+const facets = computed(() => filters.facets.value.filter((f) => !(f.key === 'salespersonId' && filters.mine.value)));
+const bulk = useBulkAction();
+const selected = ref<string[]>([]);
+const cancellable = computed(() => (canCancel.value ? salesStore.orders.filter((o) => selected.value.includes(o.id) && o.status === 'CONFIRMED') : []));
+const isBulkCancelOpen = ref(false);
 
 const searchQuery = ref('');
 const sortBy = ref<string>('createdAt');
@@ -67,23 +92,31 @@ const columns: DataTableColumn[] = [
 ];
 
 function buildQueryParams() {
-  const params: any = {
+  const params: SalesQueryParams = {
     search: searchQuery.value.trim() || undefined,
     sortBy: sortBy.value,
     sortOrder: sortOrder.value,
     page: currentPage.value,
     limit: pageSize.value,
+    // Opened from a related record (customer, opportunity, report row): only its documents
+    ...filters.params(),
   };
   if (activePreset.value !== 'all') params.status = activePreset.value;
-  // Opened from a related record (e.g. an opportunity's smart button): only its documents
-  for (const key of ['opportunityId', 'customerId', 'salespersonId', 'startDate', 'endDate'] as const) {
-    if (typeof route.query[key] === 'string') params[key] = route.query[key];
-  }
   return params;
 }
 
 async function loadData() {
-  await salesStore.fetchOrders(buildQueryParams());
+  selected.value = [];
+  const { page: _page, limit: _limit, sortBy: _sortBy, sortOrder: _sortOrder, status: _status, ...scope } = buildQueryParams();
+  const tasks: Promise<unknown>[] = [salesStore.fetchOrders(buildQueryParams()), salesApiService.getOrderStatusCounts(scope).then((c) => (statusCounts.value = c))];
+  if (currentViewMode.value === 'kanban') {
+    tasks.push(
+      ...invoiceColumns.map((col) =>
+        salesApiService.getOrderStatusCounts({ ...scope, invoiceStatus: col.key }).then((c) => (invoiceCounts.value = { ...invoiceCounts.value, [col.key]: c.counts.CONFIRMED })),
+      ),
+    );
+  }
+  await Promise.allSettled(tasks);
 }
 
 onMounted(loadData);
@@ -98,6 +131,10 @@ watch(
     loadData();
   },
 );
+
+watch(currentViewMode, (mode) => {
+  if (mode === 'kanban') loadData();
+});
 
 function handlePresetChange() {
   currentPage.value = 1;
@@ -178,14 +215,21 @@ async function executeCancelOrder(reason: string) {
     selectedOrder.value = null;
     await loadData();
   } catch {
-    // Handled in store
+    // The store keeps the message, shown above the list
+    isCancelModalOpen.value = false;
   }
+}
+
+async function bulkCancel(reason: string) {
+  await bulk.run(cancellable.value, 'Cancelled', (id) => salesApiService.cancelOrder(id, { reason }));
+  isBulkCancelOpen.value = false;
+  await loadData();
 }
 </script>
 
 <template>
   <div class="wp-page pa-4 pa-md-6">
-    <PageHeader title="Sales Orders" subtitle="Quotations the customer has confirmed. Orders are the basis for deliveries and invoices.">
+    <PageHeader title="Sales Order" subtitle="Quotations the customer has confirmed. Orders are the basis for deliveries and invoices.">
       <template #actions>
         <v-btn v-if="canCreate" color="primary" elevation="0" class="text-none" prepend-icon="mdi-plus" @click="navigateToNew">New quotation</v-btn>
       </template>
@@ -193,15 +237,43 @@ async function executeCancelOrder(reason: string) {
 
     <FilterToolbar v-model="activePreset" :options="filterOptions" class="mb-4" @change="handlePresetChange">
       <template #append>
+        <ToggleFilter v-model="filters.mine.value" label="My orders" icon="mdi-account-outline" />
         <SearchField v-model="searchQuery" placeholder="Search number or customer…" @search="handleSearch" />
         <ViewSwitcher v-model="currentViewMode" :available-views="['list', 'kanban']" />
       </template>
     </FilterToolbar>
 
+    <FilterFacets :facets="facets" @remove="filters.removeFacet" />
+
     <v-alert v-if="salesStore.error" type="error" variant="tonal" density="compact" class="mb-4">{{ salesStore.error }}</v-alert>
+
+    <v-alert
+      v-if="bulk.result.value"
+      :type="bulk.result.value.ok ? 'success' : 'warning'"
+      variant="tonal"
+      density="compact"
+      closable
+      class="mb-4"
+      @click:close="bulk.dismiss"
+    >
+      <div>{{ bulk.result.value.summary }}</div>
+      <ul v-if="bulk.result.value.failures.length" class="bulk-failures">
+        <li v-for="line in bulk.result.value.failures" :key="line">{{ line }}</li>
+      </ul>
+    </v-alert>
+
+    <div v-if="currentViewMode === 'list' && selected.length" class="bulk-bar" role="toolbar" aria-label="Actions on selected orders">
+      <span class="bulk-count">{{ selected.length }} selected</span>
+      <v-btn v-if="cancellable.length" variant="text" size="small" color="error" class="text-none" prepend-icon="mdi-cancel" :disabled="bulk.busy.value" @click="isBulkCancelOpen = true">
+        Cancel ({{ cancellable.length }})
+      </v-btn>
+      <v-btn variant="text" size="small" class="text-none ml-auto" @click="selected = []">Clear selection</v-btn>
+    </div>
 
     <DataTable
       v-if="currentViewMode === 'list'"
+      v-model:selected="selected"
+      selectable
       :columns="columns"
       :rows="salesStore.orders"
       :loading="salesStore.isLoading"
@@ -274,7 +346,7 @@ async function executeCancelOrder(reason: string) {
     </DataTable>
 
     <template v-else>
-      <KanbanBoard :columns="kanbanColumns" :items="salesStore.orders" :column-of="columnOf" disabled @open="openOrderDetail">
+      <KanbanBoard :columns="kanbanColumns" :counts="kanbanCounts" :items="salesStore.orders" :column-of="columnOf" disabled @open="openOrderDetail">
         <template #card="{ item }">
           <div class="kcard" @click="openOrderDetail(item)">
             <div class="kcard-row">
@@ -312,6 +384,13 @@ async function executeCancelOrder(reason: string) {
     </template>
 
     <CancelOrderModal
+      v-model="isBulkCancelOpen"
+      :document-number="`${cancellable.length} order${cancellable.length === 1 ? '' : 's'}`"
+      :loading="bulk.busy.value"
+      @confirm="bulkCancel"
+    />
+
+    <CancelOrderModal
       v-model="isCancelModalOpen"
       :document-number="selectedOrder?.documentNumber"
       :loading="salesStore.isLoading"
@@ -321,6 +400,29 @@ async function executeCancelOrder(reason: string) {
 </template>
 
 <style scoped>
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--erp-border-control);
+  border-radius: var(--erp-radius-md, 8px);
+  background-color: var(--erp-primary-soft);
+}
+
+.bulk-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--erp-text-primary);
+}
+
+.bulk-failures {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
 .kcard {
   display: flex;
   flex-direction: column;

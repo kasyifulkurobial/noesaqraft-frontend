@@ -68,7 +68,7 @@ function navigateToOrders() {
   workspaceStore.openTab({
     moduleId: 'sales',
     viewId: 'orders',
-    title: 'Sales Orders',
+    title: 'Sales Order',
     icon: 'mdi-clipboard-list-outline',
     path: '/sales/orders',
     closable: true,
@@ -93,7 +93,7 @@ function navigateToNewQuotation() {
   <div class="wp-page pa-4 pa-md-6">
     <PageHeader title="Sales Overview" subtitle="Quotations and orders by status, and the most recently updated documents.">
       <template #actions>
-        <v-btn variant="outlined" class="text-none" @click="navigateToOrders">Sales Orders</v-btn>
+        <v-btn variant="outlined" class="text-none" @click="navigateToOrders">Sales Order</v-btn>
         <v-btn v-if="canCreate" color="primary" elevation="0" class="text-none" prepend-icon="mdi-plus" @click="navigateToNewQuotation">New quotation</v-btn>
       </template>
     </PageHeader>

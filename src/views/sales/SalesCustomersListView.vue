@@ -7,6 +7,8 @@ import SearchField from '@/components/fragments/SearchField.vue';
 import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import { useWorkspaceStore } from '@/stores/workspace';
+import { useAuthStore } from '@/stores/auth';
+import { useTabNavigation } from '@/composables/useTabNavigation';
 
 interface SalesCustomerItem {
   id: string;
@@ -23,6 +25,9 @@ interface SalesCustomerItem {
 
 const router = useRouter();
 const workspaceStore = useWorkspaceStore();
+const authStore = useAuthStore();
+const openContacts = useTabNavigation('contacts');
+const canCreateContact = computed(() => authStore.hasPermission('contacts.create'));
 
 const loading = ref(false);
 const customers = ref<SalesCustomerItem[]>([]);
@@ -41,11 +46,11 @@ const filterOptions: FilterOption[] = [
 const columns: DataTableColumn[] = [
   { key: 'name', label: 'Customer Name', sortable: true },
   { key: 'contact', label: 'Contact Info' },
-  { key: 'quotationsCount', label: 'Quotations', align: 'center', width: '130px' },
-  { key: 'ordersCount', label: 'Confirmed Orders', align: 'center', width: '150px' },
-  { key: 'totalSales', label: 'Total Sales (IDR)', align: 'right', width: '180px' },
+  { key: 'quotationsCount', label: 'Quotations', width: '130px' },
+  { key: 'ordersCount', label: 'Confirmed Orders', width: '150px' },
+  { key: 'totalSales', label: 'Total Sales (untaxed)', width: '180px' },
   { key: 'lastOrderDate', label: 'Last Order', width: '140px' },
-  { key: 'actions', label: 'Actions', align: 'right', width: '220px' },
+  { key: 'actions', label: 'Actions', width: '220px' },
 ];
 
 function formatCurrency(amount: number): string {
@@ -54,7 +59,7 @@ function formatCurrency(amount: number): string {
 
 function formatDate(dateStr: string | null): string {
   if (!dateStr) return '—';
-  return new Date(dateStr).toLocaleDateString('id-ID', { year: 'numeric', month: 'short', day: 'numeric' });
+  return new Date(dateStr).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 async function loadData() {
@@ -93,6 +98,15 @@ function handlePageChange(page: number) {
   loadData();
 }
 
+// A customer opens its contact record inside the Sales tab (the Sales menu stays)
+function openCustomer(customer: SalesCustomerItem) {
+  openContacts(`/contacts/${customer.id}`, customer.name, 'mdi-card-account-phone-outline', 'contact-detail', customer.id);
+}
+
+function createCustomer() {
+  openContacts('/contacts/new', 'New Contact', 'mdi-account-plus-outline', 'contact-new');
+}
+
 function createQuotation(customer: SalesCustomerItem) {
   workspaceStore.openTab({
     moduleId: 'sales',
@@ -122,12 +136,14 @@ onMounted(loadData);
 
 <template>
   <div class="wp-page">
-    <div class="d-flex align-center justify-between mb-4">
-      <PageHeader
-        title="Customers"
-        subtitle="Manage customers with existing quotations and sales order history within the Sales module"
-      />
-    </div>
+    <PageHeader
+      title="Customers"
+      subtitle="Customers with quotations and sales orders, and what they bought (untaxed)"
+    >
+      <template v-if="canCreateContact" #actions>
+        <v-btn color="primary" elevation="0" class="text-none" prepend-icon="mdi-plus" @click="createCustomer">New customer</v-btn>
+      </template>
+    </PageHeader>
 
     <div class="d-flex flex-wrap align-center justify-space-between gap-3 mb-4">
       <div class="d-flex align-center gap-3">
@@ -138,7 +154,7 @@ onMounted(loadData);
         />
         <SearchField
           :model-value="search"
-          placeholder="Search customer by name, email, phone..."
+          placeholder="Search name, email or phone"
           @update:model-value="handleSearch"
         />
       </div>
@@ -155,6 +171,7 @@ onMounted(loadData);
       empty-title="No Customers Found"
       empty-description="No customers found matching the selected filter criteria."
       @update:page="handlePageChange"
+      @row-click="openCustomer"
     >
       <template #cell:name="{ item }">
         <div class="d-flex align-center gap-2">
@@ -162,7 +179,7 @@ onMounted(loadData);
             <v-icon :icon="item.type === 'COMPANY' ? 'mdi-domain' : 'mdi-account'" size="18" />
           </v-avatar>
           <div>
-            <div class="font-weight-bold">{{ item.name }}</div>
+            <button type="button" class="link-btn" @click.stop="openCustomer(item)">{{ item.name }}</button>
             <div class="text-caption text-muted">{{ item.type === 'COMPANY' ? 'Company' : 'Individual' }}</div>
           </div>
         </div>
@@ -209,7 +226,7 @@ onMounted(loadData);
       </template>
 
       <template #cell:totalSales="{ item }">
-        <span class="font-weight-bold text-success">{{ formatCurrency(item.totalSales) }}</span>
+        <span class="wp-num font-weight-bold">{{ formatCurrency(item.totalSales) }}</span>
       </template>
 
       <template #cell:lastOrderDate="{ item }">
@@ -217,7 +234,7 @@ onMounted(loadData);
       </template>
 
       <template #cell:actions="{ item }">
-        <div class="d-flex align-center justify-end gap-2">
+        <div class="d-flex align-center gap-2">
           <v-btn
             size="small"
             variant="text"

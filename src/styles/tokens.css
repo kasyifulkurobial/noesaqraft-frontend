@@ -25,6 +25,8 @@
   /* Lines and states */
   --erp-border: #DDE3EE;
   --erp-border-strong: #BFC9DA;
+  /* Border of every control (input, select, button, segmented filter): the same line Vuetify draws around fields */
+  --erp-border-control: color-mix(in srgb, var(--erp-text-primary) 38%, transparent);
   --erp-border-sage: #BFC9DA; /* legacy name, kept so existing selectors keep working */
   --erp-divider: #E8EDF5;
   --erp-hover: #F0F3F9;
@@ -245,7 +247,7 @@ body {
 .wp-btn--secondary {
   background-color: var(--erp-surface, #FFFFFF);
   color: var(--erp-text-primary, #0E1B33);
-  border-color: var(--erp-border-strong, #BFC9DA);
+  border-color: var(--erp-border-control);
 }
 
 .wp-btn--secondary:not(:disabled):hover {

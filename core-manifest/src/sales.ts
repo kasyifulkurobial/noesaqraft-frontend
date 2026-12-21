@@ -6,8 +6,11 @@ import type { SubscriptionState } from './subscriptions.js';
  */
 
 export type SalesOrderStatus = 'DRAFT' | 'SENT' | 'CONFIRMED' | 'CANCELLED';
-export type SalesOrderLineType = 'PRODUCT' | 'SECTION' | 'NOTE';
+/** REWARD: a discount line a Discount & Loyalty program added; the server owns it (the form never sends it back) */
+export type SalesOrderLineType = 'PRODUCT' | 'SECTION' | 'NOTE' | 'REWARD';
 export type SalesOrderInvoiceStatus = 'NOTHING' | 'TO_INVOICE' | 'INVOICED' | 'UPSELLING';
+/** Delivery progress of a confirmed order (Odoo delivery_status): from the completed Inventory operations of its goods lines */
+export type SalesOrderDeliveryStatus = 'NOTHING_TO_DELIVER' | 'TO_DELIVER' | 'PARTIALLY_DELIVERED' | 'FULLY_DELIVERED';
 
 /** Tax fields (Phase 17.2) via TaxedLineFields. */
 export interface SalesOrderLineDto extends TaxedLineFields {
@@ -16,6 +19,8 @@ export interface SalesOrderLineDto extends TaxedLineFields {
   salesOrderId: string;
   sequence: number;
   lineType: SalesOrderLineType;
+  /** REWARD lines: the Discount & Loyalty program that wrote the line */
+  loyaltyProgramId?: string | null;
   isOptional: boolean;
   productId: string | null;
   productNameSnapshot: string;
@@ -32,6 +37,12 @@ export interface SalesOrderLineDto extends TaxedLineFields {
   costPrice?: string; // Unit cost price e.g. "180000.00"
   margin?: string; // Line margin e.g. "350000.00"
   marginPercent?: string; // Line margin % e.g. "29.47"
+  /** Net delivered quantity (deliveries minus returns) in the unit of the line; "0.0000" when nothing moved or the line is not stocked */
+  deliveredQuantity?: string;
+  /** Net invoiced quantity (invoices minus posted credit notes) in the unit of the line */
+  invoicedQuantity?: string;
+  /** Quantity taken back by delivery returns; null when the line is not a stocked product */
+  returnedQuantity?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -93,6 +104,7 @@ export interface SalesOrderListItemDto {
 }
 
 export interface SalesOrderDetailDto extends SalesOrderListItemDto, TaxedDocumentFields {
+  deliveryStatus?: SalesOrderDeliveryStatus;
   customerAddressSnapshot: string | null;
   customerPhoneSnapshot: string | null;
   customerEmailSnapshot: string | null;
@@ -175,6 +187,21 @@ export interface SalesOrderDetailDto extends SalesOrderListItemDto, TaxedDocumen
   closeReasonName?: string | null;
   closeReasonDetail?: string | null;
   subscriptionParentId?: string | null;
+}
+
+/** A Discount & Loyalty program an order can use (Sales > order > Promotions) */
+export interface SalesPromotionDto {
+  programId: string;
+  name: string;
+  programType: 'PROMOTION' | 'COUPON';
+  rewardType: 'PERCENT' | 'FIXED';
+  rewardValue: string;
+  /** e.g. "10% off" or "Rp 50.000 off" */
+  rewardText: string;
+  promoCode: string | null;
+  minPurchase: string;
+  /** Already on the order */
+  applied: boolean;
 }
 
 export interface PaginatedSalesOrdersResponse {

@@ -2,18 +2,17 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { usePurchaseStore } from '@/stores/purchase';
-import { useContactsStore } from '@/stores/contacts';
 import { useProductsStore } from '@/stores/products';
 import { useAuthStore } from '@/stores/auth';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import ContactSelect from '@/components/common/ContactSelect.vue';
 import { useTabNavigation } from '@/composables/useTabNavigation';
 import type { VendorProductPriceDto } from '@nusa-erp/core-manifest';
 
 const purchaseStore = usePurchaseStore();
-const contactsStore = useContactsStore();
 const productsStore = useProductsStore();
 const authStore = useAuthStore();
 const open = useTabNavigation('purchase');
@@ -40,7 +39,6 @@ const columns: DataTableColumn[] = [
 
 onMounted(async () => {
   await loadData();
-  if (contactsStore.contacts.length === 0) await contactsStore.fetchContacts({ isVendor: true, isActive: true, limit: 100 });
   if (productsStore.products.length === 0) await productsStore.fetchProducts({ canBePurchased: true, isActive: true, limit: 100 });
 });
 
@@ -51,7 +49,6 @@ async function loadData() {
   });
 }
 
-const vendorOptions = computed(() => contactsStore.contacts.filter((c) => c.isVendor).map((c) => ({ id: c.id, displayName: c.name })));
 const productOptions = computed(() =>
   productsStore.products
     .filter((p) => p.canBePurchased)
@@ -106,11 +103,9 @@ async function handleConfirmDelete() {
     </PageHeader>
 
     <div class="wp-toolbar mb-3">
-      <v-select
+      <ContactSelect
         v-model="selectedVendorFilter"
-        :items="vendorOptions"
-        item-title="displayName"
-        item-value="id"
+        role="vendor"
         label="Vendor"
         density="compact"
         clearable

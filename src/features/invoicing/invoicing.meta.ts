@@ -15,6 +15,10 @@ export const DOCUMENT_META: Record<InvoiceDocumentType, { label: string; plural:
   VENDOR_CREDIT_NOTE: { label: 'Vendor credit note', plural: 'Credit Notes', listPath: '/invoicing/credit-notes', side: 'VENDOR', icon: 'mdi-file-undo-outline' },
 };
 
+/** Tab and breadcrumb title of an invoice: its number, or what it is while still a draft (Odoo: "Draft Invoice"). */
+export const documentTitle = (d: { documentNumber: string | null; documentType: InvoiceDocumentType }) =>
+  d.documentNumber ?? `Draft ${DOCUMENT_META[d.documentType].label.toLowerCase()}`;
+
 export const STATUS_META: Record<InvoiceStatus, { label: string; color: string; bg: string }> = {
   DRAFT: { label: 'Draft', color: 'var(--erp-text-secondary)', bg: 'var(--erp-disabled-bg)' },
   POSTED: { label: 'Posted', color: 'var(--erp-status-info)', bg: 'var(--erp-status-info-bg)' },
@@ -60,6 +64,11 @@ const idr = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR',
 export function formatIdr(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === '') return '—';
   return idr.format(Number(value));
+}
+
+/** A discount line from a Sales promotion: the server keeps its price, discount and tax; only the quantity can change */
+export function isDiscountLine(line: { lineKind: string; unitPrice: number | null }): boolean {
+  return line.lineKind === 'PRODUCT' && (line.unitPrice ?? 0) < 0;
 }
 
 export function formatDate(value: string | null | undefined): string {

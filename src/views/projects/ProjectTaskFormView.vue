@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { CompanyUserDto, ProjectDetailDto, ProjectTaskDto, ProjectTaskPriority, ProjectTaskStatus, TimeEntryDto } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -54,6 +55,8 @@ const canLogTime = computed(
   () => Boolean(existing.value && project.value && auth.hasPermission('projects.time.log') && (project.value.status === 'ACTIVE' || project.value.status === 'ON_HOLD')),
 );
 const titleError = computed(() => (submitted.value && title.value.trim().length < 2 ? 'Enter at least 2 characters' : undefined));
+
+useRecordTitle(() => existing.value?.title);
 
 onMounted(async () => {
   try {

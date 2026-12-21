@@ -105,20 +105,4 @@ export const PO_MATCH_META: Record<'NOT_BILLED' | 'PARTIAL' | 'MATCHED' | 'NEEDS
   NEEDS_REVIEW: { label: 'Needs review', ...ERROR },
 };
 
-function localIso(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-/** Calendar dates in the user's local time (an ISO string would give the UTC day). */
-export function todayIso(): string {
-  return localIso(new Date());
-}
-
-export function monthStartIso(): string {
-  const d = new Date();
-  return localIso(new Date(d.getFullYear(), d.getMonth(), 1));
-}
-
-export function yearStartIso(): string {
-  return `${new Date().getFullYear()}-01-01`;
-}
+export { todayIso, monthStartIso, yearStartIso } from '@/lib/date';

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { APP_NAME } from '@/lib/brand';
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useMenuSearch } from '@/composables/useMenuSearch';
 import { useAppStore } from '@/stores/app';
@@ -202,7 +203,7 @@ onUnmounted(() => {
       <!-- Footer Help -->
       <div class="palette-footer px-4 py-2 d-flex align-center justify-space-between text-caption text-muted">
         <span>Use <kbd class="key-hint">↑</kbd> <kbd class="key-hint">↓</kbd> to select, <kbd class="key-hint">↵</kbd> to open</span>
-        <span>Nusa ERP</span>
+        <span>{{ APP_NAME }}</span>
       </div>
     </div>
   </v-dialog>

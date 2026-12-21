@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { MrpWorkCenterDto } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -22,6 +23,8 @@ const error = ref<string | null>(null);
 const dirty = ref(false);
 const discardOpen = ref(false);
 const leaveGuard = useLeaveGuard(dirty, discardOpen);
+
+useRecordTitle(() => existing.value?.name);
 
 onMounted(async () => {
   try {

@@ -36,7 +36,7 @@ const columnOf = (inv: InvoiceListItemDto) => (inv.status === 'CANCELLED' ? 'CAN
 
 const group = computed(() => (route.meta.documentGroup as DocumentGroup) ?? 'customer');
 type Filter = 'all' | 'DRAFT' | 'NOT_PAID' | 'PARTIAL' | 'PAID' | 'CANCELLED' | 'DP';
-const filter = ref<Filter>('all');
+const filter = ref<Filter>(route.query.status === 'DRAFT' ? 'DRAFT' : 'all');
 const search = ref('');
 const page = ref(1);
 const limit = ref(20);

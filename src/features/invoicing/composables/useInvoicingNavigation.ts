@@ -1,7 +1,7 @@
 import { useRouter } from 'vue-router';
 import type { InvoiceDocumentType } from '@nusa-erp/core-manifest';
 import { useWorkspaceStore } from '@/stores/workspace';
-import { DOCUMENT_META } from '../invoicing.meta';
+import { DOCUMENT_META, documentTitle } from '../invoicing.meta';
 
 /** Opens invoicing records inside the active workspace tab (drill, breadcrumb). */
 export function useInvoicingNavigation() {
@@ -16,7 +16,7 @@ export function useInvoicingNavigation() {
   return {
     open,
     openInvoice: (inv: { id: string; documentNumber: string | null; documentType: InvoiceDocumentType }) =>
-      open(`/invoicing/invoices/${inv.id}`, inv.documentNumber ?? 'Draft', DOCUMENT_META[inv.documentType].icon, 'invoice', inv.id),
+      open(`/invoicing/invoices/${inv.id}`, documentTitle(inv), DOCUMENT_META[inv.documentType].icon, 'invoice', inv.id),
     editInvoice: (inv: { id: string; documentNumber: string | null }) =>
       open(`/invoicing/invoices/${inv.id}/edit`, `Edit ${inv.documentNumber ?? 'draft'}`, 'mdi-pencil-outline', 'invoice-edit', inv.id),
     newInvoice: (type: 'CUSTOMER_INVOICE' | 'VENDOR_BILL') =>

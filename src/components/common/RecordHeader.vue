@@ -160,8 +160,8 @@ function pickStep(key: string) {
   justify-content: space-between;
   gap: 12px 16px;
   padding: 10px 0;
-  border-top: 1.5px solid #BFC9DA;
-  border-bottom: 1.5px solid #BFC9DA;
+  border-top: 1px solid var(--erp-border);
+  border-bottom: 1px solid var(--erp-border);
 }
 
 .actions {
@@ -174,7 +174,7 @@ function pickStep(key: string) {
 
 /* Outlined action buttons with strong neutral border */
 .actions :deep(.v-btn--variant-outlined) {
-  border: 1.5px solid #BFC9DA !important;
+  border: 1px solid var(--erp-border-control) !important;
   color: var(--erp-text-primary, #0E1B33) !important;
   background-color: var(--erp-surface, #FFFFFF) !important;
   font-weight: 500;
@@ -201,7 +201,7 @@ function pickStep(key: string) {
   padding: 0;
   list-style: none;
   margin-left: auto;
-  border: 1.5px solid #BFC9DA;
+  border: 1px solid var(--erp-border-control);
   border-radius: var(--erp-radius-md, 6px);
   overflow-x: auto;
   max-width: 100%;
@@ -223,7 +223,7 @@ function pickStep(key: string) {
 }
 
 .steps li + li {
-  border-left: 1.5px solid #BFC9DA;
+  border-left: 1px solid var(--erp-border-control);
 }
 
 .step {
@@ -283,7 +283,7 @@ function pickStep(key: string) {
   height: 34px;
   padding: 0 14px;
   border-radius: var(--erp-radius-md, 6px);
-  border: 1.5px solid #BFC9DA;
+  border: 1px solid var(--erp-border-control);
   background-color: #344C40;
   color: #FFFFFF;
   font-size: var(--erp-fs-table, 13px);

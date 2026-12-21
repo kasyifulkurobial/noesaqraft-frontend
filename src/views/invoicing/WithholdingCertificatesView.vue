@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { monthEndIso, monthStartIso, todayIso } from '@/lib/date';
 import { computed, onMounted, ref } from 'vue';
 import type {
   TaxPeriodSummaryDto,
@@ -24,9 +25,8 @@ const auth = useAuthStore();
 const nav = useInvoicingNavigation();
 const canEdit = computed(() => auth.hasPermission('invoicing.post'));
 
-const now = new Date();
-const defaultFrom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
-const defaultTo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+const defaultFrom = monthStartIso();
+const defaultTo = monthEndIso();
 
 const from = ref(defaultFrom);
 const to = ref(defaultTo);
@@ -105,7 +105,7 @@ function openEdit(c: WithholdingCertificateDto) {
   editing.value = c;
   editCertNo.value = c.certificateNumber;
   editNtpn.value = c.ntpn ?? '';
-  editSettledAt.value = c.settledAt ? c.settledAt.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  editSettledAt.value = c.settledAt ? c.settledAt.slice(0, 10) : todayIso();
   editPeriod.value = c.reportedPeriod ?? c.certificateDate.slice(0, 7);
   editStatus.value = c.status === 'CANCELLED' ? 'POSTED' : c.status;
   originalStatus.value = editStatus.value;

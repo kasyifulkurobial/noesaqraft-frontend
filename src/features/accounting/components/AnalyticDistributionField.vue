@@ -63,9 +63,10 @@ function clear() {
 </script>
 
 <template>
-  <v-menu v-model="open" :close-on-content-click="false" location="bottom end" max-width="420" @update:model-value="(v: boolean) => v && loadRows()">
+  <span v-if="disabled" class="analytic-readonly">{{ summary || '—' }}</span>
+  <v-menu v-else v-model="open" :close-on-content-click="false" location="bottom end" max-width="420" @update:model-value="(v: boolean) => v && loadRows()">
     <template #activator="{ props: menu }">
-      <v-btn v-bind="menu" variant="outlined" size="small" class="text-none analytic-btn" :disabled="disabled" aria-label="Analytic distribution">
+      <v-btn v-bind="menu" variant="outlined" class="text-none analytic-btn" aria-label="Analytic distribution">
         <span v-if="summary" class="analytic-summary">{{ summary }}</span>
         <span v-else class="analytic-empty">Add</span>
       </v-btn>
@@ -112,8 +113,18 @@ function clear() {
 
 <style scoped>
 .analytic-btn {
+  width: 100%;
   max-width: 150px;
+  height: 40px;
   justify-content: flex-start;
+  font-size: var(--erp-fs-body);
+  letter-spacing: 0;
+}
+
+.analytic-readonly {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .analytic-summary {

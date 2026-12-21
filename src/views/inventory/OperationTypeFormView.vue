@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useTabBack } from '@/composables/useTabNavigation';
 import type {
@@ -59,6 +60,8 @@ const errors = ref<{
 const isDirty = ref(false);
 const discardOpen = ref(false);
 let pendingTarget: string | null = null;
+
+useRecordTitle(() => existing.value ? `Edit ${existing.value.name}` : undefined);
 
 onMounted(async () => {
   try {

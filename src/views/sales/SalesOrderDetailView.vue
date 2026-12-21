@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useAnalyticAccounts } from '@/composables/useAnalyticAccounts';
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import type { SalesOrderDetailDto } from '@nusa-erp/core-manifest';
 import { useSalesStore } from '@/stores/sales';
-import { useWorkspaceStore } from '@/stores/workspace';
 import { useAuthStore } from '@/stores/auth';
 import SalesOrderLines, { type EditableOrderLine } from './SalesOrderLines.vue';
+import PromotionsDialog from './PromotionsDialog.vue';
 import CancelOrderModal from './CancelOrderModal.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import CreditLimitDialog from './CreditLimitDialog.vue';
@@ -13,7 +14,11 @@ import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import type { SmartButtonItem } from '@/components/common/RecordSmartButtons.vue';
-import { useTabNavigation } from '@/composables/useTabNavigation';
+import { useTabBack, useTabNavigation } from '@/composables/useTabNavigation';
+import { useRecordTitle } from '@/composables/useRecordTitle';
+import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
+import { useConfirmAction } from '@/features/sales/composables/useConfirmAction';
+import { deliveryStatusChip, subscriptionStateChip } from '@/features/sales/subscription-state';
 import { useOrderStockButtons } from '@/features/inventory/composables/useInventorySmartButtons';
 import { useOrderInvoiceButtons } from '@/features/invoicing/composables/useInvoicingSmartButtons';
 import { useRelatedButtons } from '@/composables/useRelatedButtons';
@@ -26,11 +31,13 @@ import RecordChatter from '@/components/common/RecordChatter.vue';
 const route = useRoute();
 const router = useRouter();
 const salesStore = useSalesStore();
-const workspaceStore = useWorkspaceStore();
 const authStore = useAuthStore();
 
 const orderId = computed(() => route.params.id as string);
 const order = computed(() => salesStore.currentOrder);
+
+// Named after the document, as in Odoo; the store may still hold the previously opened record while this one loads
+useRecordTitle(() => (order.value?.id === orderId.value ? order.value.documentNumber : undefined));
 
 // Active Tab
 const activeTab = ref<'lines' | 'other' | 'notes'>('lines');
@@ -87,7 +94,7 @@ const emailError = ref<string | null>(null);
 // WhatsApp state
 const waRecipientPhone = ref('');
 const waMessage = ref('');
-const waShareUrl = ref('');
+const waError = ref<string | null>(null);
 const isLoadingWhatsApp = ref(false);
 const isCopiedWhatsApp = ref(false);
 
@@ -102,15 +109,33 @@ const canManage = computed(() => authStore.hasPermission('sales.manage'));
 
 const analytic = useAnalyticAccounts();
 
+// The store still holds the previously opened document: it is dropped so its status never shows on this one while it loads
+const notice = ref<string | null>(null);
+const takeNotice = () => {
+  notice.value = salesStore.pendingNotice;
+  salesStore.pendingNotice = null;
+};
+
 onMounted(async () => {
+  salesStore.clearCurrentOrder();
+  takeNotice();
   analytic.load();
   await loadOrder();
 });
 
+watch(orderId, async (next, prev) => {
+  if (!next || next === prev) return;
+  salesStore.clearCurrentOrder();
+  takeNotice();
+  await loadOrder();
+});
+
 async function loadOrder() {
-  if (orderId.value) {
-    const res = await salesStore.fetchOrderById(orderId.value);
-    if (res) workspaceStore.updateTabTitle(`sales:order-detail:${res.id}`, res.documentNumber);
+  if (!orderId.value) return;
+  try {
+    await salesStore.fetchOrderById(orderId.value);
+  } catch {
+    // The store keeps the message and the page shows it
   }
 }
 
@@ -119,6 +144,7 @@ const readonlyLines = computed<EditableOrderLine[]>(() => {
   return order.value.lines.map((l) => ({
     id: l.id,
     lineType: l.lineType || 'PRODUCT',
+    loyaltyProgramId: l.loyaltyProgramId ?? null,
     isOptional: Boolean(l.isOptional),
     productId: l.productId,
     productNameSnapshot: l.productNameSnapshot,
@@ -130,6 +156,9 @@ const readonlyLines = computed<EditableOrderLine[]>(() => {
     unitPrice: Number(l.unitPrice),
     discountPercent: Number(l.discountPercent),
     costPrice: l.costPrice !== undefined && l.costPrice !== null ? Number(l.costPrice) : undefined,
+    deliveredQuantity: l.deliveredQuantity,
+    invoicedQuantity: l.invoicedQuantity,
+    returnedQuantity: l.returnedQuantity,
     margin: l.margin !== undefined && l.margin !== null ? Number(l.margin) : undefined,
     marginPercent: l.marginPercent !== undefined && l.marginPercent !== null ? Number(l.marginPercent) : undefined,
     taxCodeId: l.taxCodeId,
@@ -138,6 +167,25 @@ const readonlyLines = computed<EditableOrderLine[]>(() => {
     analyticDistribution: l.analyticDistribution ?? null,
   }));
 });
+
+// Promotions: a quotation can apply a promo code or a Discount & Loyalty program; the server writes the discount lines
+const isPromotionsOpen = ref(false);
+const rewardError = ref<string | null>(null);
+const canUsePromotions = computed(() => canUpdate.value && !!order.value && (order.value.status === 'DRAFT' || order.value.status === 'SENT') && !order.value.isSubscription);
+
+function takeServerOrder(updated: SalesOrderDetailDto) {
+  salesStore.currentOrder = updated;
+}
+
+async function removeReward(line: EditableOrderLine) {
+  if (!line.id || !order.value) return;
+  rewardError.value = null;
+  try {
+    takeServerOrder(await salesApiService.removeReward(order.value.id, line.id));
+  } catch (err: any) {
+    rewardError.value = err.message || 'The discount could not be removed.';
+  }
+}
 
 function formatIdr(amount: string | number | undefined | null): string {
   const num = typeof amount === 'string' ? parseFloat(amount) : Number(amount || 0);
@@ -190,7 +238,11 @@ function openOpportunity() {
 
 async function handleMarkAsSent() {
   if (!order.value) return;
-  await salesStore.markAsSent(order.value.id);
+  try {
+    await salesStore.markAsSent(order.value.id);
+  } catch {
+    // The store keeps the message; it shows above the document
+  }
   await loadOrder();
 }
 
@@ -203,8 +255,8 @@ async function executeConfirmOrder() {
   try {
     await salesStore.confirmOrder(order.value.id);
   } catch {
-    // The store keeps the error; a credit limit refusal opens its own dialog
-    if (salesStore.creditBlock) isConfirmDialogOpen.value = false;
+    // The store keeps the error (shown above the document; a credit limit refusal opens its own dialog): the dialog closes so it can be read
+    isConfirmDialogOpen.value = false;
     return;
   }
   isConfirmDialogOpen.value = false;
@@ -217,7 +269,11 @@ function promptCancelOrder() {
 
 async function executeCancelOrder(reason: string) {
   if (!order.value) return;
-  await salesStore.cancelOrder(order.value.id, reason);
+  try {
+    await salesStore.cancelOrder(order.value.id, reason);
+  } catch {
+    // The store keeps the message; the dialog closes so the message shows above the document
+  }
   isCancelModalOpen.value = false;
   await loadOrder();
 }
@@ -262,23 +318,31 @@ async function openWhatsAppDialog() {
   if (!order.value) return;
   isLoadingWhatsApp.value = true;
   isCopiedWhatsApp.value = false;
+  waError.value = null;
+  waMessage.value = '';
+  waRecipientPhone.value = order.value.customerPhoneSnapshot || '';
   isWhatsAppDialogOpen.value = true;
   try {
     const res = await salesApiService.getWhatsAppShare(order.value.id);
-    waRecipientPhone.value = res.recipientPhone || order.value.customerPhoneSnapshot || '';
-    waMessage.value = res.message;
-    waShareUrl.value = res.shareUrl;
+    waRecipientPhone.value = res.customerPhone || order.value.customerPhoneSnapshot || '';
+    waMessage.value = res.messageText;
   } catch (err: any) {
-    console.error('Failed to get WhatsApp share data:', err);
+    waError.value = err.message || 'The WhatsApp message could not be prepared.';
   } finally {
     isLoadingWhatsApp.value = false;
   }
 }
 
+/** wa.me link for the phone in the dialog (08… becomes 62…) and the prepared message */
+const waShareUrl = computed(() => {
+  if (!waMessage.value) return '';
+  let digits = waRecipientPhone.value.replace(/\D/g, '');
+  if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(waMessage.value)}`;
+});
+
 function openWhatsAppShareUrl() {
-  if (waShareUrl.value) {
-    window.open(waShareUrl.value, '_blank', 'noopener');
-  }
+  if (waShareUrl.value) window.open(waShareUrl.value, '_blank', 'noopener');
 }
 
 function copyWhatsAppMessage() {
@@ -295,7 +359,7 @@ function printDocumentPdf() {
   if (!order.value) return;
   const url = salesApiService.getPdfDownloadUrl(
     order.value.id,
-    isQuotation.value ? 'quotation' : 'order',
+    isOrderDocument.value ? 'order' : 'quotation',
   );
   window.open(url, '_blank', 'noopener');
 }
@@ -343,92 +407,128 @@ async function executeSetToQuotation() {
 
 
 // Subscription Actions (Phase 18.6)
-const isSubConfirmOpen = ref(false);
-const subConfirmTitle = ref('');
-const subConfirmMessage = ref('');
-const subConfirmAction = ref<() => Promise<void>>(() => Promise.resolve());
+const subConfirm = useConfirmAction();
 const isSubCloseDialogOpen = ref(false);
 const subCloseReasonId = ref('');
 const subCloseReasonDetail = ref('');
 const subCloseReasons = ref<any[]>([]);
+const isClosingSub = ref(false);
+const subCloseError = ref<string | null>(null);
 
 function handleGenerateSubInvoice() {
   if (!order.value) return;
-  subConfirmTitle.value = 'Generate Next Cycle Invoice';
-  subConfirmMessage.value = 'Generate customer draft invoice for contract ' + order.value.documentNumber + ' and advance next invoice date?';
-  subConfirmAction.value = async () => {
-    await salesApiService.generateSubscriptionInvoice(order.value!.id);
-    await loadOrder();
-  };
-  isSubConfirmOpen.value = true;
+  subConfirm.ask(
+    'Generate Next Cycle Invoice',
+    `Generate customer draft invoice for contract ${order.value.documentNumber} and advance next invoice date?`,
+    async () => {
+      await salesApiService.generateSubscriptionInvoice(order.value!.id);
+      await loadOrder();
+    },
+  );
 }
 
 function handlePauseSub() {
   if (!order.value) return;
-  subConfirmTitle.value = 'Pause Subscription';
-  subConfirmMessage.value = 'Pause recurring contract ' + order.value.documentNumber + '? Automated invoicing will be stopped.';
-  subConfirmAction.value = async () => {
+  subConfirm.ask('Pause Subscription', `Pause recurring contract ${order.value.documentNumber}? Automated invoicing will be stopped.`, async () => {
     await salesApiService.pauseSubscription(order.value!.id);
     await loadOrder();
-  };
-  isSubConfirmOpen.value = true;
+  });
 }
 
 function handleResumeSub() {
   if (!order.value) return;
-  subConfirmTitle.value = 'Resume Subscription';
-  subConfirmMessage.value = 'Resume subscription ' + order.value.documentNumber + '? Recurring billing will reactivate.';
-  subConfirmAction.value = async () => {
+  subConfirm.ask('Resume Subscription', `Resume subscription ${order.value.documentNumber}? Recurring billing will reactivate.`, async () => {
     await salesApiService.resumeSubscription(order.value!.id);
     await loadOrder();
-  };
-  isSubConfirmOpen.value = true;
+  });
 }
 
 async function handleCloseSub() {
   if (!order.value) return;
-  const reasons = await salesApiService.getSubscriptionCloseReasons();
-  subCloseReasons.value = reasons.filter((r) => r.isActive);
-  if (subCloseReasons.value.length > 0) {
-    subCloseReasonId.value = subCloseReasons.value[0].id;
+  subCloseError.value = null;
+  try {
+    const reasons = await salesApiService.getSubscriptionCloseReasons();
+    subCloseReasons.value = reasons.filter((r) => r.isActive);
+  } catch (err: any) {
+    salesStore.error = err.message || 'The close reasons could not be loaded.';
+    return;
   }
+  subCloseReasonId.value = '';
   subCloseReasonDetail.value = '';
   isSubCloseDialogOpen.value = true;
 }
 
 async function executeSubClose() {
-  if (!order.value || !subCloseReasonId.value) return;
-  await salesApiService.closeSubscription(order.value.id, {
-    closeReasonId: subCloseReasonId.value,
-    closeReasonDetail: subCloseReasonDetail.value.trim() || undefined,
-  });
-  isSubCloseDialogOpen.value = false;
-  await loadOrder();
+  if (!order.value || !subCloseReasonId.value || isClosingSub.value) return;
+  isClosingSub.value = true;
+  subCloseError.value = null;
+  try {
+    await salesApiService.closeSubscription(order.value.id, {
+      closeReasonId: subCloseReasonId.value,
+      closeReasonDetail: subCloseReasonDetail.value.trim() || undefined,
+    });
+    isSubCloseDialogOpen.value = false;
+    await loadOrder();
+  } catch (err: any) {
+    subCloseError.value = err.message || 'The contract could not be closed.';
+  } finally {
+    isClosingSub.value = false;
+  }
 }
 
 function handleRenewSub() {
   if (!order.value) return;
-  subConfirmTitle.value = 'Renew Subscription';
-  subConfirmMessage.value = 'Create renewal quotation from parent contract ' + order.value.documentNumber + '?';
-  subConfirmAction.value = async () => {
+  subConfirm.ask('Renew Subscription', `Create renewal quotation from parent contract ${order.value.documentNumber}?`, async () => {
     const res = await salesApiService.renewSubscription(order.value!.id);
-    if (res?.id) {
-      workspaceStore.openTab({
-        moduleId: 'sales',
-        viewId: 'sales-order-detail',
-        recordId: res.id,
-        title: res.documentNumber,
-        path: '/sales/orders/' + res.id,
-      });
-      router.push('/sales/orders/' + res.id);
-    }
-  };
-  isSubConfirmOpen.value = true;
+    if (res?.id) openSales(`/sales/orders/${res.id}`, res.documentNumber, 'mdi-file-document-outline', 'order-detail', res.id);
+  });
+}
+
+// Duplicate and Delete (quotations and cancelled documents)
+const canCreate = computed(() => authStore.hasPermission('sales.create'));
+const isDeleteDialogOpen = ref(false);
+const isDeleting = ref(false);
+const deleteError = ref<string | null>(null);
+const tabBack = useTabBack();
+
+async function handleDuplicate() {
+  if (!order.value) return;
+  salesStore.error = null;
+  try {
+    const copy = await salesApiService.duplicateOrder(order.value.id);
+    if (copy.skippedRewards.length) salesStore.pendingNotice = `Not copied: ${copy.skippedRewards.join(', ')}.`;
+    openSales(`/sales/orders/${copy.id}`, copy.documentNumber, 'mdi-file-document-outline', 'order-detail', copy.id);
+  } catch (err: any) {
+    salesStore.error = err.message || 'The document could not be duplicated.';
+  }
+}
+
+function promptDelete() {
+  deleteError.value = null;
+  isDeleteDialogOpen.value = true;
+}
+
+async function executeDelete() {
+  if (!order.value || isDeleting.value) return;
+  isDeleting.value = true;
+  deleteError.value = null;
+  try {
+    await salesApiService.deleteOrder(order.value.id);
+    isDeleteDialogOpen.value = false;
+    salesStore.currentOrder = null;
+    tabBack(() => openSales('/sales/quotations', 'Quotations', 'mdi-file-document-edit-outline', 'quotations'));
+  } catch (err: any) {
+    deleteError.value = err.message || 'The document could not be deleted.';
+  } finally {
+    isDeleting.value = false;
+  }
 }
 
 const isQuotation = computed(() => order.value?.status === 'DRAFT' || order.value?.status === 'SENT');
+/** A cancelled document is still a sales order when it was confirmed first, otherwise it stays a quotation */
+const isOrderDocument = computed(() => order.value?.status === 'CONFIRMED' || (order.value?.status === 'CANCELLED' && !!order.value.confirmedAt));
 const headerSubtitle = computed(() =>
-  order.value ? `${isQuotation.value ? 'Quotation' : 'Sales order'} for ${order.value.customerName}` : '',
+  order.value ? `${isOrderDocument.value ? 'Sales order' : 'Quotation'} for ${order.value.customerName}` : '',
 );
 
 const SO_STEPS = [
@@ -444,14 +544,9 @@ const actions = computed<RecordAction[]>(() => {
   if (!o) return [];
   const list: RecordAction[] = [];
 
-  // Outbound Email (Phase 18.2)
+  // Odoo "Send": the primary action of a draft (emails the quotation, which then counts as sent)
   if (o.status !== 'CANCELLED') {
-    list.push({
-      id: 'email',
-      label: 'Send by email',
-      icon: 'mdi-email-outline',
-      onClick: openSendEmailDialog,
-    });
+    list.push({ id: 'email', label: 'Send', icon: 'mdi-email-outline', primary: o.status === 'DRAFT', onClick: openSendEmailDialog });
   }
 
   // WhatsApp Share (Phase 18.2)
@@ -465,7 +560,7 @@ const actions = computed<RecordAction[]>(() => {
   }
 
   if (canUpdate.value && o.status === 'DRAFT') {
-    list.push({ id: 'sent', label: 'Mark as sent', icon: 'mdi-send-outline', primary: true, loading: salesStore.isLoading, onClick: handleMarkAsSent });
+    list.push({ id: 'sent', label: 'Mark as sent', icon: 'mdi-send-outline', secondary: true, loading: salesStore.isLoading, onClick: handleMarkAsSent });
   }
   if (canConfirm.value && isQuotation.value) {
     list.push({ id: 'confirm', label: 'Confirm', icon: 'mdi-check-decagram-outline', primary: o.status === 'SENT', onClick: promptConfirmOrder });
@@ -478,7 +573,7 @@ const actions = computed<RecordAction[]>(() => {
   // Print PDF (Odoo 19 Print -> Quotation / Order)
   list.push({
     id: 'pdf',
-    label: isQuotation.value ? 'Print quotation (PDF)' : 'Print order (PDF)',
+    label: isOrderDocument.value ? 'Print order (PDF)' : 'Print quotation (PDF)',
     icon: 'mdi-printer-outline',
     secondary: true,
     onClick: printDocumentPdf,
@@ -493,8 +588,8 @@ const actions = computed<RecordAction[]>(() => {
     }
   }
 
-  // Set to Quotation (Phase 18.2) - Moved to More dropdown
-  if (canUpdate.value && (o.status === 'CONFIRMED' || o.status === 'CANCELLED')) {
+  // Odoo 19 offers Set to Quotation on a cancelled document only (the API refuses any other status but a confirmed order)
+  if (canUpdate.value && o.status === 'CANCELLED') {
     list.push({ id: 'set-to-quotation', label: 'Set to quotation', icon: 'mdi-undo-variant', secondary: true, onClick: promptSetToQuotation });
   }
 
@@ -503,8 +598,13 @@ const actions = computed<RecordAction[]>(() => {
     list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', onClick: navigateToEdit });
   }
 
+  if (canCreate.value) list.push({ id: 'duplicate', label: 'Duplicate', icon: 'mdi-content-copy', secondary: true, onClick: handleDuplicate });
+
   if (canCancel.value && o.status !== 'CANCELLED' && !o.isLocked) {
     list.push({ id: 'cancel', label: 'Cancel order', icon: 'mdi-cancel', danger: true, onClick: promptCancelOrder });
+  }
+  if (canCancel.value && (o.status === 'DRAFT' || o.status === 'CANCELLED')) {
+    list.push({ id: 'delete', label: 'Delete', icon: 'mdi-delete-outline', danger: true, onClick: promptDelete });
   }
   return list;
 });
@@ -534,7 +634,9 @@ const actions = computed<RecordAction[]>(() => {
       <v-alert v-if="order.status === 'CANCELLED'" type="error" variant="tonal" density="compact" class="mb-4">
         This document was cancelled{{ order.cancelReason ? `: ${order.cancelReason}` : '.' }}
       </v-alert>
+      <v-alert v-if="notice" type="info" variant="tonal" density="compact" closable class="mb-4" @click:close="notice = null">{{ notice }}</v-alert>
       <v-alert v-if="salesStore.error" type="error" variant="tonal" density="compact" class="mb-4">{{ salesStore.error }}</v-alert>
+      <v-alert v-if="subConfirm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="subConfirm.clearError">{{ subConfirm.error.value }}</v-alert>
       <v-alert v-if="stock.error.value" type="warning" variant="tonal" density="compact" class="mb-4">{{ stock.error.value }}</v-alert>
 
 
@@ -546,20 +648,20 @@ const actions = computed<RecordAction[]>(() => {
             <div class="sub-banner-title">
               Recurring Subscription Contract
               <span class="sub-plan-badge ml-2">{{ order.subscriptionPlan?.name || order.subscriptionPlanName || 'Plan' }}</span>
-              <span class="sub-state-badge ml-1" :class="'sub-state-' + (order.subscriptionState || 'draft').toLowerCase()">
-                {{ order.subscriptionState || 'DRAFT' }}
-              </span>
+              <ErpStatusChip class="ml-2" v-bind="subscriptionStateChip(order.subscriptionState)" />
             </div>
             <div class="sub-banner-meta">
-              <span>MRR: <strong class="wp-num">{{ formatIdr(order.recurringMonthly) }}</strong></span>
-              <span class="dot-sep">•</span>
-              <span>Next Invoice: <strong class="wp-num">{{ formatDate(order.nextInvoiceDate) }}</strong></span>
-              <template v-if="order.subscriptionParentId">
+              <template v-if="order.subscriptionState !== 'CLOSED'">
+                <span>MRR: <strong class="wp-num">{{ formatIdr(order.recurringMonthly) }}</strong></span>
                 <span class="dot-sep">•</span>
+                <span>Next Invoice: <strong class="wp-num">{{ formatDate(order.nextInvoiceDate) }}</strong></span>
+              </template>
+              <template v-if="order.subscriptionParentId">
+                <span v-if="order.subscriptionState !== 'CLOSED'" class="dot-sep">•</span>
                 <span>Renewed contract</span>
               </template>
               <template v-if="order.closeReasonName">
-                <span class="dot-sep">•</span>
+                <span v-if="order.subscriptionState !== 'CLOSED' || order.subscriptionParentId" class="dot-sep">•</span>
                 <span>Close Reason: <strong>{{ order.closeReasonName }}</strong></span>
               </template>
             </div>
@@ -665,6 +767,10 @@ const actions = computed<RecordAction[]>(() => {
                 <span v-else class="text-caption text-muted">Nothing to invoice</span>
               </dd>
             </div>
+            <div v-if="order.status === 'CONFIRMED' && order.deliveryStatus">
+              <dt>Delivery status</dt>
+              <dd><ErpStatusChip v-bind="deliveryStatusChip(order.deliveryStatus)" /></dd>
+            </div>
             <div v-if="order.isLocked">
               <dt>Order lock</dt>
               <dd>
@@ -701,7 +807,18 @@ const actions = computed<RecordAction[]>(() => {
           <!-- Tab 1: Order Lines -->
           <v-window-item value="lines">
             <section class="wp-doc-section" aria-labelledby="so-lines">
-              <SalesOrderLines :model-value="readonlyLines" :analytic-accounts="analytic.accounts.value" readonly />
+              <div v-if="canUsePromotions" class="promo-bar">
+                <v-btn variant="tonal" color="primary" size="small" class="text-none" prepend-icon="mdi-ticket-percent-outline" @click="isPromotionsOpen = true">Promotions</v-btn>
+              </div>
+              <v-alert v-if="rewardError" type="error" variant="tonal" density="compact" class="mb-3" closable @click:close="rewardError = null">{{ rewardError }}</v-alert>
+              <SalesOrderLines
+                :model-value="readonlyLines"
+                :analytic-accounts="analytic.accounts.value"
+                :show-delivery="order.status === 'CONFIRMED'"
+                :rewards-removable="canUsePromotions"
+                readonly
+                @remove-reward="removeReward"
+              />
               <dl class="doc-totals">
                 <div><dt>Subtotal</dt><dd>{{ formatIdr(order.subtotal) }}</dd></div>
                 <div v-if="Number(order.discountTotal)"><dt>Discount</dt><dd>− {{ formatIdr(order.discountTotal) }}</dd></div>
@@ -989,6 +1106,7 @@ const actions = computed<RecordAction[]>(() => {
           </v-card-subtitle>
 
           <v-card-text class="pt-3">
+            <v-alert v-if="waError" type="error" variant="tonal" density="compact" class="mb-3">{{ waError }}</v-alert>
             <div class="mb-3">
               <label class="wp-label">Customer Phone</label>
               <v-text-field
@@ -1037,6 +1155,8 @@ const actions = computed<RecordAction[]>(() => {
                 elevation="0"
                 class="text-none"
                 prepend-icon="mdi-whatsapp"
+                :disabled="!waShareUrl"
+                :loading="isLoadingWhatsApp"
                 @click="openWhatsAppShareUrl"
               >
                 Open WhatsApp
@@ -1045,6 +1165,8 @@ const actions = computed<RecordAction[]>(() => {
           </v-card-actions>
         </v-card>
       </v-dialog>
+
+      <PromotionsDialog v-if="canUsePromotions" v-model="isPromotionsOpen" :order-id="order.id" :document-number="order.documentNumber" @applied="takeServerOrder" />
 
       <!-- Set to Quotation Confirm Dialog -->
       <ConfirmDialog
@@ -1060,13 +1182,14 @@ const actions = computed<RecordAction[]>(() => {
     </template>
 
     <!-- Subscription Dialogs -->
-    <v-dialog v-model="isSubCloseDialogOpen" max-width="480px">
+    <v-dialog v-model="isSubCloseDialogOpen" max-width="480px" :persistent="isClosingSub">
       <v-card class="close-dialog-card">
         <v-card-title class="dialog-title">Close Subscription (Churn)</v-card-title>
         <v-card-text class="dialog-body">
           <p class="dialog-desc">
             Closing this subscription marks the contract as ended and cancels future automated cycle invoices.
           </p>
+          <v-alert v-if="subCloseError" type="error" variant="tonal" density="compact" class="mb-3">{{ subCloseError }}</v-alert>
           <v-select
             v-model="subCloseReasonId"
             label="Close Reason *"
@@ -1087,24 +1210,45 @@ const actions = computed<RecordAction[]>(() => {
           />
         </v-card-text>
         <v-card-actions class="dialog-actions">
-          <v-btn variant="text" class="text-none" @click="isSubCloseDialogOpen = false">Cancel</v-btn>
-          <v-btn color="error" variant="flat" class="text-none" :disabled="!subCloseReasonId" @click="executeSubClose">Confirm Close</v-btn>
+          <v-btn variant="text" class="text-none" :disabled="isClosingSub" @click="isSubCloseDialogOpen = false">Cancel</v-btn>
+          <v-btn color="error" variant="flat" class="text-none" :disabled="!subCloseReasonId" :loading="isClosingSub" @click="executeSubClose">Confirm Close</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
     <ConfirmDialog
-      v-model="isSubConfirmOpen"
-      :title="subConfirmTitle"
-      :message="subConfirmMessage"
+      v-model="subConfirm.open.value"
+      :title="subConfirm.title.value"
+      :message="subConfirm.message.value"
       confirm-text="Proceed"
       cancel-text="Cancel"
-      @confirm="subConfirmAction"
+      :loading="subConfirm.busy.value"
+      @confirm="subConfirm.confirm"
     />
+
+    <ConfirmDialog
+      v-model="isDeleteDialogOpen"
+      title="Delete this document?"
+      :message="`${order?.documentNumber ?? 'The document'} will be permanently deleted. This cannot be undone.`"
+      confirm-text="Delete"
+      color="error"
+      icon="mdi-delete-outline"
+      :loading="isDeleting"
+      @confirm="executeDelete"
+    >
+      <v-alert v-if="deleteError" type="error" variant="tonal" density="compact" class="mt-3">{{ deleteError }}</v-alert>
+    </ConfirmDialog>
   </div>
 </template>
 
 <style scoped>
+.promo-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
 .span-2 {
   grid-column: span 2;
 }
@@ -1222,39 +1366,6 @@ const actions = computed<RecordAction[]>(() => {
   background: var(--erp-surface-secondary, #f1f5f9);
   color: var(--erp-text-primary, #0f172a);
   border-radius: 4px;
-}
-
-.sub-state-badge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
-.sub-state-in_progress {
-  background-color: #ecfdf5;
-  color: #065f46;
-  border: 1px solid #a7f3d0;
-}
-
-.sub-state-paused {
-  background-color: #fffbeb;
-  color: #92400e;
-  border: 1px solid #fde68a;
-}
-
-.sub-state-closed {
-  background-color: #f8fafc;
-  color: #475569;
-  border: 1px solid #cbd5e1;
-}
-
-.sub-state-draft {
-  background-color: #f1f5f9;
-  color: #334155;
-  border: 1px solid #cbd5e1;
 }
 
 .sub-banner-meta {

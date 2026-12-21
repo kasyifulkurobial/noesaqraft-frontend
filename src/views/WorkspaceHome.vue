@@ -330,7 +330,7 @@ onUnmounted(() => {
   height: 42px;
   padding: 0 14px;
   background-color: var(--erp-surface);
-  border: 1.5px solid var(--erp-border);
+  border: 1px solid var(--erp-border);
   border-radius: var(--erp-radius-lg);
   box-shadow: var(--erp-shadow-sm);
   transition: all 0.15s ease;

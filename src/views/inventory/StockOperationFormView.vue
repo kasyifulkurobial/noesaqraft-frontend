@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { todayIso } from '@/lib/date';
 import { computed, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useTabBack } from '@/composables/useTabNavigation';
 import type {
@@ -45,7 +47,7 @@ const meta = computed(() => OPERATION_TYPE_META[type.value]);
 const sourceLocationId = ref<string | null>(null);
 const destinationLocationId = ref<string | null>(null);
 const partnerId = ref<string | null>(null);
-const scheduledDate = ref(new Date().toISOString().slice(0, 10));
+const scheduledDate = ref(todayIso());
 const adjustmentReason = ref<StockAdjustmentReason | null>(null);
 const notes = ref('');
 const lines = ref<EditableOperationLine[]>([{ key: 1, productId: null, uomId: null, quantity: null }]);
@@ -72,6 +74,8 @@ const showPartner = computed(
 const reasonOptions = (Object.keys(ADJUSTMENT_REASON_LABELS) as StockAdjustmentReason[]).map((r) => ({ value: r, title: ADJUSTMENT_REASON_LABELS[r] }));
 const partnerOptions = computed(() => partners.value.map((c) => ({ value: c.id, title: c.name })));
 const getPartnerName = (id: string | null) => partnerOptions.value.find((c) => c.value === id)?.title || existing.value?.partnerName;
+
+useRecordTitle(() => isEdit.value && existing.value ? `Edit ${existing.value.documentNumber}` : undefined);
 
 onMounted(async () => {
   await lookups.load();

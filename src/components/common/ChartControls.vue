@@ -99,8 +99,7 @@ function toggleSort(next: 'desc' | 'asc') {
 }
 .chart-controls .chart-btn.v-btn {
   height: var(--chart-ctl-h);
-  /* Same line as the Show field: Vuetify outlines are the text colour at 38% */
-  border: 1px solid color-mix(in srgb, var(--erp-text-primary) 38%, transparent);
+  border: 1px solid var(--erp-border-control);
   background-color: var(--erp-surface);
   color: var(--erp-text-secondary);
   text-transform: none;

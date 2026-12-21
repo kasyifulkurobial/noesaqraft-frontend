@@ -1,355 +1,349 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import {
-  computePaymentSchedule,
-  type CreatePaymentTermLineDto,
-  type PaymentTermDto,
-  type PaymentTermValueType,
-} from '@nusa-erp/core-manifest';
+import { todayIso } from '@/lib/date';
+import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
+import { computePaymentSchedule, type PaymentTermValueType } from '@nusa-erp/core-manifest';
 import { paymentTermsApi } from '@/features/invoicing/payment-terms.api';
-import { useWorkspaceStore } from '@/stores/workspace';
-import { useLeaveGuard } from '@/composables/useLeaveGuard';
-import { useTabBack } from '@/composables/useTabNavigation';
 import { useAuthStore } from '@/stores/auth';
-import PageHeader from '@/components/common/PageHeader.vue';
-import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import { useRecordForm } from '@/composables/useRecordForm';
+import { useRecordTitle } from '@/composables/useRecordTitle';
+import RecordHeader from '@/components/common/RecordHeader.vue';
+import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
+import MoneyField from '@/components/common/MoneyField.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
 
-const route = useRoute();
-const router = useRouter();
-const workspace = useWorkspaceStore();
-const tabBack = useTabBack();
-const auth = useAuthStore();
-const canManage = computed(() => auth.hasPermission('invoicing.manage'));
-
-const id = computed(() => route.params.id as string | undefined);
-const isEdit = computed(() => Boolean(id.value));
-
-const name = ref('');
-const note = ref('');
-const sequence = ref(10);
-const isActive = ref(true);
+const LIST_PATH = '/invoicing/payment-terms';
+const MAX_DAYS = 3650;
+const SAMPLE_AMOUNT = 10_000_000;
 
 interface EditableLine {
-  id?: string;
+  key: number;
   valueType: PaymentTermValueType;
-  value: number;
-  days: number;
+  value: number | null;
+  days: number | null;
   endOfMonth: boolean;
-  sequence: number;
-}
-
-const lines = ref<EditableLine[]>([
-  { valueType: 'BALANCE', value: 100, days: 0, endOfMonth: false, sequence: 10 },
-]);
-
-const loading = ref(false);
-const saving = ref(false);
-const error = ref<string | null>(null);
-const isDirty = ref(false);
-const discardOpen = ref(false);
-
-const leaveGuard = useLeaveGuard(isDirty, discardOpen);
-
-watch([name, note, sequence, isActive, lines], () => {
-  isDirty.value = true;
-}, { deep: true });
-
-function handleCancel() {
-  if (isDirty.value) {
-    discardOpen.value = true;
-  } else {
-    navigateBack();
-  }
-}
-
-function confirmDiscard() {
-  isDirty.value = false;
-  discardOpen.value = false;
-  if (leaveGuard.leave()) return;
-  navigateBack();
 }
 
 const valueTypeOptions = [
   { value: 'PERCENT', title: 'Percent (%)' },
-  { value: 'FIXED', title: 'Fixed Amount (IDR)' },
-  { value: 'BALANCE', title: 'Balance / Remainder' },
+  { value: 'FIXED', title: 'Fixed amount (IDR)' },
+  { value: 'BALANCE', title: 'Balance / remainder' },
 ];
 
-function addLine() {
-  const nextSeq = (lines.value.length + 1) * 10;
-  lines.value.push({
-    valueType: 'BALANCE',
-    value: 0,
-    days: 30,
-    endOfMonth: false,
-    sequence: nextSeq,
-  });
-}
+const route = useRoute();
+const auth = useAuthStore();
+const id = computed(() => route.params.id as string | undefined);
+const isEdit = computed(() => Boolean(id.value));
+const canManage = computed(() => auth.hasPermission('invoicing.manage') || auth.hasPermission('sales.manage'));
 
-function removeLine(idx: number) {
-  if (lines.value.length <= 1) return;
-  lines.value.splice(idx, 1);
-}
+let nextKey = 1;
+const newLine = (valueType: PaymentTermValueType, value: number | null, days: number): EditableLine => ({ key: nextKey++, valueType, value, days, endOfMonth: false });
 
-// Live schedule preview for an example Rp10.000.000 invoice
+const form = ref({
+  name: '',
+  note: '',
+  sequence: 10 as number | null,
+  isActive: true,
+  lines: [newLine('BALANCE', 0, 0)],
+});
+const savedName = ref('');
+const loading = ref(true);
+const loadError = ref<string | null>(null);
+const showErrors = ref(false);
+
+const isWhole = (n: number | null, min: number, max: number) => n !== null && Number.isInteger(n) && n >= min && n <= max;
+
+const fieldErrors = computed(() => {
+  const name = form.value.name.trim();
+  return {
+    name: !name ? 'Enter the payment term name' : name.length > 120 ? 'The name can have at most 120 characters' : '',
+    sequence: isWhole(form.value.sequence, 0, 9999) ? '' : 'Enter a whole number, 0 or more',
+  };
+});
+
+/** Shown under the lines table and blocks Save: the schedule must be complete and add up. */
+const linesProblem = computed(() => {
+  const lines = form.value.lines;
+  if (!lines.length) return 'Add at least one installment line.';
+  let percentTotal = 0;
+  for (const [i, l] of lines.entries()) {
+    const row = `Line ${i + 1}: `;
+    if (!isWhole(l.days, 0, MAX_DAYS)) return `${row}due days must be a whole number from 0 to ${MAX_DAYS}.`;
+    if (l.valueType === 'BALANCE' && i !== lines.length - 1) return `${row}the Balance line must be the last line.`;
+    if (l.valueType === 'PERCENT') {
+      if (l.value === null || l.value < 0 || l.value > 100) return `${row}a percent must be between 0 and 100.`;
+      percentTotal += l.value;
+    }
+    if (l.valueType === 'FIXED' && (l.value === null || l.value < 0)) return `${row}enter a fixed amount of 0 or more.`;
+  }
+  const rounded = Math.round(percentTotal * 10000) / 10000;
+  if (rounded > 100) return `The percent lines add up to ${rounded}%, which is more than 100%.`;
+  if (lines[lines.length - 1]!.valueType !== 'BALANCE' && rounded !== 100) {
+    return `End the term with a Balance line, or make the percent lines add up to exactly 100% (now ${rounded}%).`;
+  }
+  return '';
+});
+
 const previewSchedule = computed(() => {
+  if (linesProblem.value) return [];
   try {
-    return computePaymentSchedule({ lines: lines.value }, 10_000_000, new Date().toISOString().split('T')[0]!);
+    const lines = form.value.lines.map((l, i) => ({ valueType: l.valueType, value: l.value ?? 0, days: l.days ?? 0, endOfMonth: l.endOfMonth, sequence: (i + 1) * 10 }));
+    return [...computePaymentSchedule({ lines }, SAMPLE_AMOUNT, todayIso())].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   } catch {
     return [];
   }
 });
 
+const recordForm = useRecordForm(form, {
+  listPath: LIST_PATH,
+  recordPath: (rid) => `${LIST_PATH}/${rid}`,
+  canManage,
+  isEdit,
+  save,
+});
+
+useRecordTitle(() => savedName.value, true);
+
+function addLine() {
+  const lines = form.value.lines;
+  // A new installment goes before the closing Balance line, which has to stay last
+  const at = lines[lines.length - 1]?.valueType === 'BALANCE' ? lines.length - 1 : lines.length;
+  lines.splice(at, 0, newLine('PERCENT', 50, 30));
+}
+
+function removeLine(index: number) {
+  form.value.lines.splice(index, 1);
+}
+
 onMounted(async () => {
-  if (!isEdit.value) return;
-  loading.value = true;
   try {
-    const term = await paymentTermsApi.get(id.value!);
-    name.value = term.name;
-    note.value = term.note || '';
-    sequence.value = term.sequence;
-    isActive.value = term.isActive;
-    lines.value = (term.lines || []).map((l) => ({
-      id: l.id,
-      valueType: l.valueType,
-      value: parseFloat(l.value) || 0,
-      days: l.days,
-      endOfMonth: l.endOfMonth,
-      sequence: l.sequence,
-    }));
-    isDirty.value = false;
-  } catch (err: any) {
-    error.value = err?.message || 'Failed to load payment term';
+    if (id.value) {
+      const term = await paymentTermsApi.get(id.value);
+      savedName.value = term.name;
+      form.value = {
+        name: term.name,
+        note: term.note ?? '',
+        sequence: term.sequence,
+        isActive: term.isActive,
+        lines: (term.lines ?? []).map((l) => ({ key: nextKey++, valueType: l.valueType, value: parseFloat(l.value) || 0, days: l.days, endOfMonth: l.endOfMonth })),
+      };
+      recordForm.markClean();
+    }
+  } catch (err) {
+    loadError.value = err instanceof Error ? err.message : 'The payment term could not be loaded';
   } finally {
     loading.value = false;
   }
 });
 
-function navigateBack() {
-  const own = isEdit.value ? `invoicing:payment-term-detail:${id.value}` : 'invoicing:payment-term-new';
-  tabBack(() => {
-    router.push('/invoicing/payment-terms');
-    workspace.closeTab(own);
+async function save() {
+  showErrors.value = true;
+  if (Object.values(fieldErrors.value).some(Boolean) || linesProblem.value) return;
+  const f = form.value;
+  const payload = {
+    name: f.name.trim(),
+    note: f.note.trim() || null,
+    sequence: f.sequence ?? 0,
+    isActive: f.isActive,
+    lines: f.lines.map((l, i) => ({
+      valueType: l.valueType,
+      value: l.valueType === 'BALANCE' ? 0 : l.value ?? 0,
+      days: l.days ?? 0,
+      endOfMonth: l.endOfMonth,
+      sequence: (i + 1) * 10,
+    })),
+  };
+  await recordForm.commit(async () => {
+    const saved = isEdit.value ? await paymentTermsApi.update(id.value!, payload) : await paymentTermsApi.create(payload);
+    savedName.value = saved.name;
+    return { id: saved.id, title: saved.name };
   });
 }
 
-async function save() {
-  if (!canManage.value) {
-    error.value = 'You do not have permission to change payment terms';
-    return;
-  }
-  if (!name.value.trim()) {
-    error.value = 'Please provide a payment term name';
-    return;
-  }
-  if (!lines.value.length) {
-    error.value = 'At least one installment line is required';
-    return;
-  }
-
-  saving.value = true;
-  error.value = null;
-
-  const payload = {
-    name: name.value.trim(),
-    note: note.value.trim() || null,
-    sequence: sequence.value,
-    isActive: isActive.value,
-    lines: lines.value.map((l, idx) => ({
-      valueType: l.valueType,
-      value: l.value,
-      days: l.days,
-      endOfMonth: l.endOfMonth,
-      sequence: (idx + 1) * 10,
-    })),
-  };
-
-  try {
-    if (isEdit.value) {
-      await paymentTermsApi.update(id.value!, payload);
-    } else {
-      await paymentTermsApi.create(payload);
-    }
-    isDirty.value = false;
-    navigateBack();
-  } catch (err: any) {
-    error.value = err?.message || 'Failed to save payment term';
-  } finally {
-    saving.value = false;
-  }
-}
+const formatMoney = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
 </script>
 
 <template>
-  <div class="wp-page">
-    <PageHeader
-      :title="isEdit ? `Edit: ${name || 'Payment Term'}` : 'New Payment Term'"
-      subtitle="Define net payment days, upfront down payments, and installment breakdowns"
-    >
-      <template #actions>
-        <v-btn variant="outlined" :disabled="saving" @click="handleCancel">
-          Cancel
-        </v-btn>
-        <v-btn v-if="canManage" color="primary" variant="flat" prepend-icon="mdi-check" :loading="saving" @click="save">
-          Save Term
-        </v-btn>
-      </template>
-    </PageHeader>
+  <div class="wp-page pa-4 pa-md-6">
+    <LoadingState v-if="loading" :rows="3" :columns="3" />
+    <EmptyState v-else-if="loadError" icon="mdi-alert-circle-outline" title="The payment term could not be loaded" :description="loadError" />
 
-    <LoadingState v-if="loading" :rows="4" :columns="3" />
+    <template v-else>
+      <RecordHeader
+        :title="isEdit ? savedName : 'New payment term'"
+        :subtitle="isEdit ? undefined : 'Net days, down payments and installment breakdowns for quotations and invoices.'"
+        :actions="recordForm.actions.value"
+      />
 
-    <div v-else class="form-container">
-      <v-alert v-if="error" type="error" density="compact" class="mb-4" closable @click:close="error = null">
-        {{ error }}
+      <v-alert v-if="recordForm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="recordForm.error.value = null">
+        {{ recordForm.error.value }}
       </v-alert>
 
       <v-card variant="outlined" class="pa-4 mb-4">
-        <h3 class="text-subtitle-1 font-weight-bold mb-3">General Information</h3>
-        <v-row dense>
-          <v-col cols="12" md="6">
-            <v-text-field
-              v-model="name"
-              label="Payment Term Name *"
-              placeholder="e.g. 30 Days Net, 50% DP - 50% Final"
-              variant="outlined"
-              density="compact"
-            />
-          </v-col>
-          <v-col cols="12" md="3">
-            <v-text-field
-              v-model.number="sequence"
-              label="Sequence"
-              type="number"
-              variant="outlined"
-              density="compact"
-            />
-          </v-col>
-          <v-col cols="12" md="3" class="d-flex align-center">
-            <v-switch v-model="isActive" label="Active" color="primary" density="compact" hide-details />
-          </v-col>
-          <v-col cols="12">
-            <v-textarea
-              v-model="note"
-              label="Customer Description / Invoice Note"
-              placeholder="Terms printed or displayed on customer quotations and invoices..."
-              variant="outlined"
-              density="compact"
-              rows="2"
-            />
-          </v-col>
-        </v-row>
+        <h2 class="wp-section-title">General information</h2>
+        <div class="wp-form-grid">
+          <v-text-field
+            v-model="form.name"
+            label="Payment term name *"
+            placeholder="e.g. 30 days net, 50% down payment, 50% on delivery"
+            variant="outlined"
+            density="comfortable"
+            maxlength="120"
+            :error-messages="showErrors ? fieldErrors.name : ''"
+            :disabled="!canManage"
+          />
+          <v-text-field
+            v-model.number="form.sequence"
+            label="Sequence"
+            type="number"
+            min="0"
+            step="1"
+            variant="outlined"
+            density="comfortable"
+            :error-messages="showErrors ? fieldErrors.sequence : ''"
+            :disabled="!canManage"
+          />
+          <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details :disabled="!canManage" />
+        </div>
+        <v-textarea
+          v-model="form.note"
+          label="Description on quotations and invoices"
+          placeholder="Text shown to the customer with this payment term"
+          variant="outlined"
+          density="comfortable"
+          rows="2"
+          class="mt-3"
+          :disabled="!canManage"
+        />
       </v-card>
 
-      <!-- Terms Lines -->
       <v-card variant="outlined" class="pa-4 mb-4">
         <div class="d-flex align-center justify-space-between mb-3">
           <div>
-            <h3 class="text-subtitle-1 font-weight-bold">Due Terms & Installments</h3>
-            <span class="text-caption text-muted">Configure the calculation rules and schedule days</span>
+            <h2 class="wp-section-title mb-0">Due terms and installments</h2>
+            <p class="wp-hint">Lines are applied in order; the term ends with a Balance line or percent lines that add up to 100%.</p>
           </div>
-          <v-btn variant="outlined" size="small" prepend-icon="mdi-plus" @click="addLine">
-            Add Installment Line
-          </v-btn>
+          <v-btn v-if="canManage" variant="outlined" size="small" class="text-none" prepend-icon="mdi-plus" @click="addLine">Add installment</v-btn>
         </div>
 
-        <v-table density="compact" class="wp-table mb-4">
-          <thead>
-            <tr>
-              <th style="width: 25%">Calculation Type</th>
-              <th style="width: 20%">Value</th>
-              <th style="width: 20%">Due In (Days)</th>
-              <th style="width: 25%">End of Month</th>
-              <th style="width: 10%">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(line, idx) in lines" :key="idx">
-              <td>
-                <v-select
-                  v-model="line.valueType"
-                  :items="valueTypeOptions"
-                  variant="outlined"
-                  density="compact"
-                  hide-details
-                />
-              </td>
-              <td>
-                <v-text-field
-                  v-if="line.valueType !== 'BALANCE'"
-                  v-model.number="line.value"
-                  type="number"
-                  variant="outlined"
-                  density="compact"
-                  hide-details
-                />
-                <span v-else class="text-caption text-muted">Remaining Balance</span>
-              </td>
-              <td>
-                <v-text-field
-                  v-model.number="line.days"
-                  type="number"
-                  variant="outlined"
-                  density="compact"
-                  hide-details
-                  suffix="days"
-                />
-              </td>
-              <td>
-                <v-checkbox
-                  v-model="line.endOfMonth"
-                  label="End of Month"
-                  density="compact"
-                  hide-details
-                />
-              </td>
-              <td>
-                <v-btn
-                  icon="mdi-delete-outline"
-                  size="small"
-                  variant="text"
-                  color="error"
-                  :disabled="lines.length <= 1"
-                  title="Remove line"
-                  @click="removeLine(idx)"
-                />
-              </td>
-            </tr>
-          </tbody>
-        </v-table>
+        <div class="wp-table-scroll">
+          <v-table class="wp-table editor">
+            <thead>
+              <tr>
+                <th style="width: 24%">Calculation</th>
+                <th style="width: 22%">Value</th>
+                <th style="width: 20%">Due in</th>
+                <th style="width: 24%">End of month</th>
+                <th style="width: 10%"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(line, idx) in form.lines" :key="line.key">
+                <td>
+                  <v-select v-model="line.valueType" :items="valueTypeOptions" variant="outlined" density="compact" hide-details aria-label="Calculation" :disabled="!canManage" />
+                </td>
+                <td>
+                  <v-text-field
+                    v-if="line.valueType === 'PERCENT'"
+                    v-model.number="line.value"
+                    type="number"
+                    min="0"
+                    max="100"
+                    suffix="%"
+                    variant="outlined"
+                    density="compact"
+                    hide-details
+                    aria-label="Percent"
+                    :disabled="!canManage"
+                  />
+                  <MoneyField v-else-if="line.valueType === 'FIXED'" v-model="line.value" variant="outlined" density="compact" hide-details aria-label="Fixed amount" :disabled="!canManage" />
+                  <span v-else class="wp-muted">Remaining balance</span>
+                </td>
+                <td>
+                  <v-text-field
+                    v-model.number="line.days"
+                    type="number"
+                    min="0"
+                    :max="MAX_DAYS"
+                    step="1"
+                    suffix="days"
+                    variant="outlined"
+                    density="compact"
+                    hide-details
+                    aria-label="Due in days"
+                    :disabled="!canManage"
+                  />
+                </td>
+                <td>
+                  <v-checkbox v-model="line.endOfMonth" label="End of month" density="compact" hide-details :disabled="!canManage" />
+                </td>
+                <td>
+                  <v-btn
+                    v-if="canManage"
+                    icon="mdi-close"
+                    size="small"
+                    variant="text"
+                    :disabled="form.lines.length <= 1"
+                    aria-label="Remove line"
+                    @click="removeLine(idx)"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </v-table>
+        </div>
 
-        <!-- Live Example Calculation -->
-        <div class="pa-3 rounded bg-grey-lighten-4">
-          <div class="text-caption font-weight-bold mb-1">Example Calculation (Sample Invoice: Rp 10.000.000,00)</div>
-          <div v-for="item in previewSchedule" :key="item.sequence" class="text-caption d-flex justify-space-between py-1">
-            <span>Installment #{{ item.sequence }} (Due: {{ item.dueDate }})</span>
-            <span class="font-weight-medium">Rp {{ item.amount.toLocaleString('id-ID') }} ({{ item.percentage }}%)</span>
+        <p v-if="linesProblem" class="lines-problem mt-3" role="alert">
+          <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />{{ linesProblem }}
+        </p>
+
+        <div v-if="previewSchedule.length" class="preview mt-4">
+          <div class="wp-section-title mb-2">Example: invoice of {{ formatMoney(SAMPLE_AMOUNT) }}</div>
+          <div v-for="(item, i) in previewSchedule" :key="item.sequence" class="d-flex justify-space-between py-1 wp-muted">
+            <span>Installment {{ i + 1 }}, due {{ item.dueDate }}</span>
+            <span class="wp-num">{{ formatMoney(item.amount) }} ({{ item.percentage }}%)</span>
           </div>
         </div>
       </v-card>
-    </div>
+    </template>
 
-    <ConfirmDialog
-      v-model="discardOpen"
-      title="Discard Changes"
-      message="You have unsaved changes. Are you sure you want to discard them?"
-      confirm-text="Discard"
-      color="warning"
-      @confirm="confirmDiscard"
+    <RecordFormDialogs
+      v-model:discard-open="recordForm.discardOpen.value"
+      v-model:delete-open="recordForm.deleteOpen.value"
+      v-model:notice="recordForm.notice.value"
+      :deleting="recordForm.deleting.value"
+      :delete-message="`Delete the payment term &quot;${savedName}&quot;? This cannot be undone.`"
+      @confirm-discard="recordForm.confirmDiscard"
+      @confirm-delete="recordForm.erase(() => paymentTermsApi.delete(id!))"
     />
   </div>
 </template>
 
 <style scoped>
-.wp-page {
-  padding: 16px 24px;
+.editor {
+  --wp-min-width: 640px;
+  --wp-th-pad: 6px 8px;
+  --wp-td-pad: 6px 8px;
 }
-.form-container {
-  width: 100%;
+.lines-problem {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: 13px;
+  color: var(--erp-status-error);
 }
-.wp-table {
-  border: 1px solid var(--erp-border);
+.preview {
+  padding: 12px;
+  background-color: var(--erp-surface-raised);
   border-radius: var(--erp-radius-md);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
 }
 </style>

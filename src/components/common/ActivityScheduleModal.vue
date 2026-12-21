@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { addDaysIso } from '@/lib/date';
 import { ref, computed, watch, onMounted } from 'vue';
 import { collaborationApi } from '@/features/collaboration/api';
 import { commercialApi } from '@/features/commercial/api';
@@ -34,9 +35,7 @@ const errorMessage = ref('');
 const selectedType = computed(() => activityTypes.value.find((t) => t.id === selectedTypeId.value));
 
 function computeInitialDueDate(delayDays: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + delayDays);
-  return d.toISOString().slice(0, 10);
+  return addDaysIso(delayDays);
 }
 
 async function loadData() {
@@ -285,7 +284,7 @@ onMounted(() => {
 }
 
 .action-btn-cancel {
-  border-color: #BFC9DA !important;
+  border-color: var(--erp-border-control) !important;
   color: var(--erp-text-primary, #1A202C) !important;
   text-transform: none !important;
   font-weight: 600;

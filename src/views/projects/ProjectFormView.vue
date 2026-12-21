@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { CompanyUserDto, ContactListItemDto, ProjectDetailDto, ProjectStatus } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -41,6 +42,8 @@ const isDirty = ref(false);
 const ready = ref(false);
 const discardOpen = ref(false);
 const leaveGuard = useLeaveGuard(isDirty, discardOpen);
+
+useRecordTitle(() => existing.value ? `Edit ${existing.value.number}` : undefined);
 
 onMounted(async () => {
   try {

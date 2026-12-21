@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { todayIso } from '@/lib/date';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import {
   LANDED_COST_SPLIT_LABELS,
   type LandedCostDetailDto,
@@ -41,7 +43,7 @@ const isNew = computed(() => !id.value);
 const canManage = computed(() => auth.hasPermission('inventory.landed-costs.manage'));
 
 const cost = ref<LandedCostDetailDto | null>(null);
-const date = ref(new Date().toISOString().slice(0, 10));
+const date = ref(todayIso());
 const description = ref('');
 const operationIds = ref<string[]>([]);
 let nextKey = 1;
@@ -87,6 +89,8 @@ function load(c: LandedCostDetailDto) {
     : [blankLine()];
   setTimeout(() => (isDirty.value = false));
 }
+
+useRecordTitle(() => cost.value?.documentNumber);
 
 onMounted(async () => {
   try {

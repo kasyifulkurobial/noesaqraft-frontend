@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { AccountDto, ContactListItemDto, JournalConfigDto, PosRegisterDto, StockLocationDto, WarehouseDto } from '@nusa-erp/core-manifest';
 import LoadingState from '@/components/common/LoadingState.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
@@ -43,6 +44,8 @@ const isActive = ref(true);
 const loading = ref(true);
 const saving = ref(false);
 const error = ref<string | null>(null);
+
+useRecordTitle(() => existing.value ? `Edit ${existing.value.name}` : undefined);
 
 onMounted(async () => {
   try {

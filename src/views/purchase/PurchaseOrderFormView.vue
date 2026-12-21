@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import { addDaysIso, todayIso } from '@/lib/date';
 import { useLeaveGuard } from '@/composables/useLeaveGuard';
 import { useTabBack } from '@/composables/useTabNavigation';
 import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import { usePurchaseStore } from '@/stores/purchase';
-import { useContactsStore } from '@/stores/contacts';
 import { useWorkspaceStore } from '@/stores/workspace';
 import PurchaseOrderLines, { type EditablePurchaseOrderLine } from './PurchaseOrderLines.vue';
 import { useCompanyTaxes } from '@/features/taxes/useCompanyTaxes';
 import { useAnalyticAccounts } from '@/composables/useAnalyticAccounts';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import ContactSelect from '@/components/common/ContactSelect.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
@@ -27,7 +29,6 @@ const CURRENCY_OPTIONS = ['IDR', 'USD', 'SGD', 'EUR', 'JPY', 'CNY', 'MYR'];
 const route = useRoute();
 const router = useRouter();
 const purchaseStore = usePurchaseStore();
-const contactsStore = useContactsStore();
 const workspaceStore = useWorkspaceStore();
 
 const isEditMode = computed(() => !!route.params.id);
@@ -39,10 +40,8 @@ const orderId = computed(() => route.params.id as string);
 // Form State
 const vendorId = ref<string>('');
 const vendorReference = ref<string>('');
-const orderDate = ref<string>(new Date().toISOString().substring(0, 10));
-const expectedArrivalDate = ref<string>(
-  new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().substring(0, 10),
-);
+const orderDate = ref<string>(todayIso());
+const expectedArrivalDate = ref<string>(addDaysIso(14));
 const currencyCode = ref<string>('IDR');
 /** Warehouse the goods are received into; empty = the default receiving warehouse */
 const warehouseId = ref<string | null>(null);
@@ -64,8 +63,6 @@ const documentNumber = ref<string>('');
 // UI States
 const isSubmitting = ref(false);
 const isLoadingOrder = ref(isEditMode.value);
-// The loaded vendor page may not include the order's vendor, so it is added from the order snapshot
-const currentVendor = ref<{ id: string; name: string } | null>(null);
 const formError = ref<string | null>(null);
 const isDirty = ref(false);
 const isHydrating = ref(false);
@@ -74,6 +71,8 @@ const isDiscardConfirmOpen = ref(false);
 const leaveGuard = useLeaveGuard(isDirty, isDiscardConfirmOpen);
 
 const analytic = useAnalyticAccounts();
+
+useRecordTitle(() => isEditMode.value && documentNumber.value ? `Edit ${documentNumber.value}` : undefined);
 
 onMounted(async () => {
   isHydrating.value = true;
@@ -84,12 +83,7 @@ onMounted(async () => {
       inventoryApi.getWarehouses().then((w) => (warehouses.value = w.filter((x) => x.isActive))).catch(() => undefined),
       paymentTermsApi.list().then((t) => (paymentTerms.value = t.filter((x) => x.isActive))).catch(() => undefined),
     ]);
-    // 1. Fetch vendors
-    if (contactsStore.contacts.length === 0) {
-      await contactsStore.fetchContacts({ isVendor: true, isActive: true, limit: 100 });
-    }
-
-    // 2. If Edit mode, load order
+    // If Edit mode, load order
     if (isEditMode.value) {
       isLoadingOrder.value = true;
       try {
@@ -97,7 +91,6 @@ onMounted(async () => {
         if (existing) {
           documentNumber.value = existing.documentNumber;
           vendorId.value = existing.vendorId;
-          currentVendor.value = { id: existing.vendorId, name: existing.vendorNameSnapshot };
           vendorReference.value = existing.vendorReference || '';
           orderDate.value = existing.orderDate.substring(0, 10);
           expectedArrivalDate.value = existing.expectedArrivalDate
@@ -157,24 +150,6 @@ onMounted(async () => {
     isHydrating.value = false;
     isDirty.value = false;
   }
-});
-
-// Vendor Options
-const vendorOptions = computed(() => {
-  const options = contactsStore.contacts
-    .filter((c) => c.isVendor)
-    .map((c) => ({
-      id: c.id,
-      name: c.name,
-      email: c.email || '',
-      phone: c.phone || c.mobile || '',
-      displayName: c.email ? `${c.name} (${c.email})` : c.name,
-    }));
-  const current = currentVendor.value;
-  if (current && !options.some((o) => o.id === current.id)) {
-    options.unshift({ id: current.id, name: current.name, email: '', phone: '', displayName: current.name });
-  }
-  return options;
 });
 
 // Live totals matching the server's calculation (lines, DPP nilai lain, PPN, PPh)
@@ -381,12 +356,11 @@ async function handleSave() {
       <section class="wp-doc-section" aria-labelledby="po-partner">
         <h2 id="po-partner" class="wp-doc-section-title">Vendor and dates</h2>
         <div class="wp-form-grid">
-          <v-autocomplete
+          <ContactSelect
             v-model="vendorId"
+            role="vendor"
             :disabled="isConfirmedOrder"
-            :items="vendorOptions"
-            item-title="displayName"
-            item-value="id"
+            :clearable="false"
             label="Vendor *"
             variant="outlined"
             density="comfortable"

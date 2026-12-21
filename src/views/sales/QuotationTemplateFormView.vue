@@ -1,622 +1,394 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
+import type { CreateQuotationTemplateInput, ProductListItemDto, QuotationTemplateLineDto, SalesOrderLineType } from '@nusa-erp/core-manifest';
 import { salesApiService } from '@/features/sales/api/sales.service';
 import { useProductsStore } from '@/stores/products';
-import { useWorkspaceStore } from '@/stores/workspace';
-import PageHeader from '@/components/common/PageHeader.vue';
+import { useAuthStore } from '@/stores/auth';
+import { useRecordForm } from '@/composables/useRecordForm';
+import { useRecordTitle } from '@/composables/useRecordTitle';
+import RecordHeader from '@/components/common/RecordHeader.vue';
+import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
+import ProductSelect from '@/components/common/ProductSelect.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
-import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
-import type {
-  CreateQuotationTemplateInput,
-  UpdateQuotationTemplateInput,
-  CreateQuotationTemplateLineInput,
-  SalesOrderLineType,
-} from '@nusa-erp/core-manifest';
+import EmptyState from '@/components/common/EmptyState.vue';
+
+const LIST_PATH = '/sales/quotation-templates';
+const MAX_VALIDITY_DAYS = 3650;
+const lineTypeOptions = [
+  { title: 'Product', value: 'PRODUCT' },
+  { title: 'Section', value: 'SECTION' },
+  { title: 'Note', value: 'NOTE' },
+];
 
 interface TemplateLineRow {
-  id?: string;
-  sequence: number;
+  key: number;
   lineType: SalesOrderLineType;
   productId: string | null;
+  /** The product name a saved line carries, so the picker shows it without another request */
+  productLabel: string | null;
   name: string;
-  quantity: number;
+  quantity: number | null;
   uomId: string | null;
   unitPrice: number | null;
-  discountPercent: number;
+  discountPercent: number | null;
   isOptional: boolean;
 }
 
 const route = useRoute();
-const router = useRouter();
-const workspaceStore = useWorkspaceStore();
+const auth = useAuthStore();
 const productsStore = useProductsStore();
+const id = computed(() => route.params.id as string | undefined);
+const isEdit = computed(() => Boolean(id.value));
+const canManage = computed(() => auth.hasPermission('sales.manage'));
 
-const isEditMode = computed(() => !!route.params.id && route.params.id !== 'new');
-const templateId = computed(() => (isEditMode.value ? (route.params.id as string) : ''));
+let nextKey = 1;
+const blankLine = (lineType: SalesOrderLineType): TemplateLineRow => ({
+  key: nextKey++,
+  lineType,
+  productId: null,
+  productLabel: null,
+  name: '',
+  quantity: lineType === 'PRODUCT' ? 1 : null,
+  uomId: null,
+  unitPrice: lineType === 'PRODUCT' ? 0 : null,
+  discountPercent: 0,
+  isOptional: false,
+});
 
-const loading = ref(false);
-const saving = ref(false);
-const error = ref<string | null>(null);
-
+const form = ref({
+  name: '',
+  validityDays: 30 as number | null,
+  isActive: true,
+  notes: '',
+  termsAndConditions: '',
+  lines: [] as TemplateLineRow[],
+});
 const activeTab = ref<'lines' | 'terms'>('lines');
+const savedName = ref('');
+const loading = ref(true);
+const loadError = ref<string | null>(null);
+const showErrors = ref(false);
+const uomOptions = computed(() => productsStore.uoms.map((u) => ({ id: u.id, displayName: `${u.name} (${u.symbol})` })));
 
-// Form state
-const name = ref('');
-const validityDays = ref<number>(30);
-const isActive = ref(true);
-const notes = ref('');
-const termsAndConditions = ref(
-  'Payment is due within 30 days of the document date. Purchased goods with a manufacturing defect can be exchanged within 7 days.',
-);
-const lines = ref<TemplateLineRow[]>([]);
-
-// Leave guard
-const isDiscardDialogOpen = ref(false);
-
-const productOptions = computed(() => {
-  return productsStore.products.map((p) => ({
-    id: p.id,
-    name: p.name,
-    sku: p.internalReference || '',
-    salePrice: p.salePrice ? Number(p.salePrice) : 0,
-    uomId: p.baseUomId,
-    displayName: p.internalReference ? `[${p.internalReference}] ${p.name}` : p.name,
-  }));
+const fieldErrors = computed(() => {
+  const name = form.value.name.trim();
+  const days = form.value.validityDays;
+  return {
+    name: !name ? 'Enter the template name' : name.length > 200 ? 'The name can have at most 200 characters' : '',
+    validityDays: days !== null && Number.isInteger(days) && days >= 1 && days <= MAX_VALIDITY_DAYS ? '' : `Enter a whole number of days from 1 to ${MAX_VALIDITY_DAYS}`,
+  };
 });
 
-const uomOptions = computed(() => {
-  return productsStore.uoms.map((u) => ({
-    id: u.id,
-    name: u.name,
-    symbol: u.symbol,
-    displayName: `${u.name} (${u.symbol})`,
-  }));
+function lineError(l: TemplateLineRow): string {
+  if (l.lineType === 'PRODUCT') {
+    if (!l.productId) return 'Choose a product or remove the empty line';
+    if (l.quantity === null || l.quantity <= 0) return 'Enter a quantity above 0';
+    if (l.unitPrice === null || l.unitPrice < 0) return 'The unit price cannot be negative';
+    if (l.discountPercent === null || l.discountPercent < 0 || l.discountPercent > 100) return 'The discount must be between 0 and 100';
+    return '';
+  }
+  return l.name.trim() ? '' : `Enter the ${l.lineType === 'SECTION' ? 'section title' : 'note'} or remove the empty line`;
+}
+const linesProblem = computed(() => form.value.lines.map((l, i) => ({ i, message: lineError(l) })).find((x) => x.message));
+
+const recordForm = useRecordForm(form, {
+  listPath: LIST_PATH,
+  recordPath: (rid) => `${LIST_PATH}/${rid}`,
+  canManage,
+  isEdit,
+  save,
 });
 
-function formatIdr(amount: number | null | undefined): string {
-  if (amount === null || amount === undefined) return 'Rp 0';
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(amount);
+useRecordTitle(() => savedName.value, true);
+
+function addLine(type: SalesOrderLineType) {
+  form.value.lines.push(blankLine(type));
 }
 
-function handleAddProduct() {
-  const defaultUom = productsStore.uoms[0]?.id || null;
-  lines.value.push({
-    sequence: lines.value.length + 1,
-    lineType: 'PRODUCT',
-    productId: null,
-    name: '',
-    quantity: 1,
-    uomId: defaultUom,
-    unitPrice: 0,
-    discountPercent: 0,
-    isOptional: false,
-  });
+function removeLine(index: number) {
+  form.value.lines.splice(index, 1);
 }
 
-function handleAddSection() {
-  lines.value.push({
-    sequence: lines.value.length + 1,
-    lineType: 'SECTION',
-    productId: null,
-    name: 'New Section',
-    quantity: 0,
-    uomId: null,
-    unitPrice: null,
-    discountPercent: 0,
-    isOptional: false,
-  });
+function pickProduct(line: TemplateLineRow, productId: string | null) {
+  line.productId = productId;
+  line.productLabel = null;
 }
 
-function handleAddNote() {
-  lines.value.push({
-    sequence: lines.value.length + 1,
-    lineType: 'NOTE',
-    productId: null,
-    name: 'Note details...',
-    quantity: 0,
-    uomId: null,
-    unitPrice: null,
-    discountPercent: 0,
-    isOptional: false,
-  });
-}
-
-function handleRemoveLine(index: number) {
-  lines.value.splice(index, 1);
-  lines.value.forEach((l, idx) => {
-    l.sequence = idx + 1;
-  });
-}
-
-function handleProductChange(index: number, newProductId: string | null) {
-  const line = lines.value[index];
-  if (!line) return;
-  line.productId = newProductId;
-  if (!newProductId) return;
-
-  const found = productsStore.products.find((p) => p.id === newProductId);
-  if (found) {
-    if (!line.name || line.name === 'New Section' || line.name === 'Note details...') {
-      line.name = found.name;
-    }
-    line.unitPrice = found.salePrice ? Number(found.salePrice) : 0;
-    line.uomId = found.baseUomId || line.uomId;
-  }
-}
-
-async function loadTemplate() {
-  if (!isEditMode.value) {
-    handleAddProduct();
-    return;
-  }
-
-  loading.value = true;
-  error.value = null;
-  try {
-    const data = await salesApiService.getQuotationTemplateById(templateId.value);
-    name.value = data.name;
-    validityDays.value = data.validityDays;
-    isActive.value = data.isActive;
-    notes.value = data.notes || '';
-    termsAndConditions.value = data.termsAndConditions || '';
-
-    if (data.lines && data.lines.length > 0) {
-      lines.value = data.lines.map((l: any, idx: number) => ({
-        id: l.id,
-        sequence: l.sequence ?? idx + 1,
-        lineType: l.lineType || 'PRODUCT',
-        productId: l.productId,
-        name: l.name,
-        quantity: Number(l.quantity) || 1,
-        uomId: l.uomId,
-        unitPrice: l.unitPrice ? Number(l.unitPrice) : 0,
-        discountPercent: Number(l.discountPercent) || 0,
-        isOptional: Boolean(l.isOptional),
-      }));
-    } else {
-      handleAddProduct();
-    }
-  } catch (err: any) {
-    error.value = err.message || 'Failed to load quotation template.';
-  } finally {
-    loading.value = false;
-  }
-}
-
-async function saveTemplate() {
-  if (!name.value.trim()) {
-    error.value = 'Template Name is required.';
-    return;
-  }
-
-  saving.value = true;
-  error.value = null;
-
-  try {
-    const preparedLines: CreateQuotationTemplateLineInput[] = lines.value.map((l, idx) => ({
-      sequence: idx + 1,
-      lineType: l.lineType,
-      productId: l.lineType === 'PRODUCT' ? l.productId : null,
-      name: l.name,
-      quantity: l.lineType === 'PRODUCT' ? l.quantity : 0,
-      uomId: l.lineType === 'PRODUCT' ? l.uomId : null,
-      unitPrice: l.lineType === 'PRODUCT' ? l.unitPrice : null,
-      discountPercent: l.lineType === 'PRODUCT' ? l.discountPercent : 0,
-      isOptional: l.isOptional,
-    }));
-
-    if (isEditMode.value) {
-      const payload: UpdateQuotationTemplateInput = {
-        name: name.value.trim(),
-        validityDays: Number(validityDays.value) || 30,
-        notes: notes.value || null,
-        termsAndConditions: termsAndConditions.value || null,
-        isActive: isActive.value,
-        lines: preparedLines,
-      };
-      await salesApiService.updateQuotationTemplate(templateId.value, payload);
-    } else {
-      const payload: CreateQuotationTemplateInput = {
-        name: name.value.trim(),
-        validityDays: Number(validityDays.value) || 30,
-        notes: notes.value || null,
-        termsAndConditions: termsAndConditions.value || null,
-        isActive: isActive.value,
-        lines: preparedLines,
-      };
-      await salesApiService.createQuotationTemplate(payload);
-    }
-
-    router.push('/sales/quotation-templates');
-  } catch (err: any) {
-    error.value = err.message || 'Failed to save quotation template.';
-  } finally {
-    saving.value = false;
-  }
-}
-
-function handleDiscard() {
-  router.push('/sales/quotation-templates');
+/** A newly picked product presets the description, unit price and unit of the line */
+function applyProduct(line: TemplateLineRow, product: ProductListItemDto | null) {
+  if (!product) return;
+  if (!line.name.trim()) line.name = product.name;
+  line.unitPrice = product.salePrice ? Number(product.salePrice) : 0;
+  line.uomId = product.baseUomId || line.uomId;
 }
 
 onMounted(async () => {
-  if (productsStore.products.length === 0) {
-    await productsStore.fetchProducts({ canBeSold: true, isActive: true, limit: 100 });
+  try {
+    if (!productsStore.uoms.length) await productsStore.fetchUoms();
+    if (id.value) {
+      const data = await salesApiService.getQuotationTemplateById(id.value);
+      const lines: QuotationTemplateLineDto[] = data.lines ?? [];
+      savedName.value = data.name;
+      form.value = {
+        name: data.name,
+        validityDays: data.validityDays,
+        isActive: data.isActive,
+        notes: data.notes ?? '',
+        termsAndConditions: data.termsAndConditions ?? '',
+        lines: lines.map((l) => ({
+          key: nextKey++,
+          lineType: l.lineType || 'PRODUCT',
+          productId: l.productId,
+          productLabel: l.productId ? (l.productSku ? `[${l.productSku}] ${l.productName ?? l.name}` : (l.productName ?? l.name)) : null,
+          name: l.name,
+          quantity: l.lineType === 'PRODUCT' ? Number(l.quantity) : null,
+          uomId: l.uomId,
+          unitPrice: l.unitPrice === null ? null : Number(l.unitPrice),
+          discountPercent: Number(l.discountPercent) || 0,
+          isOptional: Boolean(l.isOptional),
+        })),
+      };
+      recordForm.markClean();
+    }
+  } catch (err) {
+    loadError.value = err instanceof Error ? err.message : 'The quotation template could not be loaded';
+  } finally {
+    loading.value = false;
   }
-  if (productsStore.uoms.length === 0) {
-    await productsStore.fetchUoms();
-  }
-  await loadTemplate();
 });
+
+async function save() {
+  showErrors.value = true;
+  if (Object.values(fieldErrors.value).some(Boolean)) return;
+  if (linesProblem.value) {
+    activeTab.value = 'lines';
+    return;
+  }
+  const f = form.value;
+  const payload: CreateQuotationTemplateInput = {
+    name: f.name.trim(),
+    validityDays: f.validityDays!,
+    notes: f.notes.trim() || null,
+    termsAndConditions: f.termsAndConditions.trim() || null,
+    isActive: f.isActive,
+    lines: f.lines.map((l, i) => ({
+      sequence: i + 1,
+      lineType: l.lineType,
+      productId: l.lineType === 'PRODUCT' ? l.productId : null,
+      name: l.name.trim(),
+      quantity: l.lineType === 'PRODUCT' ? l.quantity! : 0,
+      uomId: l.lineType === 'PRODUCT' ? l.uomId : null,
+      unitPrice: l.lineType === 'PRODUCT' ? l.unitPrice : null,
+      discountPercent: l.lineType === 'PRODUCT' ? l.discountPercent! : 0,
+      isOptional: l.lineType === 'PRODUCT' && l.isOptional,
+    })),
+  };
+  await recordForm.commit(async () => {
+    const saved = isEdit.value
+      ? await salesApiService.updateQuotationTemplate(id.value!, payload)
+      : await salesApiService.createQuotationTemplate(payload);
+    savedName.value = saved.name;
+    return { id: saved.id, title: saved.name };
+  });
+}
 </script>
 
 <template>
   <div class="wp-page pa-4 pa-md-6">
     <LoadingState v-if="loading" :rows="4" :columns="3" />
+    <EmptyState v-else-if="loadError" icon="mdi-alert-circle-outline" title="The quotation template could not be loaded" :description="loadError" />
 
     <template v-else>
-      <PageHeader
-        :title="isEditMode ? `Edit Template: ${name}` : 'New Quotation Template'"
-        :subtitle="isEditMode ? 'Modify quotation template configuration, preset lines, and terms.' : 'Configure default lines, products, expiration, and terms for new quotations.'"
-      >
-        <template #actions>
-          <div class="d-flex align-center gap-2">
-            <v-btn
-              variant="outlined"
-              color="grey-darken-1"
-              class="text-none"
-              prepend-icon="mdi-arrow-left"
-              @click="handleDiscard"
-            >
-              Discard
-            </v-btn>
-            <v-btn
-              color="primary"
-              elevation="0"
-              class="text-none"
-              prepend-icon="mdi-content-save-outline"
-              :loading="saving"
-              @click="saveTemplate"
-            >
-              Save Template
-            </v-btn>
-          </div>
-        </template>
-      </PageHeader>
+      <RecordHeader
+        :title="isEdit ? savedName : 'New quotation template'"
+        :subtitle="isEdit ? undefined : 'Preset lines, validity and terms for new quotations.'"
+        :actions="recordForm.actions.value"
+      />
 
-      <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4">
-        {{ error }}
+      <v-alert v-if="recordForm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="recordForm.error.value = null">
+        {{ recordForm.error.value }}
       </v-alert>
 
-      <div class="wp-card pa-4 pa-md-6 mb-6">
-        <!-- Header Details -->
-        <div class="form-grid mb-6">
-          <div class="form-field full-width">
-            <label class="wp-label required">Template Name</label>
-            <v-text-field
-              v-model="name"
-              placeholder="e.g. Standard Service Package / Hardware Bundle"
-              variant="outlined"
-              density="compact"
-              hide-details="auto"
-            />
-          </div>
-
-          <div class="form-field">
-            <label class="wp-label">Quotation Validity (Days)</label>
-            <v-text-field
-              v-model.number="validityDays"
-              type="number"
-              min="1"
-              max="365"
-              placeholder="30"
-              variant="outlined"
-              density="compact"
-              hide-details="auto"
-            />
-            <span class="text-caption text-muted mt-1">Number of days before generated quotations expire</span>
-          </div>
-
-          <div class="form-field d-flex align-center pt-5">
-            <v-switch
-              v-model="isActive"
-              color="primary"
-              label="Active (Available in Quotation selector)"
-              hide-details
-            />
-          </div>
+      <v-card variant="outlined" class="pa-4 mb-4">
+        <h2 class="wp-section-title">Template details</h2>
+        <div class="wp-form-grid">
+          <v-text-field
+            v-model="form.name"
+            label="Template name *"
+            placeholder="e.g. Standard service package"
+            variant="outlined"
+            density="comfortable"
+            maxlength="200"
+            :error-messages="showErrors ? fieldErrors.name : ''"
+            :disabled="!canManage"
+          />
+          <v-text-field
+            v-model.number="form.validityDays"
+            label="Quotation validity (days) *"
+            type="number"
+            min="1"
+            :max="MAX_VALIDITY_DAYS"
+            step="1"
+            variant="outlined"
+            density="comfortable"
+            hint="Days before a quotation made from this template expires"
+            persistent-hint
+            :error-messages="showErrors ? fieldErrors.validityDays : ''"
+            :disabled="!canManage"
+          />
+          <v-switch v-model="form.isActive" label="Active (available when creating a quotation)" color="primary" density="comfortable" hide-details :disabled="!canManage" />
         </div>
+      </v-card>
 
-        <!-- Tabs -->
-        <div class="border-b mb-4">
-          <v-tabs v-model="activeTab" density="compact" color="primary">
-            <v-tab value="lines" prepend-icon="mdi-format-list-bulleted">
-              Preset Lines ({{ lines.length }})
-            </v-tab>
-            <v-tab value="terms" prepend-icon="mdi-text-box-outline">
-              Notes & Terms
-            </v-tab>
-          </v-tabs>
-        </div>
+      <v-card variant="outlined" class="pa-4 mb-4">
+        <v-tabs v-model="activeTab" density="compact" color="primary" class="mb-4">
+          <v-tab value="lines" class="text-none">Lines ({{ form.lines.length }})</v-tab>
+          <v-tab value="terms" class="text-none">Notes and terms</v-tab>
+        </v-tabs>
 
-        <!-- Tab Content -->
         <v-window v-model="activeTab">
-          <!-- Tab 1: Lines Builder -->
           <v-window-item value="lines">
-            <div class="table-responsive mb-4">
-              <v-table class="wp-table wp-table-lines">
+            <div class="wp-table-scroll">
+              <v-table class="wp-table editor">
                 <thead>
                   <tr>
-                    <th style="width: 50px;">No.</th>
-                    <th style="width: 130px;">Type</th>
-                    <th style="min-width: 200px;">Product / Item</th>
-                    <th style="min-width: 200px;">Description</th>
-                    <th style="width: 100px;">Qty</th>
-                    <th style="width: 130px;">UoM</th>
-                    <th style="width: 150px;">Unit Price</th>
-                    <th style="width: 100px;">Disc %</th>
-                    <th style="width: 100px;" title="Optional product suggested to customer">Optional</th>
-                    <th style="width: 50px;"></th>
+                    <th style="width: 130px">Type</th>
+                    <th style="min-width: 220px">Product</th>
+                    <th style="min-width: 200px">Description</th>
+                    <th style="width: 100px">Qty</th>
+                    <th style="width: 150px">Unit</th>
+                    <th style="width: 130px">Unit price</th>
+                    <th style="width: 90px">Disc %</th>
+                    <th style="width: 80px">Optional</th>
+                    <th style="width: 48px"><span class="sr-only">Remove</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(line, idx) in lines" :key="idx" :class="{ 'section-row': line.lineType === 'SECTION', 'note-row': line.lineType === 'NOTE' }">
-                    <td class="text-center font-weight-medium text-muted">
-                      {{ idx + 1 }}
-                    </td>
-
-                    <!-- Type -->
+                  <tr v-for="(line, idx) in form.lines" :key="line.key" :class="{ 'is-section': line.lineType === 'SECTION' }">
                     <td>
-                      <v-select
-                        v-model="line.lineType"
-                        :items="[
-                          { title: 'Product', value: 'PRODUCT' },
-                          { title: 'Section', value: 'SECTION' },
-                          { title: 'Note', value: 'NOTE' },
-                        ]"
-                        variant="plain"
-                        density="compact"
-                        hide-details
-                      />
+                      <v-select v-model="line.lineType" :items="lineTypeOptions" variant="outlined" density="compact" hide-details aria-label="Line type" :disabled="!canManage" />
                     </td>
-
-                    <!-- Product (Only if PRODUCT) -->
-                    <td v-if="line.lineType === 'PRODUCT'">
-                      <v-select
-                        :model-value="line.productId"
-                        :items="productOptions"
-                        item-title="displayName"
-                        item-value="id"
-                        placeholder="Select product..."
-                        variant="outlined"
-                        density="compact"
-                        hide-details
-                        clearable
-                        @update:model-value="(val) => handleProductChange(idx, val)"
-                      />
-                    </td>
-                    <td v-else colspan="2">
-                      <v-text-field
-                        v-model="line.name"
-                        :placeholder="line.lineType === 'SECTION' ? 'Section header title...' : 'Note content...'"
-                        variant="outlined"
-                        density="compact"
-                        hide-details
-                      />
-                    </td>
-
-                    <!-- Description (If PRODUCT) -->
-                    <td v-if="line.lineType === 'PRODUCT'">
-                      <v-text-field
-                        v-model="line.name"
-                        placeholder="Line description..."
-                        variant="outlined"
-                        density="compact"
-                        hide-details
-                      />
-                    </td>
-
-                    <!-- Quantity (If PRODUCT) -->
-                    <td v-if="line.lineType === 'PRODUCT'">
-                      <v-text-field
-                        v-model.number="line.quantity"
-                        type="number"
-                        min="0"
-                        variant="outlined"
-                        density="compact"
-                        hide-details
-                      />
-                    </td>
-                    <td v-else class="text-center text-muted">—</td>
-
-                    <!-- UoM (If PRODUCT) -->
-                    <td v-if="line.lineType === 'PRODUCT'">
-                      <v-select
-                        v-model="line.uomId"
-                        :items="uomOptions"
-                        item-title="displayName"
-                        item-value="id"
-                        variant="outlined"
-                        density="compact"
-                        hide-details
-                      />
-                    </td>
-                    <td v-else class="text-center text-muted">—</td>
-
-                    <!-- Unit Price (If PRODUCT) -->
-                    <td v-if="line.lineType === 'PRODUCT'">
-                      <v-text-field
-                        v-model.number="line.unitPrice"
-                        type="number"
-                        min="0"
-                        variant="outlined"
-                        density="compact"
-                        hide-details
-                      />
-                    </td>
-                    <td v-else class="text-center text-muted">—</td>
-
-                    <!-- Discount % (If PRODUCT) -->
-                    <td v-if="line.lineType === 'PRODUCT'">
-                      <v-text-field
-                        v-model.number="line.discountPercent"
-                        type="number"
-                        min="0"
-                        max="100"
-                        variant="outlined"
-                        density="compact"
-                        hide-details
-                      />
-                    </td>
-                    <td v-else class="text-center text-muted">—</td>
-
-                    <!-- Optional Item -->
-                    <td class="text-center">
-                      <v-checkbox
-                        v-if="line.lineType === 'PRODUCT'"
-                        v-model="line.isOptional"
-                        hide-details
-                        density="compact"
-                        color="primary"
-                        class="d-inline-flex justify-center"
-                      />
-                      <span v-else class="text-muted">—</span>
-                    </td>
-
-                    <!-- Remove -->
-                    <td class="text-center">
-                      <v-btn
-                        icon="mdi-close"
-                        variant="text"
-                        size="small"
-                        color="error"
-                        @click="handleRemoveLine(idx)"
-                      />
+                    <template v-if="line.lineType === 'PRODUCT'">
+                      <td>
+                        <ProductSelect
+                          :model-value="line.productId"
+                          :label="line.productLabel"
+                          usage="sale"
+                          placeholder="Choose a product"
+                          variant="outlined"
+                          density="compact"
+                          hide-details="auto"
+                          aria-label="Product"
+                          :error-messages="showErrors && !line.productId ? 'Choose a product or remove the empty line' : ''"
+                          :disabled="!canManage"
+                          @update:model-value="pickProduct(line, $event)"
+                          @update:product="applyProduct(line, $event)"
+                        />
+                      </td>
+                      <td><v-text-field v-model="line.name" placeholder="Description" variant="outlined" density="compact" hide-details aria-label="Description" :disabled="!canManage" /></td>
+                      <td><v-text-field v-model.number="line.quantity" type="number" min="0" variant="outlined" density="compact" hide-details aria-label="Quantity" :disabled="!canManage" /></td>
+                      <td>
+                        <v-select v-model="line.uomId" :items="uomOptions" item-title="displayName" item-value="id" variant="outlined" density="compact" hide-details aria-label="Unit of measure" :disabled="!canManage" />
+                      </td>
+                      <td><v-text-field v-model.number="line.unitPrice" type="number" min="0" variant="outlined" density="compact" hide-details aria-label="Unit price" :disabled="!canManage" /></td>
+                      <td><v-text-field v-model.number="line.discountPercent" type="number" min="0" max="100" variant="outlined" density="compact" hide-details aria-label="Discount percent" :disabled="!canManage" /></td>
+                      <td><v-checkbox v-model="line.isOptional" density="compact" hide-details aria-label="Optional product" :disabled="!canManage" /></td>
+                    </template>
+                    <template v-else>
+                      <td colspan="7">
+                        <v-text-field
+                          v-model="line.name"
+                          :placeholder="line.lineType === 'SECTION' ? 'Section title' : 'Note'"
+                          variant="outlined"
+                          density="compact"
+                          hide-details="auto"
+                          :aria-label="line.lineType === 'SECTION' ? 'Section title' : 'Note'"
+                          :error-messages="showErrors && !line.name.trim() ? lineError(line) : ''"
+                          :disabled="!canManage"
+                        />
+                      </td>
+                    </template>
+                    <td>
+                      <v-btn v-if="canManage" icon="mdi-close" size="small" variant="text" aria-label="Remove line" @click="removeLine(idx)" />
                     </td>
                   </tr>
-
-                  <tr v-if="lines.length === 0">
-                    <td colspan="10" class="text-center py-6 text-muted">
-                      No lines added yet. Add products, sections, or notes below.
-                    </td>
+                  <tr v-if="!form.lines.length">
+                    <td colspan="9" class="wp-muted">No lines yet. A template without lines only presets validity, notes and terms.</td>
                   </tr>
                 </tbody>
               </v-table>
             </div>
 
-            <!-- Add Buttons -->
-            <div class="d-flex flex-wrap gap-2 pt-2">
-              <v-btn
-                variant="tonal"
-                color="primary"
-                size="small"
-                prepend-icon="mdi-plus"
-                class="text-none"
-                @click="handleAddProduct"
-              >
-                Add Product
-              </v-btn>
-              <v-btn
-                variant="tonal"
-                color="secondary"
-                size="small"
-                prepend-icon="mdi-format-title"
-                class="text-none"
-                @click="handleAddSection"
-              >
-                Add Section
-              </v-btn>
-              <v-btn
-                variant="tonal"
-                color="grey-darken-1"
-                size="small"
-                prepend-icon="mdi-note-text-outline"
-                class="text-none"
-                @click="handleAddNote"
-              >
-                Add Note
-              </v-btn>
+            <p v-if="showErrors && linesProblem" class="lines-problem mt-3" role="alert">
+              <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />Line {{ linesProblem.i + 1 }}: {{ linesProblem.message }}
+            </p>
+
+            <div v-if="canManage" class="d-flex flex-wrap gap-2 mt-3">
+              <v-btn variant="text" color="primary" size="small" class="text-none" prepend-icon="mdi-plus" @click="addLine('PRODUCT')">Add a product</v-btn>
+              <v-btn variant="text" color="primary" size="small" class="text-none" prepend-icon="mdi-format-title" @click="addLine('SECTION')">Add a section</v-btn>
+              <v-btn variant="text" color="primary" size="small" class="text-none" prepend-icon="mdi-note-text-outline" @click="addLine('NOTE')">Add a note</v-btn>
             </div>
           </v-window-item>
 
-          <!-- Tab 2: Notes & Terms -->
           <v-window-item value="terms">
-            <div class="pa-2">
-              <div class="mb-4">
-                <label class="wp-label">Preset Notes</label>
-                <v-textarea
-                  v-model="notes"
-                  rows="3"
-                  placeholder="Internal notes or default customer comments..."
-                  variant="outlined"
-                  density="compact"
-                  hide-details="auto"
-                />
-              </div>
-
-              <div>
-                <label class="wp-label">Preset Terms & Conditions</label>
-                <v-textarea
-                  v-model="termsAndConditions"
-                  rows="4"
-                  placeholder="Standard warranty, delivery timeline, or payment terms..."
-                  variant="outlined"
-                  density="compact"
-                  hide-details="auto"
-                />
-              </div>
-            </div>
+            <v-textarea
+              v-model="form.notes"
+              label="Preset notes"
+              placeholder="Notes copied to quotations made from this template"
+              rows="3"
+              variant="outlined"
+              density="comfortable"
+              :disabled="!canManage"
+            />
+            <v-textarea
+              v-model="form.termsAndConditions"
+              label="Preset terms and conditions"
+              placeholder="Warranty, delivery time or payment terms"
+              rows="4"
+              variant="outlined"
+              density="comfortable"
+              :disabled="!canManage"
+            />
           </v-window-item>
         </v-window>
-      </div>
+      </v-card>
     </template>
+
+    <RecordFormDialogs
+      v-model:discard-open="recordForm.discardOpen.value"
+      v-model:delete-open="recordForm.deleteOpen.value"
+      v-model:notice="recordForm.notice.value"
+      :deleting="recordForm.deleting.value"
+      :delete-message="`Delete the quotation template &quot;${savedName}&quot;? This cannot be undone.`"
+      @confirm-discard="recordForm.confirmDiscard"
+      @confirm-delete="recordForm.erase(() => salesApiService.deleteQuotationTemplate(id!))"
+    />
   </div>
 </template>
 
 <style scoped>
-.wp-page {
-  width: 100%;
+.editor {
+  --wp-min-width: 980px;
+  --wp-th-pad: 6px 8px;
+  --wp-td-pad: 6px 8px;
 }
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
+.is-section > td {
+  background-color: var(--erp-surface-raised);
 }
-.full-width {
-  grid-column: 1 / -1;
+.lines-problem {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: 13px;
+  color: var(--erp-status-error);
 }
-.wp-label {
-  display: block;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--v-theme-on-surface);
-  margin-bottom: 6px;
-}
-.wp-label.required::after {
-  content: ' *';
-  color: rgb(var(--v-theme-error));
-}
-.gap-1 {
-  gap: 4px;
-}
-.gap-2 {
-  gap: 8px;
-}
-.table-responsive {
-  width: 100%;
-  overflow-x: auto;
-}
-.section-row {
-  background-color: rgba(var(--v-theme-primary), 0.05);
-  font-weight: 600;
-}
-.note-row {
-  background-color: rgba(var(--v-theme-surface-variant), 0.15);
-  font-style: italic;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
 }
 </style>

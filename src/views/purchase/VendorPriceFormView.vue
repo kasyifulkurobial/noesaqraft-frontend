@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { CreateVendorProductPricePayload } from '@nusa-erp/core-manifest';
 import PageHeader from '@/components/common/PageHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import ContactSelect from '@/components/common/ContactSelect.vue';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
 import { useLeaveGuard } from '@/composables/useLeaveGuard';
 import { useTabBack, useTabNavigation } from '@/composables/useTabNavigation';
 import { usePurchaseStore } from '@/stores/purchase';
-import { useContactsStore } from '@/stores/contacts';
 import { useProductsStore } from '@/stores/products';
 
 /** Full-page create/edit of one vendor price rule (vendor × product × minimum quantity). */
 const route = useRoute();
 const purchaseStore = usePurchaseStore();
-const contactsStore = useContactsStore();
 const productsStore = useProductsStore();
 const open = useTabNavigation('purchase');
 const tabBack = useTabBack();
@@ -43,7 +43,6 @@ const isDirty = ref(false);
 const discardOpen = ref(false);
 const leaveGuard = useLeaveGuard(isDirty, discardOpen);
 
-const vendorOptions = computed(() => contactsStore.contacts.filter((c) => c.isVendor).map((c) => ({ id: c.id, title: c.name })));
 const productOptions = computed(() =>
   productsStore.products
     .filter((p) => p.canBePurchased)
@@ -51,9 +50,10 @@ const productOptions = computed(() =>
 );
 const uomOptions = computed(() => productsStore.uoms.map((u) => ({ id: u.id, title: `${u.name} (${u.symbol})` })));
 
+useRecordTitle(() => isEditing.value && productName.value ? `Edit ${productName.value}${vendorName.value ? ` (${vendorName.value})` : ''}` : undefined);
+
 onMounted(async () => {
   await Promise.all([
-    contactsStore.contacts.length ? null : contactsStore.fetchContacts({ isVendor: true, isActive: true, limit: 100 }),
     productsStore.products.length ? null : productsStore.fetchProducts({ canBePurchased: true, isActive: true, limit: 100 }),
     productsStore.uoms.length ? null : productsStore.fetchUoms(),
   ]);
@@ -171,7 +171,7 @@ function discard() {
             <v-text-field :model-value="productName" label="Product" readonly />
           </template>
           <template v-else>
-            <v-autocomplete v-model="vendorId" :items="vendorOptions" item-value="id" label="Vendor *" />
+            <ContactSelect v-model="vendorId" role="vendor" :clearable="false" label="Vendor *" />
             <v-autocomplete v-model="productId" :items="productOptions" item-value="id" label="Product *" @update:model-value="onProduct" />
           </template>
         </div>

@@ -135,7 +135,7 @@ function handleClick(btn: SmartButtonItem) {
   height: 44px;
   min-width: 112px;
   padding: 0 12px 0 10px;
-  border: 1.5px solid #BFC9DA;
+  border: 1px solid var(--erp-border-control);
   border-radius: var(--erp-radius-md);
   background-color: var(--erp-surface);
   text-align: left;

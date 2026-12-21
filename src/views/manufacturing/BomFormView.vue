@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { MrpBomDetailDto, MrpBomRevisionDto, MrpWorkCenterDto } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -46,6 +47,8 @@ const restoring = ref<string | null>(null);
 const lines = ref<LineRow[]>([{ componentId: null, quantity: 1, uomId: null }]);
 const operations = ref<OpRow[]>([]);
 const byProducts = ref<ByRow[]>([]);
+
+useRecordTitle(() => isNew.value ? undefined : form.code);
 
 onMounted(async () => {
   try {

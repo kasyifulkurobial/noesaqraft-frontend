@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { PosOrderDetailDto, PosPaymentMethodDto, PosSessionDto } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
@@ -45,6 +46,8 @@ const saving = ref(false);
 const confirmOpen = ref(false);
 // One key per refund attempt: a retry after a lost response cannot refund twice
 let idempotencyKey = crypto.randomUUID();
+
+useRecordTitle(() => order.value?.orderNumber ? `Refund ${order.value.orderNumber}` : undefined);
 
 onMounted(async () => {
   try {

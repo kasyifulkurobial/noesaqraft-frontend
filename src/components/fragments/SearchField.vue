@@ -90,8 +90,8 @@ function onClear() {
 <style scoped>
 .erp-search-field {
   --v-input-control-height: 38px;
-  flex: 0 1 240px;
-  min-width: 220px;
+  flex: 0 1 280px;
+  min-width: 240px;
   max-width: 100%;
   font-size: 13px;
 }

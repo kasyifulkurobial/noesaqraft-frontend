@@ -81,12 +81,9 @@ export class ApiClient {
         );
       }
 
-      // Handle 204 No Content
-      if (response.status === 204) {
-        return null as unknown as T;
-      }
-
-      return (await response.json()) as T;
+      // 204, or a 200 with an empty body (a delete that returns nothing)
+      const body = response.status === 204 ? '' : await response.text();
+      return (body ? JSON.parse(body) : null) as T;
     } catch (err: any) {
       if (err instanceof ApiError) {
         throw err;

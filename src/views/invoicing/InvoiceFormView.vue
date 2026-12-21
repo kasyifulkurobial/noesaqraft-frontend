@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { addDaysIso, todayIso } from '@/lib/date';
 import { computed, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import { computePaymentSchedule, type ContactInvoicingSummaryDto, type ContactListItemDto, type InvoiceDetailDto, type PaymentTermDto, type ProductListItemDto, type UomDto } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -15,7 +17,7 @@ import InvoiceLinesEditor, { type EditableInvoiceLine } from '@/features/invoici
 import { paymentTermsApi } from '@/features/invoicing/payment-terms.api';
 import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
 import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvoicingNavigation';
-import { DOCUMENT_META } from '@/features/invoicing/invoicing.meta';
+import { DOCUMENT_META, isDiscountLine } from '@/features/invoicing/invoicing.meta';
 import { useCompanyTaxes } from '@/features/taxes/useCompanyTaxes';
 
 const route = useRoute();
@@ -32,8 +34,8 @@ const isVendor = computed(() => meta.value.side === 'VENDOR');
 
 const existing = ref<InvoiceDetailDto | null>(null);
 const partnerId = ref<string | null>(null);
-const invoiceDate = ref(new Date().toISOString().slice(0, 10));
-const dueDate = ref(new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10));
+const invoiceDate = ref(todayIso());
+const dueDate = ref(addDaysIso(30));
 const paymentTermId = ref<string | null>(null);
 const paymentTerms = ref<PaymentTermDto[]>([]);
 // A due date typed by the user wins over the one computed from the payment term
@@ -74,6 +76,8 @@ let pendingTarget: string | null = null;
 
 const isLinked = computed(() => Boolean(existing.value && (existing.value.salesOrderId || existing.value.purchaseOrderId || existing.value.reversedInvoice || existing.value.isDownPayment)));
 
+useRecordTitle(() => isEdit.value && existing.value?.documentNumber ? `Edit ${existing.value.documentNumber}` : undefined);
+
 onMounted(async () => {
   try {
     if (isEdit.value) {
@@ -94,6 +98,7 @@ onMounted(async () => {
         productName: l.productSkuSnapshot ? `[${l.productSkuSnapshot}] ${l.productNameSnapshot}` : l.productNameSnapshot,
         description: l.description ?? '',
         quantity: Number(l.quantity),
+        loadedQuantity: Number(l.quantity),
         uomId: l.uomId,
         unitPrice: Number(l.unitPrice),
         discountPercent: Number(l.discountPercent),
@@ -229,6 +234,10 @@ function validate(): boolean {
   if (!partnerId.value) fieldErrors.value.partner = isVendor.value ? 'Select a vendor' : 'Select a customer';
   for (const l of lines.value) {
     if (l.lineKind === 'DOWN_PAYMENT_DEDUCTION') continue;
+    if (isDiscountLine(l)) {
+      if (!l.quantity || l.quantity <= 0) lineErrors.value[l.key] = 'Quantity must be greater than 0';
+      continue;
+    }
     if (!isLinked.value && !l.productId && !l.description.trim()) lineErrors.value[l.key] = 'Select a product or enter a description';
     else if (!l.quantity || l.quantity <= 0) lineErrors.value[l.key] = 'Quantity must be greater than 0';
     else if (l.unitPrice === null || l.unitPrice < 0) lineErrors.value[l.key] = 'Unit price cannot be empty or negative';
@@ -243,13 +252,13 @@ async function save() {
   saving.value = true;
   const payloadLines = lines.value.map((l) =>
     l.lineKind === 'DOWN_PAYMENT_DEDUCTION'
-      ? { quantity: 1, unitPrice: 0 } // server keeps deduction amounts
+      ? { quantity: 1, unitPrice: 0, ...(l.reverseDownPayment === undefined ? {} : { reverseDownPayment: l.reverseDownPayment }) } // server keeps deduction amounts
       : {
           productId: l.productId,
           description: l.description.trim() || null,
           quantity: l.quantity!,
           uomId: l.uomId,
-          unitPrice: l.unitPrice!,
+          unitPrice: isDiscountLine(l) ? 0 : l.unitPrice!, // the server keeps the price of a discount line
           discountPercent: l.discountPercent ?? 0,
           taxCodeId: l.taxCodeId,
           withholdingTaxCodeId: l.withholdingTaxCodeId,
@@ -365,6 +374,7 @@ function stayOnForm() {
         <InvoiceLinesEditor
           v-model="lines"
           :linked="isLinked"
+          :credit-note="documentType.endsWith('CREDIT_NOTE')"
           :product-options="productOptions"
           :uom-options-for="uomOptionsFor"
           :errors="lineErrors"

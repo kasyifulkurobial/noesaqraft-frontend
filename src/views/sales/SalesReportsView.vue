@@ -8,6 +8,7 @@ import DataTable, { type DataTableColumn } from '@/components/common/DataTable.v
 import LoadingState from '@/components/common/LoadingState.vue';
 import ViewSwitcher, { type ViewMode } from '@/components/common/ViewSwitcher.vue';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
+import { downloadCsv, type CsvCell } from '@/lib/csv';
 import ChartControls, { type ChartMeasure, type ChartSort } from '@/components/common/ChartControls.vue';
 
 type ReportTab = 'sales' | 'salespersons' | 'products' | 'customers';
@@ -31,28 +32,26 @@ const periodError = computed(() =>
 );
 const hoveredIdx = ref<number | null>(null);
 
-// Responsive dynamic container tracking for 100% full-width and full-height charts
 const chartWrapperRef = ref<HTMLElement | null>(null);
 const containerWidth = ref(
   typeof window !== 'undefined' && window.innerWidth > 0 ? Math.max(800, window.innerWidth - 80) : 1200,
 );
-const CHART_HEIGHT = 580; // Expanded, prominent vertical dimension (hero visualization)
+const CHART_HEIGHT = 580;
 const AXIS_W = 130; // fixed value axis on the left; the plot beside it scrolls sideways
 const SLOT_W = 100; // minimum width per entry, so every entry stays readable
 const PAD_RIGHT = 40;
 const CHART_PAD_TOP = 50;
 const CHART_PAD_BOTTOM = 80;
 
-// Azure & Navy palette
 const CHART_PALETTE = [
-  '#1664C0', // Azure (action colour)
-  '#B45F06', // Ochre
-  '#1B7048', // Green
-  '#0E7C86', // Teal
-  '#A8385F', // Rose
-  '#5B6985', // Slate
-  '#6FA3E6', // Light azure
-  '#8A5A00', // Brown
+  '#1664C0',
+  '#B45F06',
+  '#1B7048',
+  '#0E7C86',
+  '#A8385F',
+  '#5B6985',
+  '#6FA3E6',
+  '#8A5A00',
 ];
 
 const REPORT_TITLES: Record<ReportTab, { title: string; subtitle: string }> = {
@@ -71,7 +70,6 @@ function determineActiveTab(): ReportTab {
   return 'sales';
 }
 
-// All items available for comparison in current tab
 const comparisonOptions = computed(() => {
   if (activeTab.value === 'sales') {
     return (breakdownData.value || []).map((m: any) => ({
@@ -85,7 +83,6 @@ const comparisonOptions = computed(() => {
   }));
 });
 
-// Filtered report data
 const filteredReportData = computed(() => {
   if (activeTab.value === 'sales') {
     if (!breakdownData.value.length) return [];
@@ -138,6 +135,11 @@ function formatValue(v: string | number | undefined | null): string {
 
 const tablePage = ref(1);
 const tableLimit = ref(10);
+
+const COMPARE_CHIPS = 2;
+function removeCompare(id: string) {
+  selectedCompareIds.value = selectedCompareIds.value.filter((x) => x !== id);
+}
 
 const hasSelection = computed(() => selectedCompareIds.value.length > 0);
 // Entries a chart may show: report rows with a value (months always count)
@@ -206,7 +208,6 @@ function shortLabel(name: string): string {
 // Total over everything that matches the filters (not only the plotted entries)
 const totalAggregateRevenue = computed(() => filteredReportData.value.reduce((sum: number, d: any) => sum + rowValue(d), 0));
 
-// Dynamic Container-Aware Bar Chart Geometry (100% full width and 580px full height)
 const barChartGeometry = computed(() => {
   const data = chartRows.value;
   const width = chartWidth.value;
@@ -215,8 +216,8 @@ const barChartGeometry = computed(() => {
   const padRight = PAD_RIGHT;
   const padTop = CHART_PAD_TOP;
   const padBottom = CHART_PAD_BOTTOM;
-  const baselineY = height - padBottom; // 500
-  const maxBarH = baselineY - padTop; // 450px vertical amplitude!
+  const baselineY = height - padBottom;
+  const maxBarH = baselineY - padTop;
 
   if (!data.length) {
     return {
@@ -237,7 +238,6 @@ const barChartGeometry = computed(() => {
   const availableW = width - padLeft - padRight;
   const slotW = availableW / count;
 
-  // Adaptive substantive bar widths across full width: Never look thin or empty
   let barW: number;
   if (count === 1) {
     barW = Math.min(280, slotW * 0.45);
@@ -280,7 +280,7 @@ const barChartGeometry = computed(() => {
   return { items, width, height, padLeft, padRight, padTop, baselineY, maxBarH };
 });
 
-// Donut slices computation (Circumference = 2 * PI * 180 = 1130.97)
+// Circumference = 2 * PI * 180
 interface DonutSlice {
   name: string;
   value: number;
@@ -329,7 +329,6 @@ const donutSlices = computed<DonutSlice[]>(() => {
   });
 });
 
-// Dynamic Container-Aware Line graph coordinates (100% full width and 580px full height)
 const lineChartData = computed(() => {
   const data = chartRows.value;
   const width = chartWidth.value;
@@ -338,9 +337,9 @@ const lineChartData = computed(() => {
   const padRight = PAD_RIGHT;
   const padTop = CHART_PAD_TOP;
   const padBottom = CHART_PAD_BOTTOM;
-  const baseline = height - padBottom; // 500
+  const baseline = height - padBottom;
   const chartW = width - padLeft - padRight;
-  const chartH = baseline - padTop; // 450
+  const chartH = baseline - padTop;
   const max = scaleMax.value || 1;
 
   if (!data.length) {
@@ -394,7 +393,6 @@ const lineChartData = computed(() => {
   return { lineD, areaD, points, isSingle: false, width, height, padLeft, padRight, padTop, baseline, chartH };
 });
 
-// Summary stats
 const summaryStats = computed(() => {
   const items = filteredReportData.value.map((d: any) => ({ name: rowName(d), value: rowValue(d) }));
   if (!items.length) return null;
@@ -408,7 +406,6 @@ const summaryStats = computed(() => {
   };
 });
 
-// Left-aligned column definitions strictly following Design System rules
 const periodColumns: DataTableColumn[] = [
   { key: 'month', label: 'Period' },
   { key: 'quotationCount', label: 'Open quotations', width: '160px' },
@@ -440,6 +437,36 @@ const customerColumns: DataTableColumn[] = [
   { key: 'totalRevenue', label: 'Total spent', width: '180px', sortable: true },
   { key: 'lastOrderDate', label: 'Last order', width: '140px' },
 ];
+
+/** The rows of the report table (every record of the current period and comparison, not just the page on screen) */
+function exportCsv() {
+  const rows = tableSource.value;
+  const sheets: Record<ReportTab, { file: string; head: string[]; row: (r: any) => CsvCell[] }> = {
+    sales: {
+      file: 'sales-analysis',
+      head: ['Period', 'Open quotations', 'Confirmed orders', 'Revenue (excl. PPN)'],
+      row: (r) => [formatPeriod(r.month), r.quotationCount, r.orderCount, r.revenue],
+    },
+    salespersons: {
+      file: 'sales-by-salesperson',
+      head: ['Salesperson', 'Email', 'Confirmed orders', 'Total revenue', 'Avg deal size'],
+      row: (r) => [r.name, known(r.email), r.orderCount, r.totalRevenue, r.avgDealSize],
+    },
+    products: {
+      file: 'sales-by-product',
+      head: ['Product', 'SKU', 'Units sold', 'UoM', 'Orders count', 'Total sales'],
+      row: (r) => [r.name, known(r.sku), r.unitsSold, r.uom, r.ordersCount, r.totalRevenue],
+    },
+    customers: {
+      file: 'sales-by-customer',
+      head: ['Customer', 'Email', 'Phone', 'Quotations', 'Confirmed orders', 'Total spent', 'Last order'],
+      row: (r) => [r.name, known(r.email), known(r.phone), r.quotationCount, r.orderCount, r.totalRevenue, r.lastOrderDate ? String(r.lastOrderDate).slice(0, 10) : ''],
+    },
+  };
+  const sheet = sheets[activeTab.value];
+  const period = periodFrom.value || periodTo.value ? `-${periodFrom.value || 'start'}_${periodTo.value || 'now'}` : '';
+  downloadCsv(`${sheet.file}${period}`, [sheet.head, ...rows.map(sheet.row)]);
+}
 
 function formatIdr(amount: string | number | undefined | null): string {
   const num = typeof amount === 'string' ? parseFloat(amount) : Number(amount || 0);
@@ -638,11 +665,11 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
   <div class="wp-page">
     <PageHeader :title="reportTitle" :subtitle="reportSubtitle">
       <template #actions>
+        <v-btn variant="outlined" class="text-none" prepend-icon="mdi-download-outline" :disabled="breakdownLoading || !tableSource.length" @click="exportCsv">Export CSV</v-btn>
         <ViewSwitcher v-model="activeChartType" :available-views="['bar', 'line', 'pie', 'table']" />
       </template>
     </PageHeader>
 
-    <!-- Filter & Comparison Toolbar -->
     <div class="report-toolbar mb-4">
       <div class="report-filter report-compare">
         <span class="report-toolbar-label">
@@ -654,8 +681,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           item-title="name"
           item-value="id"
           multiple
-          chips
-          closable-chips
           density="compact"
           variant="outlined"
           bg-color="surface"
@@ -663,10 +688,19 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           placeholder="All (default) or pick specific ones…"
           class="report-compare-field"
         >
-          <template #chip="{ props, item }">
-            <v-chip v-bind="props" size="x-small" color="primary">
-              {{ item.title }}
+          <!-- A long selection stays on one line: the first entries as chips, the rest as "+N" -->
+          <template #selection="{ item, index }">
+            <v-chip
+              v-if="index < COMPARE_CHIPS"
+              size="small"
+              color="primary"
+              closable
+              class="compare-chip"
+              @click:close="removeCompare(item.value as string)"
+            >
+              <span class="compare-chip-text">{{ item.title }}</span>
             </v-chip>
+            <span v-else-if="index === COMPARE_CHIPS" class="compare-more">+{{ selectedCompareIds.length - COMPARE_CHIPS }}</span>
           </template>
         </v-autocomplete>
       </div>
@@ -716,7 +750,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
       {{ periodError }}
     </v-alert>
 
-    <!-- Top KPI Cards (Sales Overview) -->
     <section v-if="activeTab === 'sales' && metrics" class="wp-card mb-4" aria-label="Overview">
       <dl class="wp-facts">
         <div>
@@ -742,14 +775,11 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
       </dl>
     </section>
 
-    <!-- Loading State -->
     <LoadingState v-if="breakdownLoading" :rows="3" :columns="4" />
 
-    <!-- Chart & Table Views -->
     <div v-else-if="filteredReportData.length > 0">
       <div ref="chartWrapperRef" class="chart-wrapper">
 
-        <!-- ================= 1. BAR CHART ================= -->
         <section v-if="activeChartType === 'bar'" class="wp-card mb-4">
           <div class="chart-header">
             <h2 class="wp-section-title mb-0">Distribution bar chart</h2>
@@ -762,7 +792,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
             />
           </div>
 
-          <!-- Full-Width Responsive SVG Bar Chart -->
           <div class="chart-container py-2">
             <svg :width="AXIS_W" :height="CHART_HEIGHT" class="chart-axis" aria-hidden="true">
               <text
@@ -798,7 +827,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 </linearGradient>
               </defs>
 
-              <!-- Guide Lines spanning padLeft to width - padRight -->
               <line
                 :x1="barChartGeometry.padLeft"
                 :y1="barChartGeometry.padTop"
@@ -808,7 +836,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 stroke-dasharray="3"
               />
 
-              <!-- 75% level -->
               <line
                 :x1="barChartGeometry.padLeft"
                 :y1="barChartGeometry.padTop + barChartGeometry.maxBarH * 0.25"
@@ -818,7 +845,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 stroke-dasharray="3"
               />
 
-              <!-- 50% level -->
               <line
                 :x1="barChartGeometry.padLeft"
                 :y1="barChartGeometry.padTop + barChartGeometry.maxBarH * 0.5"
@@ -828,7 +854,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 stroke-dasharray="3"
               />
 
-              <!-- 25% level -->
               <line
                 :x1="barChartGeometry.padLeft"
                 :y1="barChartGeometry.padTop + barChartGeometry.maxBarH * 0.75"
@@ -838,7 +863,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 stroke-dasharray="3"
               />
 
-              <!-- Baseline 0% -->
               <line
                 :x1="barChartGeometry.padLeft"
                 :y1="barChartGeometry.baselineY"
@@ -848,7 +872,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 stroke-width="1.5"
               />
 
-              <!-- Bars -->
               <g
                 v-for="(item, idx) in barChartGeometry.items"
                 :key="item.id || idx"
@@ -858,7 +881,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 @mouseenter="hoveredIdx = idx"
                 @mouseleave="hoveredIdx = null"
               >
-                <!-- Subtle column hover guide -->
                 <rect
                   v-if="hoveredIdx === idx"
                   :x="item.center - item.barW / 2 - 8"
@@ -869,7 +891,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                   rx="6"
                 />
 
-                <!-- Bar Column -->
                 <rect
                   :x="item.x"
                   :y="item.y"
@@ -884,7 +905,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                   <title>{{ item.name }}: {{ formatValue(item.value) }} <template v-if="item.sharePct !== null"> ({{ item.sharePct }}%)</template></title>
                 </rect>
 
-                <!-- Value Above Bar -->
                 <text
                   :x="item.center"
                   :y="item.y - 12"
@@ -897,7 +917,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                   {{ formatValue(item.value) }}
                 </text>
 
-                <!-- Label Below Baseline -->
                 <text
                   :x="item.center"
                   :y="barChartGeometry.baselineY + 26"
@@ -910,7 +929,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                   <title>{{ item.name }}</title>
                 </text>
 
-                <!-- Percentage Share -->
                 <text
                   v-if="item.sharePct !== null"
                   :x="item.center"
@@ -927,7 +945,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
             </div>
           </div>
 
-          <!-- Facts Summary Bar -->
           <dl v-if="summaryStats" class="wp-facts mt-4 pt-3 border-t">
             <div v-if="summaryStats.total !== null">
               <dt>Total</dt>
@@ -945,7 +962,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           </dl>
         </section>
 
-        <!-- ================= 2. LINE GRAPH ================= -->
         <section v-else-if="activeChartType === 'line'" class="wp-card mb-4">
           <div class="chart-header">
             <h2 class="wp-section-title mb-0">Trend & trajectory line graph</h2>
@@ -985,7 +1001,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 </linearGradient>
               </defs>
 
-              <!-- Guide Lines spanning padLeft to width - padRight -->
               <line
                 :x1="lineChartData.padLeft"
                 :y1="lineChartData.padTop"
@@ -995,7 +1010,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 stroke-dasharray="3"
               />
 
-              <!-- 75% level -->
               <line
                 :x1="lineChartData.padLeft"
                 :y1="lineChartData.padTop + lineChartData.chartH * 0.25"
@@ -1005,7 +1019,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 stroke-dasharray="3"
               />
 
-              <!-- 50% level -->
               <line
                 :x1="lineChartData.padLeft"
                 :y1="lineChartData.padTop + lineChartData.chartH * 0.5"
@@ -1015,7 +1028,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 stroke-dasharray="3"
               />
 
-              <!-- 25% level -->
               <line
                 :x1="lineChartData.padLeft"
                 :y1="lineChartData.padTop + lineChartData.chartH * 0.75"
@@ -1025,7 +1037,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 stroke-dasharray="3"
               />
 
-              <!-- Baseline 0% -->
               <line
                 :x1="lineChartData.padLeft"
                 :y1="lineChartData.baseline"
@@ -1035,10 +1046,8 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 stroke-width="1.5"
               />
 
-              <!-- Gradient Area Fill -->
               <path :d="lineChartData.areaD" fill="url(#lineAreaGrad)" />
 
-              <!-- Main Curve Stroke -->
               <path
                 :d="lineChartData.lineD"
                 fill="none"
@@ -1048,7 +1057,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 stroke-linejoin="round"
               />
 
-              <!-- Points & Tooltip Callouts -->
               <g
                 v-for="(p, idx) in lineChartData.points"
                 :key="idx"
@@ -1056,7 +1064,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 @mouseenter="hoveredIdx = idx"
                 @mouseleave="hoveredIdx = null"
               >
-                <!-- Vertical guide on hover -->
                 <line
                   v-if="hoveredIdx === idx"
                   :x1="p.x"
@@ -1084,7 +1091,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                   stroke="#1664C0"
                   stroke-width="3"
                 />
-                <!-- Value badge above -->
                 <rect
                   :x="p.x - 52"
                   :y="p.y - 34"
@@ -1106,7 +1112,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                 >
                   {{ formatValue(p.val) }}
                 </text>
-                <!-- Label below -->
                 <text
                   :x="p.x"
                   :y="lineChartData.baseline + 26"
@@ -1140,7 +1145,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           </dl>
         </section>
 
-        <!-- ================= 3. DONUT / PIE CHART ================= -->
         <section v-else-if="activeChartType === 'pie'" class="wp-card mb-4">
           <div class="chart-header mb-3">
             <h2 class="wp-section-title mb-0">Share ratio donut chart</h2>
@@ -1154,10 +1158,8 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           </div>
 
           <div class="donut-grid">
-            <!-- Left: Large SVG Donut Ring -->
             <div class="donut-canvas-container">
               <svg viewBox="0 0 500 500" class="donut-svg">
-                <!-- Background Ring Track -->
                 <circle
                   cx="250"
                   cy="250"
@@ -1166,7 +1168,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                   stroke="var(--erp-primary-soft)"
                   stroke-width="54"
                 />
-                <!-- Colored Proportional Arc Slices -->
                 <circle
                   v-for="(slice, sIdx) in donutSlices"
                   :key="sIdx"
@@ -1186,7 +1187,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
                   <title>{{ slice.name }}: {{ formatValue(slice.value) }} ({{ slice.percent }}%)</title>
                 </circle>
               </svg>
-              <!-- Center Total Metric -->
               <div class="donut-center-metric">
                 <span class="text-caption text-muted font-weight-medium text-uppercase" style="letter-spacing: 0.5px;">{{ measure.additive ? 'Total' : 'Sum of entries' }}</span>
                 <span class="wp-num font-weight-bold my-1" style="font-size: 26px; color: var(--erp-text-primary); line-height: 1.2;">
@@ -1198,7 +1198,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
               </div>
             </div>
 
-            <!-- Right: Clean Proportion Breakdown Table -->
             <div class="donut-breakdown-table">
               <v-table class="wp-table">
                 <thead>
@@ -1258,14 +1257,12 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
         </section>
       </div>
 
-      <!-- ================= 4. TABLE VIEW: every entry, paginated ================= -->
       <section v-if="activeChartType === 'table'" class="wp-card">
         <div class="d-flex align-center justify-space-between mb-3">
           <h2 class="wp-section-title mb-0">Detailed data breakdown</h2>
           <span class="wp-muted text-caption">{{ filteredReportData.length }} records</span>
         </div>
 
-        <!-- Sales: one row per period -->
         <DataTable
           v-if="activeTab === 'sales'"
           v-model:page="tablePage"
@@ -1281,7 +1278,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           <template #cell:revenue="{ value }"><span class="wp-num wp-strong">{{ formatIdr(value) }}</span></template>
         </DataTable>
 
-        <!-- Salespersons Tab Table -->
         <DataTable
           v-else-if="activeTab === 'salespersons'"
           v-model:page="tablePage"
@@ -1311,7 +1307,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           </template>
         </DataTable>
 
-        <!-- Products Tab Table -->
         <DataTable
           v-else-if="activeTab === 'products'"
           v-model:page="tablePage"
@@ -1341,7 +1336,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           </template>
         </DataTable>
 
-        <!-- Customers Tab Table -->
         <DataTable
           v-else-if="activeTab === 'customers'"
           v-model:page="tablePage"
@@ -1380,7 +1374,6 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
       </section>
     </div>
 
-    <!-- Empty State -->
     <div v-else class="wp-card text-center py-12">
       <v-icon icon="mdi-chart-line-variant" size="48" color="grey" class="mb-2" />
       <div class="text-subtitle-1 font-weight-bold">No report data available</div>
@@ -1419,12 +1412,34 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
   gap: 8px;
 }
 .report-compare {
-  flex: 0 1 460px;
+  flex: 0 1 560px;
   min-width: 280px;
 }
 .report-compare-field {
   flex: 1;
   min-width: 0;
+}
+.report-compare-field :deep(.v-autocomplete__selection) {
+  min-width: 0;
+}
+.report-compare-field :deep(.v-field__input) {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.compare-chip {
+  max-width: 170px;
+  margin-inline-end: 4px;
+}
+.compare-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compare-more {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--erp-text-secondary);
 }
 .report-count {
   margin-left: auto;

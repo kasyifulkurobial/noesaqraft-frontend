@@ -11,7 +11,8 @@ import type {
   UtmSourceDto,
 } from '@nusa-erp/core-manifest';
 import { useCrmStore } from '@/stores/crm';
-import { useContactsStore } from '@/stores/contacts';
+import type { ContactListItemDto } from '@nusa-erp/core-manifest';
+import ContactSelect from '@/components/common/ContactSelect.vue';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { commercialApi } from '@/features/commercial/api';
 import { crmApiService } from '@/features/crm/api/crm.service';
@@ -26,7 +27,6 @@ import AppDatePicker from '@/components/common/AppDatePicker.vue';
 /** Full-page create/edit of a lead (/crm/leads/…) or an opportunity (/crm/opportunities/…). */
 const route = useRoute();
 const crmStore = useCrmStore();
-const contactsStore = useContactsStore();
 const workspaceStore = useWorkspaceStore();
 const open = useTabNavigation('crm');
 
@@ -133,7 +133,6 @@ function triggerDuplicateCheck() {
 
 onMounted(async () => {
   try {
-    if (contactsStore.contacts.length === 0) await contactsStore.fetchContacts({ limit: 100 });
     if (crmStore.stages.length === 0) await crmStore.fetchStages();
 
     // Load commercial dropdown metadata in parallel
@@ -239,32 +238,20 @@ watch([email, phone, title], () => {
   triggerDuplicateCheck();
 });
 
-const contactOptions = computed(() =>
-  (contactsStore.contacts || []).map((c) => ({
-    value: c.id,
-    title: `${c.name} (${c.type === 'COMPANY' ? 'Company' : 'Individual'})`,
-  })),
-);
-
 const stageOptions = computed(() => crmStore.stages.map((s) => ({ value: s.id, title: s.name })));
 const teamOptions = computed(() => salesTeams.value.map((t) => ({ value: t.id, title: t.name })));
 const campaignOptions = computed(() => campaigns.value.map((c) => ({ value: c.id, title: c.name })));
 const mediumOptions = computed(() => mediums.value.map((m) => ({ value: m.id, title: m.name })));
 const utmSourceOptions = computed(() => utmSources.value.map((s) => ({ value: s.id, title: s.name })));
 
-function onContactSelected(val: string | null) {
-  if (!val) return;
-  const matched = contactsStore.contacts.find((c) => c.id === val);
-  if (matched) {
-    contactName.value = matched.name;
-    if (matched.email && !email.value) email.value = matched.email;
-    if (matched.phone && !phone.value) phone.value = matched.phone;
-    if ((matched as any).website && !website.value) website.value = (matched as any).website;
-    if ((matched as any).street && !street.value) street.value = (matched as any).street;
-    if ((matched as any).city && !city.value) city.value = (matched as any).city;
-    if ((matched as any).province && !province.value) province.value = (matched as any).province;
-    if ((matched as any).postalCode && !postalCode.value) postalCode.value = (matched as any).postalCode;
-  }
+/** Picking a contact fills the details the lead does not have yet */
+function onContactSelected(contact: ContactListItemDto | null) {
+  if (!contact) return;
+  contactName.value = contact.name;
+  if (contact.email && !email.value) email.value = contact.email;
+  if (contact.phone && !phone.value) phone.value = contact.phone;
+  if (contact.website && !website.value) website.value = contact.website;
+  if (contact.primaryCity && !city.value) city.value = contact.primaryCity;
 }
 
 const tabBack = useTabBack();
@@ -454,16 +441,12 @@ async function handleSave() {
         </div>
 
         <div class="wp-form-grid">
-          <v-autocomplete
+          <ContactSelect
             v-model="contactId"
-            :items="contactOptions"
-            item-value="value"
-            item-title="title"
             label="Contact"
-            hint="Optional. Automatically populates contact and address details."
+            hint="Optional. Fills in the contact details that are still empty."
             persistent-hint
-            clearable
-            @update:model-value="onContactSelected"
+            @update:contact="onContactSelected"
           />
           <v-text-field v-model="contactName" label="Contact name" />
           <v-text-field v-model="contactTitle" label="Contact title / Job position" placeholder="e.g. Procurement Manager" />

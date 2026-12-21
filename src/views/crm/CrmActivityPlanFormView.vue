@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { ActivityTypeDto } from '@nusa-erp/core-manifest';
 import { collaborationApi } from '@/features/collaboration/api';
 import { commercialApi } from '@/features/commercial/api';
@@ -76,6 +77,8 @@ function blankRow(): Row {
     delayFrom: rows.value.length ? 'PREVIOUS_ACTIVITY' : 'PLAN_DATE',
   };
 }
+
+useRecordTitle(() => isEditing.value && originalName.value ? `Edit ${originalName.value}` : undefined);
 
 onMounted(async () => {
   try {
@@ -200,9 +203,8 @@ function confirmDiscard() {
         <v-alert v-if="errors.rows" type="error" variant="tonal" density="compact" class="mb-3">{{ errors.rows }}</v-alert>
 
         <p v-if="rows.length === 0" class="wp-muted">No activities yet. Add the first step of the plan.</p>
-        <div v-for="(row, index) in rows" :key="row.key" class="step">
+        <div v-for="row in rows" :key="row.key" class="step">
           <div class="step-head">
-            <span class="step-index">{{ index + 1 }}</span>
             <v-text-field v-model.number="row.sequence" label="Sequence" type="number" density="compact" hide-details class="step-seq" />
             <v-spacer />
             <v-btn icon="mdi-delete-outline" size="small" variant="text" color="error" aria-label="Remove activity" title="Remove activity" @click="removeRow(row.key)" />
@@ -270,12 +272,6 @@ function confirmDiscard() {
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
-}
-
-.step-index {
-  font-weight: 600;
-  color: var(--erp-text-secondary);
-  min-width: 20px;
 }
 
 .step-seq {

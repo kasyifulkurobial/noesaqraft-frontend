@@ -101,7 +101,7 @@ const formatDate = (iso: string) => new Date(iso).toLocaleString('en-GB', { date
       :clickable-rows="false"
       empty-icon="mdi-account-group-outline"
       :empty-title="search || filter !== 'all' ? 'No matching users' : 'No users yet'"
-      :empty-description="search || filter !== 'all' ? 'Change the search term or status filter.' : 'Add users so the team can sign in to Nusa ERP.'"
+      :empty-description="search || filter !== 'all' ? 'Change the search term or status filter.' : 'Add users so the team can sign in to Noesa Craft.'"
       :empty-action-label="canManage && !search && filter === 'all' ? 'New user' : undefined"
       @empty-action="openNew"
       @update:page="page = $event"

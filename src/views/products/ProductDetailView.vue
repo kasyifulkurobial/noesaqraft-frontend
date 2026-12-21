@@ -185,7 +185,7 @@ async function loadProduct() {
     // Update active tab title in workspace
     workspaceStore.updateTabTitle(
       `products:product-detail:${res.id}`,
-      res.internalReference || res.name,
+      res.name,
     );
   }
 }

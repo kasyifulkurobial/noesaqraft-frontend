@@ -1,228 +1,194 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import type { SalesTeamDto } from '@nusa-erp/core-manifest';
+import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { commercialApi } from '@/features/commercial/api';
-import { useWorkspaceStore } from '@/stores/workspace';
-import { useLeaveGuard } from '@/composables/useLeaveGuard';
-import { useTabBack } from '@/composables/useTabNavigation';
-import PageHeader from '@/components/common/PageHeader.vue';
-import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import { useAuthStore } from '@/stores/auth';
+import { useRecordForm } from '@/composables/useRecordForm';
+import { useRecordTitle } from '@/composables/useRecordTitle';
+import RecordHeader from '@/components/common/RecordHeader.vue';
+import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
+import MoneyField from '@/components/common/MoneyField.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
+
+const MAX_TARGET = 9_999_999_999_999;
 
 const route = useRoute();
-const router = useRouter();
-const workspace = useWorkspaceStore();
-const tabBack = useTabBack();
-
+const auth = useAuthStore();
+const base = route.path.startsWith('/crm') ? '/crm/sales-teams' : '/sales/teams';
 const id = computed(() => route.params.id as string | undefined);
 const isEdit = computed(() => Boolean(id.value));
+const canManage = computed(() => auth.hasPermission('sales.manage') || auth.hasPermission('crm.manage'));
 
-const name = ref('');
-const leaderId = ref<string | null>(null);
-const invoicingTarget = ref<number>(100_000_000);
-const sequence = ref(10);
-const isActive = ref(true);
-const memberIds = ref<string[]>([]);
-
+const form = ref({
+  name: '',
+  leaderId: null as string | null,
+  invoicingTarget: 0 as number | null,
+  sequence: 10 as number | null,
+  isActive: true,
+  memberIds: [] as string[],
+});
 const users = ref<Array<{ id: string; fullName: string }>>([]);
+const savedName = ref('');
+const loading = ref(true);
+const loadError = ref<string | null>(null);
+const showErrors = ref(false);
 
-const loading = ref(false);
-const saving = ref(false);
-const error = ref<string | null>(null);
-const isDirty = ref(false);
-const discardOpen = ref(false);
+const errors = computed(() => {
+  const f = form.value;
+  const name = f.name.trim();
+  return {
+    name: !name ? 'Enter the team name' : name.length > 120 ? 'The name can have at most 120 characters' : '',
+    invoicingTarget:
+      f.invoicingTarget === null ? 'Enter a target (0 for none)' : f.invoicingTarget < 0 || f.invoicingTarget > MAX_TARGET ? 'The target must be between 0 and 9.999.999.999.999' : '',
+    sequence: f.sequence === null || !Number.isInteger(f.sequence) || f.sequence < 0 ? 'Enter a whole number, 0 or more' : '',
+  };
+});
+const shown = (key: keyof typeof errors.value) => (showErrors.value ? errors.value[key] : '');
 
-const leaveGuard = useLeaveGuard(isDirty, discardOpen);
+const recordForm = useRecordForm(form, {
+  listPath: base,
+  recordPath: (rid) => `${base}/${rid}`,
+  canManage,
+  isEdit,
+  save,
+});
 
-watch([name, leaderId, invoicingTarget, sequence, isActive, memberIds], () => {
-  isDirty.value = true;
-}, { deep: true });
+useRecordTitle(() => savedName.value, true);
 
 onMounted(async () => {
-  loading.value = true;
   try {
     users.value = await commercialApi.getCompanyUsers();
-    if (isEdit.value) {
-      const team = await commercialApi.getSalesTeam(id.value!);
-      name.value = team.name;
-      leaderId.value = team.leaderId;
-      invoicingTarget.value = parseFloat(team.invoicingTarget) || 0;
-      sequence.value = team.sequence;
-      isActive.value = team.isActive;
-      memberIds.value = (team.members || []).map((m) => m.userId);
-      isDirty.value = false;
+    if (id.value) {
+      const team = await commercialApi.getSalesTeam(id.value);
+      savedName.value = team.name;
+      form.value = {
+        name: team.name,
+        leaderId: team.leaderId,
+        invoicingTarget: Math.round(parseFloat(team.invoicingTarget) || 0),
+        sequence: team.sequence,
+        isActive: team.isActive,
+        memberIds: (team.members ?? []).map((m) => m.userId),
+      };
+      recordForm.markClean();
     }
-  } catch (err: any) {
-    error.value = err?.message || 'Failed to load sales team';
+  } catch (err) {
+    loadError.value = err instanceof Error ? err.message : 'The sales team could not be loaded';
   } finally {
     loading.value = false;
   }
 });
 
-function navigateBack() {
-  const own = isEdit.value ? `crm:sales-team-detail:${id.value}` : 'crm:sales-team-new';
-  tabBack(() => {
-    router.push('/crm/sales-teams');
-    workspace.closeTab(own);
-  });
-}
-
-function handleCancel() {
-  if (isDirty.value) {
-    discardOpen.value = true;
-  } else {
-    navigateBack();
-  }
-}
-
-function confirmDiscard() {
-  isDirty.value = false;
-  discardOpen.value = false;
-  if (leaveGuard.leave()) return;
-  navigateBack();
-}
-
 async function save() {
-  if (!name.value.trim()) {
-    error.value = 'Sales team name is required';
-    return;
-  }
-
-  saving.value = true;
-  error.value = null;
-
+  showErrors.value = true;
+  if (Object.values(errors.value).some(Boolean)) return;
+  const f = form.value;
   const payload = {
-    name: name.value.trim(),
-    leaderId: leaderId.value || null,
-    invoicingTarget: invoicingTarget.value,
-    sequence: sequence.value,
-    isActive: isActive.value,
-    memberIds: memberIds.value,
+    name: f.name.trim(),
+    leaderId: f.leaderId,
+    invoicingTarget: f.invoicingTarget ?? 0,
+    sequence: f.sequence ?? 0,
+    isActive: f.isActive,
+    memberIds: f.memberIds,
   };
-
-  try {
-    if (isEdit.value) {
-      await commercialApi.updateSalesTeam(id.value!, payload);
-    } else {
-      await commercialApi.createSalesTeam(payload);
-    }
-    isDirty.value = false;
-    navigateBack();
-  } catch (err: any) {
-    error.value = err?.message || 'Failed to save sales team';
-  } finally {
-    saving.value = false;
-  }
+  await recordForm.commit(async () => {
+    const saved = isEdit.value ? await commercialApi.updateSalesTeam(id.value!, payload) : await commercialApi.createSalesTeam(payload);
+    savedName.value = saved.name;
+    return { id: saved.id, title: saved.name };
+  });
 }
 </script>
 
 <template>
-  <div class="wp-page">
-    <PageHeader
-      :title="isEdit ? `Edit: ${name || 'Sales Team'}` : 'New Sales Team'"
-      subtitle="Configure team leadership, commercial quota/target, and member assignments"
-    >
-      <template #actions>
-        <v-btn variant="outlined" :disabled="saving" @click="handleCancel">
-          Cancel
-        </v-btn>
-        <v-btn color="primary" variant="flat" prepend-icon="mdi-check" :loading="saving" @click="save">
-          Save Team
-        </v-btn>
-      </template>
-    </PageHeader>
+  <div class="wp-page pa-4 pa-md-6">
+    <LoadingState v-if="loading" :rows="3" :columns="3" />
+    <EmptyState v-else-if="loadError" icon="mdi-alert-circle-outline" title="The sales team could not be loaded" :description="loadError" />
 
-    <LoadingState v-if="loading" message="Loading sales team details..." />
+    <template v-else>
+      <RecordHeader
+        :title="isEdit ? savedName : 'New sales team'"
+        :subtitle="isEdit ? undefined : 'Set the leader, the monthly invoicing target and the members of the team.'"
+        :actions="recordForm.actions.value"
+      />
 
-    <div v-else class="form-container">
-      <v-alert v-if="error" type="error" density="compact" class="mb-4" closable @click:close="error = null">
-        {{ error }}
+      <v-alert v-if="recordForm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="recordForm.error.value = null">
+        {{ recordForm.error.value }}
       </v-alert>
 
       <v-card variant="outlined" class="pa-4 mb-4">
-        <h3 class="text-subtitle-1 font-weight-bold mb-3">Team Details</h3>
-        <v-row dense>
-          <v-col cols="12" md="6">
-            <v-text-field
-              v-model="name"
-              label="Team Name *"
-              placeholder="e.g. Inbound Sales, Enterprise B2B, Regional JKT"
-              variant="outlined"
-              density="compact"
-            />
-          </v-col>
-          <v-col cols="12" md="6">
-            <v-select
-              v-model="leaderId"
-              :items="users"
-              item-title="fullName"
-              item-value="id"
-              label="Team Leader"
-              variant="outlined"
-              density="compact"
-              clearable
-            />
-          </v-col>
-          <v-col cols="12" md="6">
-            <v-text-field
-              v-model.number="invoicingTarget"
-              label="Monthly Invoicing Target (IDR)"
-              type="number"
-              variant="outlined"
-              density="compact"
-              prefix="Rp"
-            />
-          </v-col>
-          <v-col cols="12" md="3">
-            <v-text-field
-              v-model.number="sequence"
-              label="Sequence"
-              type="number"
-              variant="outlined"
-              density="compact"
-            />
-          </v-col>
-          <v-col cols="12" md="3" class="d-flex align-center">
-            <v-switch v-model="isActive" label="Active" color="primary" density="compact" hide-details />
-          </v-col>
-        </v-row>
+        <h2 class="wp-section-title">Team details</h2>
+        <div class="wp-form-grid">
+          <v-text-field
+            v-model="form.name"
+            label="Team name *"
+            placeholder="e.g. Inbound sales, Enterprise B2B"
+            variant="outlined"
+            density="comfortable"
+            maxlength="120"
+            :error-messages="shown('name')"
+            :disabled="!canManage"
+          />
+          <v-select
+            v-model="form.leaderId"
+            :items="users"
+            item-title="fullName"
+            item-value="id"
+            label="Team leader"
+            variant="outlined"
+            density="comfortable"
+            clearable
+            :disabled="!canManage"
+          />
+          <MoneyField
+            v-model="form.invoicingTarget"
+            label="Monthly invoicing target"
+            variant="outlined"
+            density="comfortable"
+            :error-messages="shown('invoicingTarget')"
+            :disabled="!canManage"
+          />
+          <v-text-field
+            v-model.number="form.sequence"
+            label="Sequence"
+            type="number"
+            min="0"
+            step="1"
+            variant="outlined"
+            density="comfortable"
+            :error-messages="shown('sequence')"
+            :disabled="!canManage"
+          />
+          <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details :disabled="!canManage" />
+        </div>
       </v-card>
 
       <v-card variant="outlined" class="pa-4 mb-4">
-        <h3 class="text-subtitle-1 font-weight-bold mb-1">Team Members</h3>
-        <p class="text-caption text-muted mb-3">Select the active company users who belong to this sales team</p>
+        <h2 class="wp-section-title">Team members</h2>
+        <p class="wp-hint mb-3">Active company users who belong to this team.</p>
         <v-select
-          v-model="memberIds"
+          v-model="form.memberIds"
           :items="users"
           item-title="fullName"
           item-value="id"
-          label="Assign Members"
+          label="Members"
           multiple
           chips
           closable-chips
           variant="outlined"
-          density="compact"
+          density="comfortable"
+          :disabled="!canManage"
         />
       </v-card>
-    </div>
+    </template>
 
-    <ConfirmDialog
-      v-model="discardOpen"
-      title="Discard Changes"
-      message="You have unsaved changes. Are you sure you want to discard them?"
-      confirm-text="Discard"
-      confirm-tone="warning"
-      @confirm="confirmDiscard"
+    <RecordFormDialogs
+      v-model:discard-open="recordForm.discardOpen.value"
+      v-model:delete-open="recordForm.deleteOpen.value"
+      v-model:notice="recordForm.notice.value"
+      :deleting="recordForm.deleting.value"
+      :delete-message="`Delete the sales team &quot;${savedName}&quot;? This cannot be undone.`"
+      @confirm-discard="recordForm.confirmDiscard"
+      @confirm-delete="recordForm.erase(() => commercialApi.deleteSalesTeam(id!))"
     />
   </div>
 </template>
-
-<style scoped>
-.wp-page {
-  padding: 16px 24px;
-}
-.form-container {
-  width: 100%;
-}
-</style>

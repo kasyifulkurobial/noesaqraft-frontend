@@ -154,6 +154,8 @@ export interface InvoiceLinePayload {
   taxCodeId?: string | null;
   /** PPh Withholding code (Phase 18.4a); null = no withholding */
   withholdingTaxCodeId?: string | null;
+  /** Down payment deduction line of a credit note only: true gives the deduction back, false leaves it; absent = by default only on the credit note that completes the credit */
+  reverseDownPayment?: boolean;
   /** Analytic distribution (Phase 18.8) */
   analyticDistribution?: Record<string, number> | null;
 }

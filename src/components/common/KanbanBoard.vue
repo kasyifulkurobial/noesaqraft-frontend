@@ -12,6 +12,8 @@ const props = defineProps<{
   /** Columns a card may be dropped into; all when omitted. */
   canDrop?: (item: T, column: string) => boolean;
   disabled?: boolean;
+  /** Documents per column over every page, when the cards are only the loaded page; the column shows what is not loaded */
+  counts?: Record<string, number>;
 }>();
 const emit = defineEmits<{ (e: 'move', item: T, column: string, index: number): void; (e: 'open', item: T): void }>();
 
@@ -22,6 +24,9 @@ const over = ref<string | null>(null);
 function cardsOf(column: string) {
   return props.items.filter((i) => props.columnOf(i) === column);
 }
+
+const countOf = (column: string) => props.counts?.[column] ?? cardsOf(column).length;
+const unloadedOf = (column: string) => Math.max(0, countOf(column) - cardsOf(column).length);
 
 function onDragStart(e: DragEvent, item: T) {
   if (props.disabled) return;
@@ -58,7 +63,7 @@ function onDrop(column: string) {
     >
       <header class="column-head">
         <span class="column-title" :style="col.tone ? { color: col.tone } : undefined">{{ col.label }}</span>
-        <span class="column-count">{{ cardsOf(col.key).length }}</span>
+        <span class="column-count">{{ countOf(col.key) }}</span>
       </header>
       <!-- Each column is a labelled region; its cards are the only children of the list (the empty hint is not a list child). -->
       <div class="cards" :role="cardsOf(col.key).length ? 'list' : undefined">
@@ -76,7 +81,8 @@ function onDrop(column: string) {
         >
           <slot name="card" :item="item" />
         </article>
-        <p v-if="cardsOf(col.key).length === 0" class="empty">Empty</p>
+        <p v-if="cardsOf(col.key).length === 0 && unloadedOf(col.key) === 0" class="empty">Empty</p>
+        <p v-else-if="unloadedOf(col.key) > 0" class="empty">{{ unloadedOf(col.key) }} more on other pages</p>
       </div>
     </section>
   </div>

@@ -387,7 +387,7 @@ table.wp-table .wp-indent {
 
 /* Global: Outlined buttons throughout all modules use a neutral border instead of black */
 .v-btn--variant-outlined:not(.v-btn--color-error):not(.v-btn--color-warning):not(.v-btn--color-success):not(.v-btn--color-info) {
-  border: 1.5px solid #BFC9DA !important;
+  border: 1px solid var(--erp-border-control) !important;
   color: var(--erp-text-primary, #0E1B33) !important;
   background-color: var(--erp-surface, #FFFFFF) !important;
 }
@@ -562,4 +562,10 @@ table.wp-table .wp-indent {
     transition: none;
     transform: none;
   }
+}
+
+/* Outlined cards (form sections) use the pale container border plus a soft shadow; strong borders are for controls only */
+.v-card.v-card--variant-outlined {
+  border: 1px solid var(--erp-border);
+  box-shadow: var(--erp-shadow-sm);
 }

@@ -21,6 +21,26 @@ const error = ref<string | null>(null);
 let requestKey = newKey();
 
 const inventoryInstalled = computed(() => registry.isModuleInstalled('inventory'));
+
+/**
+ * Without Inventory every line is billed as ordered. With it the server bills goods by their own product policy
+ * (delivered or received quantity, otherwise ordered), unless "all goods" asks for the delivered or received quantity.
+ */
+const basisItems = computed(() => {
+  const sales = props.kind === 'sales';
+  if (!inventoryInstalled.value) return [{ value: 'ORDERED', title: 'Ordered quantity' }];
+  return [
+    { value: 'ORDERED', title: `As set on each product (${sales ? 'delivered or ordered' : 'received or ordered'})` },
+    { value: 'SHIPPED', title: `${sales ? 'Delivered' : 'Received'} quantity of all goods` },
+  ];
+});
+const basisHint = computed(() => {
+  const sales = props.kind === 'sales';
+  if (!inventoryInstalled.value) return 'Install Inventory to bill goods by what was delivered or received.';
+  return basis.value === 'ORDERED'
+    ? `Goods whose product policy is ${sales ? 'delivered' : 'received'} quantities are billed as ${sales ? 'delivered' : 'received'}, all other lines as ordered.`
+    : `All goods are billed as ${sales ? 'delivered' : 'received'}; services stay as ordered.`;
+});
 const preview = computed(() =>
   invoiceKind.value === 'DOWN_PAYMENT_PERCENT' && percent.value ? (Number(props.orderTotal) * percent.value) / 100 : amount.value ?? 0,
 );
@@ -97,18 +117,18 @@ async function submit() {
           persistent-hint
         />
 
-        <v-select
-          v-if="kind === 'purchase' || invoiceKind === 'REGULAR'"
-          v-model="basis"
-          :items="[
-            { value: 'ORDERED', title: 'Ordered quantity' },
-            ...(inventoryInstalled ? [{ value: 'SHIPPED', title: kind === 'sales' ? 'Delivered quantity (Inventory)' : 'Received quantity (Inventory)' }] : []),
-          ]"
-          label="Invoicing basis"
-          density="comfortable"
-          variant="outlined"
-          class="mt-2"
-        />
+        <template v-if="kind === 'purchase' || invoiceKind === 'REGULAR'">
+          <v-select
+            v-model="basis"
+            :items="basisItems"
+            :disabled="!inventoryInstalled"
+            label="Invoicing basis"
+            density="comfortable"
+            variant="outlined"
+            class="mt-2"
+          />
+          <p class="hint">{{ basisHint }}</p>
+        </template>
         <p class="hint">A draft is created for review and is not posted right away. Quantities already invoiced are not invoiced again.</p>
       </v-card-text>
       <v-card-actions class="dialog-actions">

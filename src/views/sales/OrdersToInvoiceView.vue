@@ -9,7 +9,8 @@ import PageHeader from '@/components/common/PageHeader.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import { useMasterDataNavigation } from '@/composables/useMasterDataNavigation';
-import { useWorkspaceStore } from '@/stores/workspace';
+import { useModuleRegistryStore } from '@/stores/moduleRegistry';
+import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvoicingNavigation';
 
 function formatCurrency(amount: string | number | undefined | null): string {
   const num = typeof amount === 'string' ? parseFloat(amount) : Number(amount || 0);
@@ -23,7 +24,8 @@ function formatDate(dateStr: string | undefined | null): string {
 
 const router = useRouter();
 const route = useRoute();
-const workspaceStore = useWorkspaceStore();
+const registry = useModuleRegistryStore();
+const invoicingNav = useInvoicingNavigation();
 const { openContact } = useMasterDataNavigation();
 
 const isUpsellMode = computed(() => route.path.includes('upsell'));
@@ -48,8 +50,12 @@ const selectedIds = ref<string[]>([]);
 const batchInvoiceDialogOpen = ref(false);
 const batchCreating = ref(false);
 const batchError = ref<string | null>(null);
-const batchSuccessMessage = ref<string | null>(null);
 const batchBasis = ref<'ORDERED' | 'DELIVERED'>('ORDERED');
+const inventoryInstalled = computed(() => registry.isModuleInstalled('inventory'));
+
+type CreatedInvoice = Parameters<typeof invoicingNav.openInvoice>[0];
+/** What the last batch did: the drafts it created and the orders it could not invoice, with the reason */
+const batchResult = ref<{ created: CreatedInvoice[]; failed: Array<{ order: string; message: string }> } | null>(null);
 
 const isAllSelected = computed(
   () => orders.value.length > 0 && orders.value.every((o) => selectedIds.value.includes(o.id)),
@@ -138,48 +144,34 @@ async function executeBatchInvoice() {
   batchCreating.value = true;
   batchError.value = null;
 
-  let successCount = 0;
-  const errors: string[] = [];
+  const created: CreatedInvoice[] = [];
+  const failed: Array<{ order: string; message: string }> = [];
 
-  for (const orderId of selectedIds.value) {
+  for (const order of selectedOrders.value) {
     try {
-      await invoicingApi.invoiceSalesOrder(orderId, {
+      const res = await invoicingApi.invoiceSalesOrder(order.id, {
         kind: 'REGULAR',
         basis: batchBasis.value,
         requestKey: newKey(),
       });
-      successCount++;
+      created.push(res.invoice);
     } catch (err: any) {
-      const msg = err instanceof Error ? err.message : String(err);
-      errors.push(msg);
+      failed.push({ order: order.documentNumber, message: err instanceof Error ? err.message : String(err) });
     }
   }
 
   batchCreating.value = false;
-
-  if (errors.length > 0 && successCount === 0) {
-    batchError.value = `Failed to create invoices: ${errors[0]}`;
-  } else {
-    batchInvoiceDialogOpen.value = false;
-    batchSuccessMessage.value = `Successfully created ${successCount} customer invoice(s)${errors.length ? ` (${errors.length} skipped)` : ''}.`;
-    selectedIds.value = [];
-    await loadData();
-    setTimeout(() => {
-      batchSuccessMessage.value = null;
-    }, 5000);
-  }
+  batchResult.value = { created, failed };
+  batchInvoiceDialogOpen.value = false;
+  selectedIds.value = [];
+  await loadData();
 }
 
-function navigateToCustomerInvoices() {
-  workspaceStore.openTab({
-    moduleId: 'invoicing',
-    viewId: 'customer-invoices',
-    title: 'Customer Invoices',
-    icon: 'mdi-receipt-text-outline',
-    path: '/invoicing/customer-invoices',
-    closable: true,
-  });
-  router.push('/invoicing/customer-invoices');
+/** Like Odoo, the created drafts open: the invoice itself when there is one, otherwise the draft customer invoices */
+function openCreatedInvoices() {
+  const created = batchResult.value?.created ?? [];
+  if (created.length === 1) invoicingNav.openInvoice(created[0]!);
+  else invoicingNav.open('/invoicing/customer-invoices?status=DRAFT', 'Customer Invoices', 'mdi-receipt-text-outline', 'customer-invoices');
 }
 
 watch(() => route.path, () => {
@@ -199,20 +191,26 @@ onMounted(loadData);
     />
 
     <v-alert
-      v-if="batchSuccessMessage"
-      type="success"
+      v-if="batchResult"
+      :type="batchResult.created.length ? (batchResult.failed.length ? 'warning' : 'success') : 'error'"
       variant="tonal"
       density="compact"
       closable
       class="mb-3"
-      @click:close="batchSuccessMessage = null"
+      @click:close="batchResult = null"
     >
       <div class="d-flex align-center justify-space-between flex-wrap gap-2">
-        <span>{{ batchSuccessMessage }}</span>
-        <v-btn size="x-small" variant="text" color="success" prepend-icon="mdi-arrow-right" @click="navigateToCustomerInvoices">
-          View Invoices
+        <span>
+          {{ batchResult.created.length ? `Created ${batchResult.created.length} draft customer invoice${batchResult.created.length === 1 ? '' : 's'}.` : 'No invoice was created.' }}
+          {{ batchResult.failed.length ? `${batchResult.failed.length} order${batchResult.failed.length === 1 ? '' : 's'} could not be invoiced.` : '' }}
+        </span>
+        <v-btn v-if="batchResult.created.length" size="small" variant="text" class="text-none" prepend-icon="mdi-arrow-right" @click="openCreatedInvoices">
+          {{ batchResult.created.length === 1 ? 'Open invoice' : 'View invoices' }}
         </v-btn>
       </div>
+      <ul v-if="batchResult.failed.length" class="batch-failures">
+        <li v-for="f in batchResult.failed" :key="f.order"><strong>{{ f.order }}</strong>: {{ f.message }}</li>
+      </ul>
     </v-alert>
 
     <!-- Batch Selection Bar -->
@@ -377,9 +375,12 @@ onMounted(loadData);
           </div>
 
           <v-radio-group v-model="batchBasis" density="compact" label="Invoicing Basis" hide-details class="mb-2">
-            <v-radio value="ORDERED" label="Ordered quantities (standard for all ordered lines)" />
-            <v-radio value="DELIVERED" label="Delivered quantities (only lines delivered via warehouse)" />
+            <v-radio value="ORDERED" :label="inventoryInstalled ? 'As set on each product (delivered or ordered quantity)' : 'Ordered quantities'" />
+            <v-radio v-if="inventoryInstalled" value="DELIVERED" label="Delivered quantity of all goods" />
           </v-radio-group>
+          <p v-if="inventoryInstalled" class="text-caption text-medium-emphasis mb-0">
+            Goods whose product policy is delivered quantities are billed as delivered, all other lines as ordered. An order with nothing to invoice is skipped and reported.
+          </p>
         </v-card-text>
         <v-divider class="my-3" />
         <v-card-actions class="pa-0 justify-end gap-2">
@@ -410,6 +411,11 @@ onMounted(loadData);
   margin-bottom: 16px;
   display: flex;
   align-items: center;
+}
+.batch-failures {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
 }
 .gap-2 {
   gap: 8px;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { todayIso } from '@/lib/date';
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import type { CrmActivityDto } from '@nusa-erp/core-manifest';
@@ -188,14 +189,14 @@ async function handleReopen() {
 const isPlanOpen = ref(false);
 const activityPlans = ref<CrmActivityPlan[]>([]);
 const planId = ref<string | null>(null);
-const planDate = ref(new Date().toISOString().slice(0, 10));
+const planDate = ref(todayIso());
 const planError = ref<string | null>(null);
 const isLaunching = ref(false);
 
 async function openLaunchPlan() {
   planError.value = null;
   planId.value = null;
-  planDate.value = new Date().toISOString().slice(0, 10);
+  planDate.value = todayIso();
   isPlanOpen.value = true;
   try {
     activityPlans.value = (await crmApiService.listActivityPlans({ isActive: true, limit: 100 })).data;

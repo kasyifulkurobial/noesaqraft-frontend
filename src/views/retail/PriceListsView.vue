@@ -13,10 +13,13 @@ import { useRequest } from '@/composables/useRequest';
 import { useClientPage } from '@/composables/useClientPage';
 import { useTabNavigation } from '@/composables/useTabNavigation';
 import { useAuthStore } from '@/stores/auth';
+import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import { retailApi } from '@/features/retail/retail.service';
 import { formatDate } from '@/features/invoicing/invoicing.meta';
 
 const auth = useAuthStore();
+// Registers belong to Point of Sale; without it a price list simply applies to every quotation and order
+const posInstalled = computed(() => useModuleRegistryStore().isModuleInstalled('pos'));
 const open = useTabNavigation('retail');
 const list = useRequest(() => retailApi.getPriceLists());
 onMounted(() => list.run());
@@ -56,14 +59,14 @@ const filtered = computed(() => {
 });
 const { page, limit, rows: pageRows, total } = useClientPage(filtered);
 
-const columns: DataTableColumn[] = [
+const columns = computed<DataTableColumn[]>(() => [
   { key: 'name', label: 'Price list' },
-  { key: 'registerName', label: 'Applies to', width: '200px' },
+  ...(posInstalled.value ? [{ key: 'registerName', label: 'Applies to', width: '200px' }] : []),
   { key: 'priority', label: 'Priority', width: '100px' },
   { key: 'period', label: 'Period', width: '240px' },
   { key: 'itemCount', label: 'Lines', width: '90px' },
   { key: 'isActive', label: 'Status', width: '100px' },
-];
+]);
 const periodText = (l: PriceListDto) =>
   l.startDate || l.endDate ? `${formatDate(l.startDate)} – ${formatDate(l.endDate)}` : 'No time limit';
 const openList = (l: PriceListDto) => open(`/retail/price-lists/${l.id}`, l.name, 'mdi-tag-multiple-outline', 'price-list', l.id);
@@ -71,7 +74,7 @@ const openList = (l: PriceListDto) => open(`/retail/price-lists/${l.id}`, l.name
 
 <template>
   <div class="wp-page wp-list-page">
-    <PageHeader title="Price Lists" subtitle="Applied automatically by Point of Sale. Order: register-specific lists first, then the highest priority; within a list, product lines win over template lines. Without a match, the master price applies.">
+    <PageHeader title="Price Lists" :subtitle="posInstalled ? 'Applied automatically by quotations, sales orders and Point of Sale. Order: register-specific lists first, then the highest priority; within a list, product lines win over template lines. Without a match, the master price applies.' : 'Applied automatically to quotations and sales orders. The highest priority wins; within a list, product lines win over template lines. Without a match, the master price applies.'">
       <template #actions>
         <v-btn v-if="auth.hasPermission('retail.pricelists.manage')" color="primary" variant="flat" class="text-none" prepend-icon="mdi-plus" @click="open('/retail/price-lists/new', 'New price list', 'mdi-plus-box-outline', 'price-list-new')">New price list</v-btn>
       </template>
@@ -80,6 +83,7 @@ const openList = (l: PriceListDto) => open(`/retail/price-lists/${l.id}`, l.name
     <FilterToolbar v-model="activePreset" :options="filterOptions" class="mb-4">
       <template #append>
         <v-select
+          v-if="posInstalled"
           v-model="selectedRegister"
           :items="registerItems"
           item-title="title"
@@ -105,7 +109,7 @@ const openList = (l: PriceListDto) => open(`/retail/price-lists/${l.id}`, l.name
       :total="total"
       empty-icon="mdi-tag-multiple-outline"
       empty-title="No price lists"
-      :empty-description="search || activePreset !== 'all' || selectedRegister ? 'No price list matches the filter or search.' : 'Without a price list, Point of Sale charges the product\'s master sales price.'"
+      :empty-description="search || activePreset !== 'all' || selectedRegister ? 'No price list matches the filter or search.' : 'Without a price list, the product\'s master sales price is charged.'"
       @row-click="openList"
     >
       <template #cell:name="{ item }"><span class="wp-strong">{{ item.name }}</span></template>
@@ -133,7 +137,7 @@ const openList = (l: PriceListDto) => open(`/retail/price-lists/${l.id}`, l.name
           </div>
           <div class="wp-record-title" :title="l.name">{{ l.name }}</div>
           <div class="wp-record-meta">
-            {{ l.registerName ?? 'All registers' }}
+            <template v-if="posInstalled">{{ l.registerName ?? 'All registers' }}</template>
             <span class="d-block mt-1">{{ periodText(l) }}</span>
           </div>
           <div class="wp-record-foot">

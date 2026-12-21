@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import type { AccountDto, AnalyticAccountDto, ContactListItemDto, JournalConfigDto, ManualEntryDetailDto } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -56,6 +57,8 @@ const lineErrors = ref<Record<number, string>>({});
 const isDirty = ref(false);
 const discardOpen = ref(false);
 let pendingTarget: string | null = null;
+
+useRecordTitle(() => existing.value && (existing.value.entryNumber || existing.value.reference) ? `Edit ${existing.value.entryNumber || existing.value.reference}` : undefined);
 
 onMounted(async () => {
   try {

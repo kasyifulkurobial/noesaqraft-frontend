@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { APP_NAME } from '@/lib/brand';
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import ContextualNav from '@/components/shell/ContextualNav.vue';
@@ -104,12 +105,12 @@ function openActivitiesPage() {
 
 <template>
   <header class="topbar">
-    <button type="button" class="brand" aria-label="Nusa ERP: open the App Launcher" title="App Launcher" @click="appStore.toggleAppLauncher()">
+    <button type="button" class="brand" :aria-label="`${APP_NAME}: open the App Launcher`" title="App Launcher" @click="appStore.toggleAppLauncher()">
       <v-icon icon="mdi-view-grid-outline" size="18" color="#FFFFFF" />
     </button>
 
     <button type="button" class="module-name" :title="`Open ${registry.activeModule.name}`" @click="openModuleHome">
-      {{ registry.activeModule.id === 'workspace' ? 'Nusa ERP' : registry.activeModule.name }}
+      {{ registry.activeModule.id === 'workspace' ? APP_NAME : registry.activeModule.name }}
     </button>
 
     <span class="separator" aria-hidden="true" />

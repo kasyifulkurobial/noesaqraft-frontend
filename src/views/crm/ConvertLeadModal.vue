@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { addDaysIso } from '@/lib/date';
 import { ref, computed, watch, onMounted } from 'vue';
 import type { CrmRecordListItemDto, CrmRecordDetailDto } from '@nusa-erp/core-manifest';
 import { useCrmStore } from '@/stores/crm';
-import { useContactsStore } from '@/stores/contacts';
+import ContactSelect from '@/components/common/ContactSelect.vue';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -15,7 +16,6 @@ const emit = defineEmits<{
 }>();
 
 const crmStore = useCrmStore();
-const contactsStore = useContactsStore();
 
 const isSubmitting = ref(false);
 const errorMessage = ref<string | null>(null);
@@ -27,13 +27,6 @@ const targetStageId = ref<string | null>(null);
 const expectedRevenue = ref<number>(0);
 const probability = ref<number>(50);
 const expectedClosingDate = ref<string>('');
-
-const contactOptions = computed(() => {
-  return (contactsStore.contacts || []).map((c) => ({
-    value: c.id,
-    title: `${c.name} (${c.type === 'COMPANY' ? 'Company' : 'Individual'})`,
-  }));
-});
 
 const stageOptions = computed(() => {
   return crmStore.stages.map((s) => ({
@@ -50,9 +43,6 @@ watch(
       if (crmStore.stages.length === 0) {
         await crmStore.fetchStages();
       }
-      if (contactsStore.contacts.length === 0) {
-        await contactsStore.fetchContacts({ limit: 100 });
-      }
 
       const defaultStage = crmStore.stages.find((s) => s.isDefault) || crmStore.stages[0];
       targetStageId.value = defaultStage?.id || null;
@@ -61,8 +51,7 @@ watch(
       probability.value = props.lead.probability > 0 ? props.lead.probability : 50;
 
       // Default closing date 14 days ahead
-      const targetDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-      expectedClosingDate.value = targetDate.toISOString().split('T')[0] || '';
+      expectedClosingDate.value = addDaysIso(14);
 
       newContactName.value = props.lead.contactName || props.lead.title;
       selectedContactId.value = props.lead.contactId || null;
@@ -200,11 +189,8 @@ async function handleConvert() {
           </div>
 
           <div v-if="contactMode === 'existing'" class="mb-4 pl-4 border-s-md border-primary">
-            <v-autocomplete
+            <ContactSelect
               v-model="selectedContactId"
-              :items="contactOptions"
-              item-value="value"
-              item-title="title"
               label="Existing contact *"
               placeholder="Search contacts"
               variant="outlined"

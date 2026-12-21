@@ -157,7 +157,7 @@ async function handleCancel(act: RecordActivityDto) {
 function openDocument(act: RecordActivityDto) {
   let path = '';
   let moduleId = 'workspace';
-  let title = act.documentNumber || 'Document';
+  let title = act.documentNumber || 'Record';
 
   if (act.documentType === 'CRM_RECORD') {
     path = `/crm/opportunities/${act.documentId}`;

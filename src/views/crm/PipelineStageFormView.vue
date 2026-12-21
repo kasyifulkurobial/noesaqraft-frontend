@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import PageHeader from '@/components/common/PageHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -33,6 +34,8 @@ const errors = ref<{ name?: string; sequence?: string }>({});
 const isDirty = ref(false);
 const discardOpen = ref(false);
 const leaveGuard = useLeaveGuard(isDirty, discardOpen);
+
+useRecordTitle(() => isEditing.value && originalName.value ? `Edit ${originalName.value}` : undefined);
 
 onMounted(async () => {
   try {

@@ -7,7 +7,8 @@ import ToneChip from '@/components/common/ToneChip.vue';
 import { useRequest } from '@/composables/useRequest';
 import { usePosNavigation } from '@/features/pos/composables/usePosNavigation';
 import { posApi } from '@/features/pos/api/pos.service';
-import { formatDateTime, formatIdr } from '@/features/pos/pos.meta';
+import { formatIdr } from '@/features/pos/pos.meta';
+import { formatCalendarDate } from '@/lib/date';
 
 type Row = PosLoyaltyProgramDto & { uses: number };
 
@@ -25,7 +26,7 @@ const columns: DataTableColumn[] = [
   { key: 'promoCode', label: 'Code', width: '150px' },
   { key: 'reward', label: 'Reward', width: '170px' },
   { key: 'uses', label: 'Used', width: '100px' },
-  { key: 'endDate', label: 'Valid until', width: '170px' },
+  { key: 'endDate', label: 'Valid until', width: '150px' },
   { key: 'isActive', label: 'Status', width: '110px' },
 ];
 
@@ -50,7 +51,7 @@ const open = (p?: Row) => (p ? nav.open(`/pos/loyalty/${p.id}`, p.name, 'mdi-gif
       <template #cell:promoCode="{ item }"><span v-if="item.promoCode" class="wp-code">{{ item.promoCode }}</span><span v-else class="wp-muted">Automatic</span></template>
       <template #cell:reward="{ item }">{{ reward(item as Row) }}</template>
       <template #cell:uses="{ item }">{{ item.uses }}{{ item.usageLimit ? ` / ${item.usageLimit}` : '' }}</template>
-      <template #cell:endDate="{ item }">{{ item.endDate ? formatDateTime(item.endDate) : 'No end date' }}</template>
+      <template #cell:endDate="{ item }">{{ item.endDate ? formatCalendarDate(item.endDate) : 'No end date' }}</template>
       <template #cell:isActive="{ item }"><ToneChip :tone="item.isActive ? ON : OFF" /></template>
     </DataTable>
   </div>

@@ -66,7 +66,7 @@ function onChange(value: ViewMode | null | undefined) {
 .view-switcher-group {
   flex-shrink: 0;
   height: 36px;
-  border: 1px solid var(--erp-border);
+  border: 1px solid var(--erp-border-control);
   background-color: var(--erp-surface);
   overflow: hidden;
 }

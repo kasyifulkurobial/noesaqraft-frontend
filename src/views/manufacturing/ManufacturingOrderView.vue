@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { todayIso } from '@/lib/date';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { MrpBomListItemDto, MrpProductionDetailDto } from '@nusa-erp/core-manifest';
@@ -41,7 +42,7 @@ const dirty = ref(false);
 const discardOpen = ref(false);
 const leaveGuard = useLeaveGuard(dirty, discardOpen);
 
-const form = reactive({ productId: null as string | null, bomId: null as string | null, quantity: 1, componentLocationId: null as string | null, finishedLocationId: null as string | null, scheduledDate: new Date().toISOString().slice(0, 10), notes: '' });
+const form = reactive({ productId: null as string | null, bomId: null as string | null, quantity: 1, componentLocationId: null as string | null, finishedLocationId: null as string | null, scheduledDate: todayIso(), notes: '' });
 const editable = computed(() => canManage.value && (isNew.value || order.value?.status === 'DRAFT'));
 
 const products = computed(() => {

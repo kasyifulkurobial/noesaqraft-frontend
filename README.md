@@ -1,6 +1,6 @@
-# Nusa ERP — Frontend (Web Client)
+# Noesa Craft — Frontend (Web Client)
 
-Aplikasi web untuk **Nusa ERP**, platform ERP modular untuk bisnis di Indonesia (dimulai dari UMKM). Repo ini hanya berisi frontend. REST API-nya ada di repo terpisah: **`noesaqraft-backend`** (NestJS + Prisma + PostgreSQL).
+Aplikasi web untuk **Noesa Craft** (sebelumnya Nusa ERP), platform ERP modular untuk bisnis di Indonesia (dimulai dari UMKM). Repo ini hanya berisi frontend. REST API-nya ada di repo terpisah: **`noesaqraft-backend`** (NestJS + Prisma + PostgreSQL).
 
 - Antarmuka ala "Business Operating System": **topbar kontekstual, workspace tabs, app launcher, command palette (Ctrl+K)**. Tidak memakai sidebar permanen.
 - Menu, view, filter, dan alur kerja setiap modul mengikuti **Odoo 19**; kodenya ditulis sendiri.
@@ -101,7 +101,7 @@ Vite hanya mengekspos variabel berawalan `VITE_`.
 | Variabel | Default | Keterangan |
 | :-- | :-- | :-- |
 | `VITE_API_BASE_URL` | `http://localhost:4000/api/v1` | URL dasar API backend (termasuk prefix `/api/v1`) |
-| `VITE_APP_NAME` | `Nusa ERP` | Nama aplikasi |
+| `VITE_APP_NAME` | `Noesa Craft` | Nama aplikasi |
 
 Untuk produksi, `VITE_API_BASE_URL` harus menunjuk ke API Anda, dan origin web ini harus didaftarkan di `ALLOWED_ORIGINS` pada backend (karena cookie sesi HttpOnly dan CORS whitelist).
 

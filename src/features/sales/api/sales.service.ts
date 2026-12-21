@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client';
+import type { LoyaltyProgramPayload, LoyaltyProgramRecord } from '../loyalty-program';
 import type {
   SalesOrderListItemDto,
   SalesOrderDetailDto,
@@ -7,6 +8,7 @@ import type {
   CreateSalesOrderInput,
   UpdateSalesOrderInput,
   CancelSalesOrderInput,
+  SalesPromotionDto,
   SubscriptionPlanDto,
   SubscriptionCloseReasonDto,
   SubscriptionListItemDto,
@@ -23,6 +25,9 @@ export interface SalesQueryParams {
   status?: string;
   customerId?: string;
   opportunityId?: string;
+  salespersonId?: string;
+  teamId?: string;
+  invoiceStatus?: 'NOTHING' | 'TO_INVOICE' | 'INVOICED' | 'UPSELLING';
   /** Quotations created from a CRM opportunity only (quotations list). */
   fromOpportunity?: boolean;
   startDate?: string;
@@ -31,6 +36,47 @@ export interface SalesQueryParams {
   limit?: number;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
+}
+
+/** A price list a quotation can use on a date (active and within its dates) */
+export interface AvailablePriceListDto {
+  id: string;
+  name: string;
+  currencyCode: string;
+  startDate: string | null;
+  endDate: string | null;
+}
+
+export interface WhatsAppShareDto {
+  customerPhone: string | null;
+  customerName: string;
+  documentNumber: string;
+  totalAmount: string;
+  messageText: string;
+  /** wa.me link with the customer's phone and the message */
+  whatsappUrl: string;
+}
+
+/** Documents per status of the whole filtered list (every page), `GET /sales/{quotations|orders}/status-counts`; the `status` filter is ignored */
+export interface SalesStatusCountsDto {
+  total: number;
+  counts: Record<'DRAFT' | 'SENT' | 'CONFIRMED' | 'CANCELLED', number>;
+}
+
+export type SalesStatusCountsParams = Omit<SalesQueryParams, 'status' | 'page' | 'limit' | 'sortBy' | 'sortOrder'>;
+
+/** The query string of a quotation or order list: every filter, the sort and the page */
+function listQuery(params?: SalesQueryParams): string {
+  const query = new URLSearchParams();
+  if (params?.search) query.append('search', params.search.slice(0, 100));
+  for (const key of ['status', 'customerId', 'opportunityId', 'salespersonId', 'teamId', 'invoiceStatus', 'startDate', 'endDate', 'sortBy', 'sortOrder'] as const) {
+    if (params?.[key]) query.append(key, params[key]!);
+  }
+  if (params?.fromOpportunity) query.append('fromOpportunity', 'true');
+  if (params?.page) query.append('page', String(params.page));
+  if (params?.limit) query.append('limit', String(params.limit));
+  const qs = query.toString();
+  return qs ? `?${qs}` : '';
 }
 
 export const salesApiService = {
@@ -49,43 +95,22 @@ export const salesApiService = {
   // QUOTATIONS
   // -------------------------------------------------------------
   async getQuotations(params?: SalesQueryParams): Promise<PaginatedSalesOrdersResponse> {
-    const query = new URLSearchParams();
-    if (params) {
-      if (params.search) query.append('search', params.search.slice(0, 100));
-      if (params.status) query.append('status', params.status);
-      if (params.customerId) query.append('customerId', params.customerId);
-      if (params.opportunityId) query.append('opportunityId', params.opportunityId);
-      if (params.fromOpportunity) query.append('fromOpportunity', 'true');
-      if (params.startDate) query.append('startDate', params.startDate);
-      if (params.endDate) query.append('endDate', params.endDate);
-      if (params.page) query.append('page', String(params.page));
-      if (params.limit) query.append('limit', String(params.limit));
-      if (params.sortBy) query.append('sortBy', params.sortBy);
-      if (params.sortOrder) query.append('sortOrder', params.sortOrder);
-    }
-    const qs = query.toString();
-    return apiClient.get<PaginatedSalesOrdersResponse>(`/sales/quotations${qs ? `?${qs}` : ''}`);
+    return apiClient.get<PaginatedSalesOrdersResponse>(`/sales/quotations${listQuery(params)}`);
   },
 
   // -------------------------------------------------------------
   // ORDERS
   // -------------------------------------------------------------
   async getOrders(params?: SalesQueryParams): Promise<PaginatedSalesOrdersResponse> {
-    const query = new URLSearchParams();
-    if (params) {
-      if (params.search) query.append('search', params.search.slice(0, 100));
-      if (params.status) query.append('status', params.status);
-      if (params.customerId) query.append('customerId', params.customerId);
-      if (params.opportunityId) query.append('opportunityId', params.opportunityId);
-      if (params.startDate) query.append('startDate', params.startDate);
-      if (params.endDate) query.append('endDate', params.endDate);
-      if (params.page) query.append('page', String(params.page));
-      if (params.limit) query.append('limit', String(params.limit));
-      if (params.sortBy) query.append('sortBy', params.sortBy);
-      if (params.sortOrder) query.append('sortOrder', params.sortOrder);
-    }
-    const qs = query.toString();
-    return apiClient.get<PaginatedSalesOrdersResponse>(`/sales/orders${qs ? `?${qs}` : ''}`);
+    return apiClient.get<PaginatedSalesOrdersResponse>(`/sales/orders${listQuery(params)}`);
+  },
+
+  async getQuotationStatusCounts(params?: SalesStatusCountsParams): Promise<SalesStatusCountsDto> {
+    return apiClient.get<SalesStatusCountsDto>(`/sales/quotations/status-counts${listQuery(params)}`);
+  },
+
+  async getOrderStatusCounts(params?: SalesStatusCountsParams): Promise<SalesStatusCountsDto> {
+    return apiClient.get<SalesStatusCountsDto>(`/sales/orders/status-counts${listQuery(params)}`);
   },
 
   async getOrderById(id: string): Promise<SalesOrderDetailDto> {
@@ -146,8 +171,41 @@ export const salesApiService = {
     return apiClient.post<any>(`/sales/orders/${id}/send-email`, payload);
   },
 
-  async getWhatsAppShare(id: string): Promise<any> {
-    return apiClient.get<any>(`/sales/orders/${id}/whatsapp-share`);
+  async getWhatsAppShare(id: string): Promise<WhatsAppShareDto> {
+    return apiClient.get<WhatsAppShareDto>(`/sales/orders/${id}/whatsapp-share`);
+  },
+
+  // -------------------------------------------------------------
+  // PROMOTIONS (Discount & Loyalty programs on a quotation)
+  // -------------------------------------------------------------
+  async getEligiblePrograms(id: string): Promise<SalesPromotionDto[]> {
+    return apiClient.get<SalesPromotionDto[]>(`/sales/orders/${id}/eligible-programs`);
+  },
+
+  async applyPromoCode(id: string, code: string): Promise<SalesOrderDetailDto> {
+    return apiClient.post<SalesOrderDetailDto>(`/sales/orders/${id}/promo-code`, { code });
+  },
+
+  async applyReward(id: string, programId: string): Promise<SalesOrderDetailDto> {
+    return apiClient.post<SalesOrderDetailDto>(`/sales/orders/${id}/rewards`, { programId });
+  },
+
+  async removeReward(id: string, lineId: string): Promise<SalesOrderDetailDto> {
+    return apiClient.delete<SalesOrderDetailDto>(`/sales/orders/${id}/rewards/${lineId}`);
+  },
+
+  /** The copy, plus the names of the discounts of the original that could not be applied to it again */
+  async duplicateOrder(id: string): Promise<SalesOrderDetailDto & { skippedRewards: string[] }> {
+    return apiClient.post<SalesOrderDetailDto & { skippedRewards: string[] }>(`/sales/orders/${id}/duplicate`);
+  },
+
+  async deleteOrder(id: string): Promise<{ deleted: true }> {
+    return apiClient.delete<{ deleted: true }>(`/sales/orders/${id}`);
+  },
+
+  /** Price lists usable on `date` (YYYY-MM-DD) */
+  async getAvailablePriceLists(date: string): Promise<AvailablePriceListDto[]> {
+    return apiClient.get<AvailablePriceListDto[]>(`/sales/price-lists?date=${encodeURIComponent(date)}`);
   },
 
   // -------------------------------------------------------------
@@ -200,7 +258,7 @@ export const salesApiService = {
   },
 
 
-  async getLoyaltyPrograms(params?: { search?: string; programType?: string; isActive?: boolean }): Promise<any[]> {
+  async getLoyaltyPrograms(params?: { search?: string; programType?: string; isActive?: boolean }): Promise<LoyaltyProgramRecord[]> {
     const query = new URLSearchParams();
     if (params) {
       if (params.search) query.append('search', params.search.slice(0, 100));
@@ -208,11 +266,19 @@ export const salesApiService = {
       if (params.isActive !== undefined) query.append('isActive', String(params.isActive));
     }
     const qs = query.toString();
-    return apiClient.get<any[]>('/sales/loyalty-programs' + (qs ? '?' + qs : ''));
+    return apiClient.get<LoyaltyProgramRecord[]>('/sales/loyalty-programs' + (qs ? '?' + qs : ''));
   },
 
-  async createLoyaltyProgram(payload: any): Promise<any> {
-    return apiClient.post<any>('/sales/loyalty-programs', payload);
+  async getLoyaltyProgram(id: string): Promise<LoyaltyProgramRecord> {
+    return apiClient.get<LoyaltyProgramRecord>('/sales/loyalty-programs/' + id);
+  },
+
+  async createLoyaltyProgram(payload: LoyaltyProgramPayload): Promise<LoyaltyProgramRecord> {
+    return apiClient.post<LoyaltyProgramRecord>('/sales/loyalty-programs', payload);
+  },
+
+  async updateLoyaltyProgram(id: string, payload: LoyaltyProgramPayload): Promise<LoyaltyProgramRecord> {
+    return apiClient.patch<LoyaltyProgramRecord>('/sales/loyalty-programs/' + id, payload);
   },
 
   async deleteLoyaltyProgram(id: string): Promise<any> {

@@ -30,6 +30,8 @@ export const useSalesStore = defineStore('sales', () => {
   /** An order the credit limit of its customer refused to confirm: the screen asks whether to override */
   const creditBlock = ref<{ orderId: string; message: string } | null>(null);
   const error = ref<string | null>(null);
+  /** A note for the next document page to show once (e.g. rewards a duplicate did not copy) */
+  const pendingNotice = ref<string | null>(null);
 
   // -------------------------------------------------------------
   // ACTIONS
@@ -212,6 +214,7 @@ export const useSalesStore = defineStore('sales', () => {
   }
 
   return {
+    pendingNotice,
     quotations,
     quotationsMeta,
     orders,

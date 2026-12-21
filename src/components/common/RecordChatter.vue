@@ -680,7 +680,7 @@ onMounted(() => {
   align-items: center;
   height: 36px;
   padding: 0 14px;
-  border: 1.5px solid #BFC9DA;
+  border: 1px solid var(--erp-border-control);
   border-radius: var(--erp-radius-md, 8px);
   background-color: var(--erp-surface, #FFFFFF);
   font-size: 13px;
@@ -740,7 +740,7 @@ onMounted(() => {
 
 /* COMPOSER */
 .chatter-composer {
-  border: 1.5px solid #BFC9DA;
+  border: 1px solid var(--erp-border-control);
   border-radius: var(--erp-radius-md, 8px);
   background-color: var(--erp-surface, #FFFFFF);
   margin-bottom: 16px;
@@ -980,7 +980,7 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   padding: 5px 12px;
-  border: 1.5px solid #BFC9DA;
+  border: 1px solid var(--erp-border-control);
   border-radius: 6px;
   background-color: #FFFFFF;
   font-size: 12px;

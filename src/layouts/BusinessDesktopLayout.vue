@@ -16,6 +16,21 @@ const registry = useModuleRegistryStore();
 const workspace = useWorkspaceStore();
 const license = useLicenseStore();
 
+/**
+ * Neutral title of a restored page until its record loads: the route's own tab title, else its name without the module
+ * and view-mode words ("sales-order-detail" -> "Order").
+ */
+function titleForPath(path: string): string {
+  const resolved = router.resolve(path);
+  const own = (resolved.meta.tab as { title?: string } | undefined)?.title;
+  if (own) return own;
+  const words = String(resolved.name ?? '').split('-').filter(Boolean);
+  if (['detail', 'edit', 'new'].includes(words[words.length - 1] ?? '')) words.pop();
+  if (words.length > 1) words.shift();
+  const text = words.join(' ');
+  return text ? text[0]!.toUpperCase() + text.slice(1) : 'Page';
+}
+
 /** Module menus, catalog and entitlements are needed on every screen, including after a reload or deep link. */
 function loadShell() {
   if (!auth.isAuthenticated) return;
@@ -23,7 +38,7 @@ function loadShell() {
   registry.fetchNavigation();
   license.load();
   if (auth.user?.id) {
-    workspace.restoreForUser(auth.user.id, (path) => (router.resolve(path).meta.tab as { title?: string } | undefined)?.title);
+    workspace.restoreForUser(auth.user.id, titleForPath);
   }
 }
 

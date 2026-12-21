@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { APP_NAME } from '@/lib/brand';
 import { ref } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
@@ -54,7 +55,7 @@ function fillCredentials(fillEmail: string, fillPass: string) {
         <div class="login-brand-icon mx-auto mb-3 d-flex align-center justify-center">
           <v-icon icon="mdi-shield-lock-outline" size="28" color="#FFFFFF" />
         </div>
-        <h1 class="login-title mb-1">Nusa ERP</h1>
+        <h1 class="login-title mb-1">{{ APP_NAME }}</h1>
         <p class="login-subtitle mb-0">Integrated business operations for Indonesian companies</p>
       </div>
 
@@ -174,7 +175,7 @@ function fillCredentials(fillEmail: string, fillPass: string) {
       <!-- Footer Info -->
       <div class="text-center mt-4">
         <p class="text-caption text-muted mb-0">
-          Nusa ERP Core Security &bull; Multi-Tenant Isolated &bull; Encrypted HttpOnly Session
+          {{ APP_NAME }} Core Security &bull; Multi-Tenant Isolated &bull; Encrypted HttpOnly Session
         </p>
       </div>
     </div>

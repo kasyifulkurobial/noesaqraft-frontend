@@ -191,15 +191,13 @@ async function validate(confirmExpired = false) {
     lastBackorder.value = res.backorder;
     return res.operation;
   });
+  // A refusal closes the dialog and its message shows on the page, so the dialog never hides it
+  validateOpen.value = false;
+  expiredOpen.value = false;
   if (!ok && expiredWarning) {
     actionError.value = null;
-    validateOpen.value = false;
     expiredMessage.value = expiredWarning;
     expiredOpen.value = true;
-  }
-  if (ok) {
-    validateOpen.value = false;
-    expiredOpen.value = false;
   }
 }
 
@@ -224,10 +222,8 @@ async function assignLots() {
 
 async function cancelOperation() {
   const ok = await run(() => inventoryApi.cancel(op.value!.id, { version: op.value!.version, reason: cancelReason.value.trim() }));
-  if (ok) {
-    cancelOpen.value = false;
-    cancelReason.value = '';
-  }
+  cancelOpen.value = false;
+  if (ok) cancelReason.value = '';
 }
 
 async function deleteOperation() {
@@ -240,6 +236,7 @@ async function deleteOperation() {
     deleteOpen.value = false;
     router.push(listPath);
   } catch (err) {
+    deleteOpen.value = false;
     actionError.value = err instanceof Error ? err.message : 'The operation could not be deleted';
   } finally {
     busy.value = false;
