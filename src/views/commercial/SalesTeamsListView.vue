@@ -18,7 +18,6 @@ const auth = useAuthStore();
 const openRoute = useRouteTab();
 const canManage = computed(() => auth.hasPermission('sales.manage') || auth.hasPermission('crm.manage'));
 
-// The same list serves the Sales and the CRM menu; records open under the path it was entered from
 const base = route.path.startsWith('/crm') ? '/crm/sales-teams' : '/sales/teams';
 
 const list = useRequest(() => commercialApi.listSalesTeams(true));
@@ -37,16 +36,23 @@ const filtered = computed(() => {
   return (list.data.value ?? []).filter((t) => {
     if (preset.value === 'active' && !t.isActive) return false;
     if (preset.value === 'archived' && t.isActive) return false;
-    return !q || t.name.toLowerCase().includes(q) || (t.leaderName ?? '').toLowerCase().includes(q);
+    return (
+      !q ||
+      t.name.toLowerCase().includes(q) ||
+      (t.leaderName ?? '').toLowerCase().includes(q) ||
+      (t.emailAlias ?? '').toLowerCase().includes(q)
+    );
   });
 });
 const { page, limit, rows, total } = useClientPage(filtered);
 
 const columns: DataTableColumn[] = [
   { key: 'name', label: 'Sales team' },
-  { key: 'leader', label: 'Team leader', width: '220px' },
-  { key: 'members', label: 'Members', width: '110px' },
-  { key: 'target', label: 'Invoicing target', width: '180px' },
+  { key: 'emailAlias', label: 'Alias', width: '130px' },
+  { key: 'leader', label: 'Team leader', width: '200px' },
+  { key: 'scope', label: 'Scope', width: '150px' },
+  { key: 'members', label: 'Members', width: '100px' },
+  { key: 'target', label: 'Invoicing target', width: '170px' },
   { key: 'status', label: 'Status', width: '110px' },
 ];
 
@@ -56,15 +62,17 @@ const formatTarget = (target: string) => `Rp ${(parseFloat(target) || 0).toLocal
 
 <template>
   <div class="wp-page wp-list-page pa-4 pa-md-6">
-    <PageHeader title="Sales Teams" subtitle="Commercial teams with their leader, members and monthly invoicing target.">
+    <PageHeader title="Sales Teams" subtitle="Commercial teams with their leader, email alias, members and monthly invoicing target.">
       <template #actions>
-        <v-btn v-if="canManage" color="primary" variant="flat" class="text-none" prepend-icon="mdi-plus" @click="openRoute(`${base}/new`)">New sales team</v-btn>
+        <v-btn v-if="canManage" color="primary" variant="flat" class="text-none" prepend-icon="mdi-plus" @click="openRoute(`${base}/new`)">
+          New sales team
+        </v-btn>
       </template>
     </PageHeader>
 
     <FilterToolbar v-model="preset" :options="filterOptions" class="mb-4">
       <template #append>
-        <SearchField v-model="search" placeholder="Search team or leader…" :loading="list.loading.value" />
+        <SearchField v-model="search" placeholder="Search team, leader or alias…" :loading="list.loading.value" />
       </template>
     </FilterToolbar>
 
@@ -85,8 +93,15 @@ const formatTarget = (target: string) => `Rp ${(parseFloat(target) || 0).toLocal
       <template #cell:name="{ item }">
         <a :href="`${base}/${item.id}`" class="link" @click.prevent.stop="openTeam(item)">{{ item.name }}</a>
       </template>
+      <template #cell:emailAlias="{ item }">{{ item.emailAlias || '—' }}</template>
       <template #cell:leader="{ item }">{{ item.leaderName || '—' }}</template>
-      <template #cell:members="{ item }"><span class="wp-num">{{ item.memberCount || 0 }}</span></template>
+      <template #cell:scope="{ item }">
+        <div class="d-flex ga-1">
+          <v-chip v-if="item.useOpportunities" size="x-small" color="primary" variant="tonal">Pipeline</v-chip>
+          <v-chip v-if="item.useLeads" size="x-small" color="info" variant="tonal">Leads</v-chip>
+        </div>
+      </template>
+      <template #cell:members="{ item }"><span class="wp-num">{{ item.memberCount || item.members?.length || 0 }}</span></template>
       <template #cell:target="{ item }"><span class="wp-num">{{ formatTarget(item.invoicingTarget) }}</span></template>
       <template #cell:status="{ item }"><ErpStatusChip :status="item.isActive ? 'ACTIVE' : 'ARCHIVED'" /></template>
     </DataTable>

@@ -34,6 +34,7 @@ const auth = useAuthStore();
 const id = computed(() => route.params.id as string | undefined);
 const isEdit = computed(() => Boolean(id.value));
 const posOnly = ref(false);
+const activeTab = ref<'reward' | 'validity'>('reward');
 // These rows are what the Point of Sale applies too: changing one needs its configuration permission as well
 const canManage = computed(() => auth.hasPermission('sales.manage') && auth.hasPermission('pos.config.manage') && !posOnly.value);
 
@@ -183,100 +184,138 @@ async function save() {
       </v-alert>
 
       <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
-        <v-card variant="outlined" class="pa-4 mb-4">
-          <h2 class="wp-section-title">Program</h2>
-          <div class="wp-form-grid form-grid">
-            <v-text-field
-              v-model="form.name"
-              label="Program name *"
-              placeholder="e.g. Ramadan 15% off"
-              variant="outlined"
-              density="comfortable"
-              :maxlength="NAME_MAX"
-              :error-messages="shown('name')"
-            />
-            <v-select v-model="form.programType" :items="typeItems" label="Program type *" variant="outlined" density="comfortable" />
-            <v-text-field
-              v-if="form.programType !== 'LOYALTY_CARD'"
-              v-model="form.promoCode"
-              :label="form.programType === 'COUPON' ? 'Promo code *' : 'Promo code'"
-              :placeholder="form.programType === 'COUPON' ? 'e.g. PROMO2026' : 'Leave empty to offer it from the list'"
-              hint="Letters, digits, - and _. Unique per company."
-              persistent-hint
-              variant="outlined"
-              density="comfortable"
-              :maxlength="CODE_MAX"
-              :error-messages="shown('promoCode')"
-            />
-            <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details />
+        <v-card variant="outlined">
+          <div class="pa-4 pa-md-6">
+            <h2 class="wp-section-title">Program</h2>
+            <v-row class="form-grid">
+              <v-col cols="12" md="6">
+                <v-text-field
+                  v-model="form.name"
+                  label="Program name *"
+                  placeholder="e.g. Ramadan 15% off"
+                  variant="outlined"
+                  density="comfortable"
+                  :maxlength="NAME_MAX"
+                  hide-details="auto"
+                  :error-messages="shown('name')"
+                />
+              </v-col>
+              <v-col cols="12" md="6">
+                <v-select v-model="form.programType" :items="typeItems" label="Program type *" variant="outlined" density="comfortable" hide-details="auto" />
+              </v-col>
+              <v-col v-if="form.programType !== 'LOYALTY_CARD'" cols="12" md="6">
+                <v-text-field
+                  v-model="form.promoCode"
+                  :label="form.programType === 'COUPON' ? 'Promo code *' : 'Promo code'"
+                  :placeholder="form.programType === 'COUPON' ? 'e.g. PROMO2026' : 'Leave empty to offer it from the list'"
+                  :hint="recordForm.readonly.value ? undefined : 'Letters, digits, - and _. Unique per company.'"
+                  hide-details="auto"
+                  variant="outlined"
+                  density="comfortable"
+                  :maxlength="CODE_MAX"
+                  :error-messages="shown('promoCode')"
+                />
+              </v-col>
+              <v-col cols="12" md="6" class="d-flex align-center">
+                <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details />
+              </v-col>
+            </v-row>
           </div>
-        </v-card>
 
-        <v-card variant="outlined" class="pa-4 mb-4">
-          <h2 class="wp-section-title">Reward</h2>
-          <div class="wp-form-grid form-grid">
-            <v-select v-model="form.rewardType" :items="rewardItems" label="Reward type *" variant="outlined" density="comfortable" />
-            <MoneyField
-              v-if="form.rewardType === 'FIXED'"
-              v-model="form.rewardValue"
-              label="Discount amount *"
-              variant="outlined"
-              density="comfortable"
-              :error-messages="shown('rewardValue')"
-            />
-            <NumberField
-              v-else
-              v-model="form.rewardValue"
-              :label="form.rewardType === 'PERCENT' ? 'Discount percentage *' : 'Points *'"
-              nullable
-              :min="0"
-              :max="form.rewardType === 'PERCENT' ? 100 : AMOUNT_MAX"
-              :suffix="form.rewardType === 'PERCENT' ? '%' : undefined"
-              :error-messages="shown('rewardValue')"
-            />
-            <MoneyField
-              v-model="form.minPurchase"
-              label="Minimum purchase"
-              hint="Order amount before tax needed to qualify"
-              persistent-hint
-              variant="outlined"
-              density="comfortable"
-              :error-messages="shown('minPurchase')"
-            />
-          </div>
-        </v-card>
+          <v-divider />
 
-        <v-card variant="outlined" class="pa-4 mb-4">
-          <h2 class="wp-section-title">Validity and limits</h2>
-          <div class="wp-form-grid form-grid">
-            <AppDatePicker v-model="form.startDate" label="Valid from" :max="form.endDate ?? undefined" :readonly="recordForm.readonly.value" hide-details="auto" />
-            <AppDatePicker v-model="form.endDate" label="Valid until" :min="form.startDate ?? undefined" :readonly="recordForm.readonly.value" hide-details="auto" />
-            <NumberField
-              v-model="form.usageLimit"
-              label="Total uses"
-              placeholder="Unlimited"
-              integer
-              nullable
-              :min="1"
-              :max="LIMIT_MAX"
-              hint="Cancelled sales do not count as a use"
-              persistent-hint
-              :error-messages="shown('usageLimit')"
-            />
-            <NumberField
-              v-model="form.perCustomerLimit"
-              label="Uses per customer"
-              placeholder="Unlimited"
-              integer
-              nullable
-              :min="1"
-              :max="LIMIT_MAX"
-              :error-messages="shown('perCustomerLimit')"
-            />
-          </div>
-          <p v-if="shown('dates')" class="date-problem mt-3" role="alert">
-            <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />{{ shown('dates') }}
-          </p>
+          <v-tabs v-model="activeTab" density="comfortable" color="primary" class="px-4">
+            <v-tab value="reward">Reward</v-tab>
+            <v-tab value="validity">Validity &amp; limits</v-tab>
+          </v-tabs>
+          <v-divider />
+
+          <v-window v-model="activeTab" class="pa-4 pa-md-6">
+            <v-window-item value="reward">
+              <v-row dense class="form-grid">
+                <v-col cols="12" md="4">
+                  <v-select v-model="form.rewardType" :items="rewardItems" label="Reward type *" variant="outlined" density="comfortable" />
+                </v-col>
+                <v-col cols="12" md="4">
+                  <MoneyField
+                    v-if="form.rewardType === 'FIXED'"
+                    v-model="form.rewardValue"
+                    label="Discount amount *"
+                    variant="outlined"
+                    density="comfortable"
+                    :error-messages="shown('rewardValue')"
+                  />
+                  <NumberField
+                    v-else
+                    v-model="form.rewardValue"
+                    :label="form.rewardType === 'PERCENT' ? 'Discount percentage *' : 'Points *'"
+                    nullable
+                    :min="0"
+                    :max="form.rewardType === 'PERCENT' ? 100 : AMOUNT_MAX"
+                    :suffix="form.rewardType === 'PERCENT' ? '%' : undefined"
+                    variant="outlined"
+                    density="comfortable"
+                    :error-messages="shown('rewardValue')"
+                  />
+                </v-col>
+                <v-col cols="12" md="4">
+                  <MoneyField
+                    v-model="form.minPurchase"
+                    label="Minimum purchase"
+                    hint="Order amount before tax needed to qualify"
+                    persistent-hint
+                    variant="outlined"
+                    density="comfortable"
+                    :error-messages="shown('minPurchase')"
+                  />
+                </v-col>
+              </v-row>
+            </v-window-item>
+
+            <v-window-item value="validity">
+              <v-row dense class="form-grid">
+                <v-col cols="12" md="6">
+                  <AppDatePicker v-model="form.startDate" label="Valid from" :max="form.endDate ?? undefined" :readonly="recordForm.readonly.value" hide-details="auto" />
+                </v-col>
+                <v-col cols="12" md="6">
+                  <AppDatePicker v-model="form.endDate" label="Valid until" :min="form.startDate ?? undefined" :readonly="recordForm.readonly.value" hide-details="auto" />
+                </v-col>
+                <v-col cols="12" md="6">
+                  <NumberField
+                    v-model="form.usageLimit"
+                    label="Total uses"
+                    placeholder="Unlimited"
+                    integer
+                    nullable
+                    :min="1"
+                    :max="LIMIT_MAX"
+                    hint="Cancelled sales do not count as a use"
+                    persistent-hint
+                    variant="outlined"
+                    density="comfortable"
+                    :error-messages="shown('usageLimit')"
+                  />
+                </v-col>
+                <v-col cols="12" md="6">
+                  <NumberField
+                    v-model="form.perCustomerLimit"
+                    label="Uses per customer"
+                    placeholder="Unlimited"
+                    integer
+                    nullable
+                    :min="1"
+                    :max="LIMIT_MAX"
+                    variant="outlined"
+                    density="comfortable"
+                    :error-messages="shown('perCustomerLimit')"
+                  />
+                </v-col>
+              </v-row>
+              <p v-if="shown('dates')" class="date-problem mt-3" role="alert">
+                <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />{{ shown('dates') }}
+              </p>
+            </v-window-item>
+          </v-window>
         </v-card>
       </RecordFormBody>
     </template>

@@ -15,6 +15,8 @@ import DiscountLoyaltyListView from '@/views/sales/DiscountLoyaltyListView.vue';
 import OrdersToInvoiceView from '@/views/sales/OrdersToInvoiceView.vue';
 import QuotationTemplatesListView from '@/views/sales/QuotationTemplatesListView.vue';
 import QuotationTemplateFormView from '@/views/sales/QuotationTemplateFormView.vue';
+import DeliveryMethodsListView from '@/views/sales/DeliveryMethodsListView.vue';
+import DeliveryMethodFormView from '@/views/sales/DeliveryMethodFormView.vue';
 import CrmOverviewView from '@/views/crm/CrmOverviewView.vue';
 import ForecastView from '@/views/crm/reporting/ForecastView.vue';
 import PipelineAnalysisView from '@/views/crm/reporting/PipelineAnalysisView.vue';
@@ -469,6 +471,24 @@ const router = createRouter({
       meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'quotation-template-detail', title: 'Quotation Template', icon: 'mdi-file-table-box-outline' } },
     },
     { path: '/sales/quotation-templates/:id/edit', redirect: (to) => `/sales/quotation-templates/${to.params.id}` },
+    {
+      path: '/sales/delivery-methods',
+      name: 'sales-delivery-methods',
+      component: DeliveryMethodsListView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-delivery-methods', title: 'Delivery Methods', icon: 'mdi-truck-delivery-outline' } },
+    },
+    {
+      path: '/sales/delivery-methods/new',
+      name: 'sales-delivery-method-new',
+      component: DeliveryMethodFormView,
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'delivery-method-new', title: 'New Delivery Method', icon: 'mdi-truck-delivery-outline' } },
+    },
+    {
+      path: '/sales/delivery-methods/:id',
+      name: 'sales-delivery-method-detail',
+      component: DeliveryMethodFormView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'delivery-method-detail', title: 'Delivery Method', icon: 'mdi-truck-delivery-outline' } },
+    },
     {
       path: '/sales/customers',
       name: 'sales-customers',

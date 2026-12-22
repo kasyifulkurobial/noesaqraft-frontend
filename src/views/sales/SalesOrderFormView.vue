@@ -494,9 +494,17 @@ async function handleTemplateSelected(val: string | null) {
 
   if (tpl.notes) notes.value = tpl.notes;
   if (tpl.termsAndConditions) termsAndConditions.value = tpl.termsAndConditions;
+  if (tpl.subscriptionPlanId) {
+    isSubscription.value = true;
+    subscriptionPlanId.value = tpl.subscriptionPlanId;
+  }
 
   try {
     const fullTpl = await salesApiService.getQuotationTemplateById(val);
+    if (fullTpl?.subscriptionPlanId) {
+      isSubscription.value = true;
+      subscriptionPlanId.value = fullTpl.subscriptionPlanId;
+    }
     if (fullTpl?.lines && fullTpl.lines.length > 0) {
       lines.value = fullTpl.lines.map((l: any) => ({
         lineType: l.lineType || 'PRODUCT',

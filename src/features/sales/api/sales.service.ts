@@ -18,6 +18,9 @@ import type {
   UpdateSubscriptionPlanPayload,
   CreateSubscriptionCloseReasonPayload,
   UpdateSubscriptionCloseReasonPayload,
+  DeliveryCarrierDto,
+  CreateDeliveryCarrierInput,
+  UpdateDeliveryCarrierInput,
 } from '@nusa-erp/core-manifest';
 
 export interface SalesQueryParams {
@@ -229,6 +232,29 @@ export const salesApiService = {
 
   async deleteQuotationTemplate(id: string): Promise<{ success: boolean; id: string }> {
     return apiClient.delete<{ success: boolean; id: string }>(`/sales/quotation-templates/${id}`);
+  },
+
+  // -------------------------------------------------------------
+  // DELIVERY METHODS (Odoo 19 delivery.carrier)
+  // -------------------------------------------------------------
+  async getDeliveryMethods(): Promise<DeliveryCarrierDto[]> {
+    return apiClient.get<DeliveryCarrierDto[]>('/sales/delivery-methods');
+  },
+
+  async getDeliveryMethodById(id: string): Promise<DeliveryCarrierDto> {
+    return apiClient.get<DeliveryCarrierDto>(`/sales/delivery-methods/${id}`);
+  },
+
+  async createDeliveryMethod(payload: CreateDeliveryCarrierInput): Promise<DeliveryCarrierDto> {
+    return apiClient.post<DeliveryCarrierDto>('/sales/delivery-methods', payload);
+  },
+
+  async updateDeliveryMethod(id: string, payload: UpdateDeliveryCarrierInput): Promise<DeliveryCarrierDto> {
+    return apiClient.put<DeliveryCarrierDto>(`/sales/delivery-methods/${id}`, payload);
+  },
+
+  async deleteDeliveryMethod(id: string): Promise<{ success: boolean; id: string }> {
+    return apiClient.delete<{ success: boolean; id: string }>(`/sales/delivery-methods/${id}`);
   },
 
   async getSalesCustomers(params?: { search?: string; hasOrdersOnly?: boolean; page?: number; limit?: number }): Promise<any> {

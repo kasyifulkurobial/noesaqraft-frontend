@@ -564,8 +564,9 @@ table.wp-table .wp-indent {
   }
 }
 
-/* Outlined cards (form sections) use the pale container border plus a soft shadow; strong borders are for controls only */
+/* Outlined cards (form sections) sit as pure white surfaces against the cool #F5F7FB canvas; Vuetify's variant="outlined" defaults to transparent */
 .v-card.v-card--variant-outlined {
+  background-color: var(--erp-surface);
   border: 1px solid var(--erp-border);
   box-shadow: var(--erp-shadow-sm);
 }

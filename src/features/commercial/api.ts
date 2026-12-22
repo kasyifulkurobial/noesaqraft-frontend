@@ -20,7 +20,7 @@ export const commercialApi = {
   listSalesTeams: (includeInactive = false) =>
     apiClient.get<SalesTeamDto[]>(`/sales-teams${includeInactive ? '?includeInactive=true' : ''}`),
   getCompanyUsers: () =>
-    apiClient.get<Array<{ id: string; fullName: string }>>('/sales-teams/users'),
+    apiClient.get<Array<{ id: string; fullName: string; email: string }>>('/sales-teams/users'),
   getSalesTeam: (id: string) =>
     apiClient.get<SalesTeamDto>(`/sales-teams/${id}`),
   createSalesTeam: (dto: CreateSalesTeamDto) =>

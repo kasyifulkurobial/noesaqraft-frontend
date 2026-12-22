@@ -1,22 +1,39 @@
 <script setup lang="ts">
 /**
- * The fields of a configuration record page. In read-only mode (`readonly`, from `useRecordForm`) every field inside is
- * locked and shown quietly; Enter in a field saves while the form is being edited.
+ * The fields of a configuration record page. In read-only mode (`readonly`, from `useRecordForm`) every form input
+ * is locked, non-clickable, and shown quietly until the user clicks Edit; Enter in a field saves while editing.
  */
-defineProps<{ readonly: boolean }>();
+const props = defineProps<{ readonly: boolean }>();
 const emit = defineEmits<{ submit: [] }>();
+
+function onFocusIn(event: FocusEvent) {
+  if (!props.readonly) return;
+  const target = event.target as HTMLElement | null;
+  if (target && target.closest('.v-input, .v-selection-control')) {
+    target.blur();
+  }
+}
 </script>
 
 <template>
-  <v-form :readonly="readonly" :class="['record-form-body', { 'is-readonly': readonly }]" @submit.prevent="!readonly && emit('submit')">
+  <v-form
+    :readonly="readonly"
+    :class="['record-form-body', { 'is-readonly': readonly }]"
+    @focusin.capture="onFocusIn"
+    @submit.prevent="!readonly && emit('submit')"
+  >
     <slot />
   </v-form>
 </template>
 
 <style>
-/* Read-only record: values read as text, without the edit affordances (clear button, dropdown arrow, outline) */
+/* Read-only record: values cannot be clicked, focused or opened until Edit is pressed */
+.record-form-body.is-readonly .v-input,
+.record-form-body.is-readonly .v-selection-control {
+  pointer-events: none;
+}
 .record-form-body.is-readonly .v-field {
-  --v-field-border-opacity: 0.18;
+  --v-field-border-opacity: 0.22;
   background: transparent;
 }
 .record-form-body.is-readonly .v-field__clearable,

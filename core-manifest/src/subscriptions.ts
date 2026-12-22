@@ -10,10 +10,12 @@ export type SubscriptionState = 'DRAFT' | 'IN_PROGRESS' | 'PAUSED' | 'CLOSED' | 
 export interface SubscriptionPlanDto {
   id: string;
   companyId: string;
+  companyName?: string | null;
   name: string;
   billingPeriodValue: number;
   billingPeriodUnit: BillingPeriodUnit;
   autoCloseLimit: number;
+  userClosable: boolean;
   sequence: number;
   isActive: boolean;
   subscriptionsCount?: number;
@@ -26,6 +28,7 @@ export interface CreateSubscriptionPlanPayload {
   billingPeriodValue?: number;
   billingPeriodUnit?: BillingPeriodUnit;
   autoCloseLimit?: number;
+  userClosable?: boolean;
   sequence?: number;
   isActive?: boolean;
 }
@@ -35,6 +38,7 @@ export interface UpdateSubscriptionPlanPayload {
   billingPeriodValue?: number;
   billingPeriodUnit?: BillingPeriodUnit;
   autoCloseLimit?: number;
+  userClosable?: boolean;
   sequence?: number;
   isActive?: boolean;
 }

@@ -332,8 +332,18 @@ export interface QuotationTemplateLineDto {
 export interface QuotationTemplateDto {
   id: string;
   companyId: string;
+  companyName?: string | null;
   name: string;
   validityDays: number;
+  subscriptionPlanId: string | null;
+  subscriptionPlanName?: string | null;
+  journalId: string | null;
+  journalName?: string | null;
+  confirmationEmailSubject: string | null;
+  confirmationEmailBody: string | null;
+  requireSignature: boolean;
+  requirePayment: boolean;
+  prepaymentPercent: string;
   notes: string | null;
   termsAndConditions: string | null;
   isActive: boolean;
@@ -359,6 +369,13 @@ export interface CreateQuotationTemplateLineInput {
 export interface CreateQuotationTemplateInput {
   name: string;
   validityDays?: number;
+  subscriptionPlanId?: string | null;
+  journalId?: string | null;
+  confirmationEmailSubject?: string | null;
+  confirmationEmailBody?: string | null;
+  requireSignature?: boolean;
+  requirePayment?: boolean;
+  prepaymentPercent?: number | string;
   notes?: string | null;
   termsAndConditions?: string | null;
   isActive?: boolean;
@@ -369,6 +386,13 @@ export interface CreateQuotationTemplateInput {
 export interface UpdateQuotationTemplateInput {
   name?: string;
   validityDays?: number;
+  subscriptionPlanId?: string | null;
+  journalId?: string | null;
+  confirmationEmailSubject?: string | null;
+  confirmationEmailBody?: string | null;
+  requireSignature?: boolean;
+  requirePayment?: boolean;
+  prepaymentPercent?: number | string;
   notes?: string | null;
   termsAndConditions?: string | null;
   isActive?: boolean;
@@ -436,3 +460,85 @@ export function calculateLineMargin(
     marginPercent: Math.round(marginPercent * 100) / 100,
   };
 }
+
+// =============================================================
+// DELIVERY METHODS (Odoo 19 delivery.carrier / delivery.price.rule)
+// =============================================================
+
+export type DeliveryType = 'FIXED' | 'BASE_ON_RULE';
+export type DeliveryRuleVariable = 'WEIGHT' | 'VOLUME' | 'WV' | 'PRICE' | 'QUANTITY';
+export type DeliveryRuleOperator = 'EQ' | 'LTE' | 'LT' | 'GTE' | 'GT';
+
+export interface DeliveryPriceRuleDto {
+  id: string;
+  carrierId: string;
+  sequence: number;
+  variable: DeliveryRuleVariable;
+  operator: DeliveryRuleOperator;
+  maxValue: string;
+  listBasePrice: string;
+  listPrice: string;
+  variableFactor: DeliveryRuleVariable;
+}
+
+export interface CreateDeliveryPriceRuleInput {
+  sequence?: number;
+  variable: DeliveryRuleVariable;
+  operator: DeliveryRuleOperator;
+  maxValue: number;
+  listBasePrice: number;
+  listPrice: number;
+  variableFactor: DeliveryRuleVariable;
+}
+
+export interface DeliveryCarrierDto {
+  id: string;
+  companyId: string;
+  companyName?: string | null;
+  name: string;
+  sequence: number;
+  isActive: boolean;
+  deliveryType: DeliveryType;
+  allowCashOnDelivery: boolean;
+  productId: string;
+  productName?: string | null;
+  productSku?: string | null;
+  fixedPrice: string;
+  margin: string;
+  fixedMargin: string;
+  freeOver: boolean;
+  amount: string;
+  trackingUrl: string | null;
+  countryCodes: string[];
+  zipPrefixes: string[];
+  maxWeight: string | null;
+  maxVolume: string | null;
+  carrierDescription: string | null;
+  priceRules?: DeliveryPriceRuleDto[];
+  priceRulesCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateDeliveryCarrierInput {
+  name: string;
+  sequence?: number;
+  isActive?: boolean;
+  deliveryType: DeliveryType;
+  allowCashOnDelivery?: boolean;
+  productId: string;
+  fixedPrice?: number;
+  margin?: number;
+  fixedMargin?: number;
+  freeOver?: boolean;
+  amount?: number;
+  trackingUrl?: string | null;
+  countryCodes?: string[];
+  zipPrefixes?: string[];
+  maxWeight?: number | null;
+  maxVolume?: number | null;
+  carrierDescription?: string | null;
+  priceRules?: CreateDeliveryPriceRuleInput[];
+}
+
+export interface UpdateDeliveryCarrierInput extends Partial<CreateDeliveryCarrierInput> {}

@@ -13,16 +13,24 @@ export interface SalesTeamMemberDto {
   createdAt: string;
 }
 
+export type SalesTeamAcceptEmailsFrom = 'EVERYONE' | 'PARTNERS' | 'FOLLOWERS' | 'EMPLOYEES';
+
 export interface SalesTeamDto {
   id: string;
   companyId: string;
+  companyName?: string | null;
   name: string;
   leaderId: string | null;
   leaderName?: string | null;
+  leaderEmail?: string | null;
   invoicingTarget: string; // Serialized Decimal string, e.g. "100000000.00"
   currencyCode: string;
   sequence: number;
   isActive: boolean;
+  useOpportunities: boolean;
+  useLeads: boolean;
+  emailAlias: string | null;
+  acceptEmailsFrom: SalesTeamAcceptEmailsFrom;
   assignmentEnabled?: boolean;
   assignmentDomain?: string | null;
   assignmentMax?: number;
@@ -38,6 +46,10 @@ export interface CreateSalesTeamDto {
   invoicingTarget?: number | string;
   sequence?: number;
   isActive?: boolean;
+  useOpportunities?: boolean;
+  useLeads?: boolean;
+  emailAlias?: string | null;
+  acceptEmailsFrom?: SalesTeamAcceptEmailsFrom;
   assignmentEnabled?: boolean;
   assignmentDomain?: string | null;
   assignmentMax?: number;

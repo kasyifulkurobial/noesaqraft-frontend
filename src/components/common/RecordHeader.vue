@@ -50,7 +50,12 @@ const emit = defineEmits<{ step: [key: string] }>();
 
 const { smAndDown } = useDisplay();
 
-const visible = computed(() => props.actions.filter((a) => !a.danger && !a.secondary && (!smAndDown.value || a.primary)));
+const visible = computed(() => {
+  if (smAndDown.value) return props.actions.filter((a) => !a.danger && !a.secondary && a.primary);
+  // Show all actions directly when total actions <= 3 (no extra "More" dropdown for just Edit + Delete)
+  if (props.actions.length <= 3) return props.actions;
+  return props.actions.filter((a) => !a.danger && !a.secondary);
+});
 const overflow = computed(() => props.actions.filter((a) => !visible.value.includes(a)));
 const currentIndex = computed(() => props.steps.findIndex((s) => s.key === props.currentStep));
 const currentLabel = computed(() => props.steps[currentIndex.value]?.label ?? '');
@@ -74,7 +79,7 @@ function pickStep(key: string) {
         <v-btn
           v-for="a in visible"
           :key="a.id"
-          :color="a.primary ? 'primary' : undefined"
+          :color="a.primary ? 'primary' : a.danger ? 'error' : undefined"
           :variant="a.primary ? 'flat' : 'outlined'"
           :prepend-icon="a.icon"
           :loading="a.loading"
