@@ -9,6 +9,7 @@ import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
 import RecordHeader from '@/components/common/RecordHeader.vue';
 import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
+import RecordFormBody from '@/components/common/RecordFormBody.vue';
 import MoneyField from '@/components/common/MoneyField.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
@@ -180,132 +181,129 @@ const formatMoney = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
         {{ recordForm.error.value }}
       </v-alert>
 
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <h2 class="wp-section-title">General information</h2>
-        <div class="wp-form-grid">
-          <v-text-field
-            v-model="form.name"
-            label="Payment term name *"
-            placeholder="e.g. 30 days net, 50% down payment, 50% on delivery"
+      <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <h2 class="wp-section-title">General information</h2>
+          <div class="wp-form-grid">
+            <v-text-field
+              v-model="form.name"
+              label="Payment term name *"
+              placeholder="e.g. 30 days net, 50% down payment, 50% on delivery"
+              variant="outlined"
+              density="comfortable"
+              maxlength="120"
+              :error-messages="showErrors ? fieldErrors.name : ''"
+            />
+            <v-text-field
+              v-model.number="form.sequence"
+              label="Sequence"
+              type="number"
+              min="0"
+              step="1"
+              variant="outlined"
+              density="comfortable"
+              :error-messages="showErrors ? fieldErrors.sequence : ''"
+            />
+            <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details />
+          </div>
+          <v-textarea
+            v-model="form.note"
+            label="Description on quotations and invoices"
+            placeholder="Text shown to the customer with this payment term"
             variant="outlined"
             density="comfortable"
-            maxlength="120"
-            :error-messages="showErrors ? fieldErrors.name : ''"
-            :disabled="!canManage"
+            rows="2"
+            class="mt-3"
           />
-          <v-text-field
-            v-model.number="form.sequence"
-            label="Sequence"
-            type="number"
-            min="0"
-            step="1"
-            variant="outlined"
-            density="comfortable"
-            :error-messages="showErrors ? fieldErrors.sequence : ''"
-            :disabled="!canManage"
-          />
-          <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details :disabled="!canManage" />
-        </div>
-        <v-textarea
-          v-model="form.note"
-          label="Description on quotations and invoices"
-          placeholder="Text shown to the customer with this payment term"
-          variant="outlined"
-          density="comfortable"
-          rows="2"
-          class="mt-3"
-          :disabled="!canManage"
-        />
-      </v-card>
+        </v-card>
 
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <div class="d-flex align-center justify-space-between mb-3">
-          <div>
-            <h2 class="wp-section-title mb-0">Due terms and installments</h2>
-            <p class="wp-hint">Lines are applied in order; the term ends with a Balance line or percent lines that add up to 100%.</p>
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <div class="d-flex align-center justify-space-between mb-3">
+            <div>
+              <h2 class="wp-section-title mb-0">Due terms and installments</h2>
+              <p class="wp-hint">Lines are applied in order; the term ends with a Balance line or percent lines that add up to 100%.</p>
+            </div>
+            <v-btn v-if="!recordForm.readonly.value" variant="outlined" size="small" class="text-none" prepend-icon="mdi-plus" @click="addLine">Add installment</v-btn>
           </div>
-          <v-btn v-if="canManage" variant="outlined" size="small" class="text-none" prepend-icon="mdi-plus" @click="addLine">Add installment</v-btn>
-        </div>
 
-        <div class="wp-table-scroll">
-          <v-table class="wp-table editor">
-            <thead>
-              <tr>
-                <th style="width: 24%">Calculation</th>
-                <th style="width: 22%">Value</th>
-                <th style="width: 20%">Due in</th>
-                <th style="width: 24%">End of month</th>
-                <th style="width: 10%"><span class="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(line, idx) in form.lines" :key="line.key">
-                <td>
-                  <v-select v-model="line.valueType" :items="valueTypeOptions" variant="outlined" density="compact" hide-details aria-label="Calculation" :disabled="!canManage" />
-                </td>
-                <td>
-                  <v-text-field
-                    v-if="line.valueType === 'PERCENT'"
-                    v-model.number="line.value"
-                    type="number"
-                    min="0"
-                    max="100"
-                    suffix="%"
-                    variant="outlined"
-                    density="compact"
-                    hide-details
-                    aria-label="Percent"
-                    :disabled="!canManage"
-                  />
-                  <MoneyField v-else-if="line.valueType === 'FIXED'" v-model="line.value" variant="outlined" density="compact" hide-details aria-label="Fixed amount" :disabled="!canManage" />
-                  <span v-else class="wp-muted">Remaining balance</span>
-                </td>
-                <td>
-                  <v-text-field
-                    v-model.number="line.days"
-                    type="number"
-                    min="0"
-                    :max="MAX_DAYS"
-                    step="1"
-                    suffix="days"
-                    variant="outlined"
-                    density="compact"
-                    hide-details
-                    aria-label="Due in days"
-                    :disabled="!canManage"
-                  />
-                </td>
-                <td>
-                  <v-checkbox v-model="line.endOfMonth" label="End of month" density="compact" hide-details :disabled="!canManage" />
-                </td>
-                <td>
-                  <v-btn
-                    v-if="canManage"
-                    icon="mdi-close"
-                    size="small"
-                    variant="text"
-                    :disabled="form.lines.length <= 1"
-                    aria-label="Remove line"
-                    @click="removeLine(idx)"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </v-table>
-        </div>
-
-        <p v-if="linesProblem" class="lines-problem mt-3" role="alert">
-          <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />{{ linesProblem }}
-        </p>
-
-        <div v-if="previewSchedule.length" class="preview mt-4">
-          <div class="wp-section-title mb-2">Example: invoice of {{ formatMoney(SAMPLE_AMOUNT) }}</div>
-          <div v-for="(item, i) in previewSchedule" :key="item.sequence" class="d-flex justify-space-between py-1 wp-muted">
-            <span>Installment {{ i + 1 }}, due {{ item.dueDate }}</span>
-            <span class="wp-num">{{ formatMoney(item.amount) }} ({{ item.percentage }}%)</span>
+          <div class="wp-table-scroll">
+            <v-table class="wp-table editor">
+              <thead>
+                <tr>
+                  <th style="width: 24%">Calculation</th>
+                  <th style="width: 22%">Value</th>
+                  <th style="width: 20%">Due in</th>
+                  <th style="width: 24%">End of month</th>
+                  <th style="width: 10%"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(line, idx) in form.lines" :key="line.key">
+                  <td>
+                    <v-select v-model="line.valueType" :items="valueTypeOptions" variant="outlined" density="compact" hide-details aria-label="Calculation" />
+                  </td>
+                  <td>
+                    <v-text-field
+                      v-if="line.valueType === 'PERCENT'"
+                      v-model.number="line.value"
+                      type="number"
+                      min="0"
+                      max="100"
+                      suffix="%"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      aria-label="Percent"
+                    />
+                    <MoneyField v-else-if="line.valueType === 'FIXED'" v-model="line.value" variant="outlined" density="compact" hide-details aria-label="Fixed amount" />
+                    <span v-else class="wp-muted">Remaining balance</span>
+                  </td>
+                  <td>
+                    <v-text-field
+                      v-model.number="line.days"
+                      type="number"
+                      min="0"
+                      :max="MAX_DAYS"
+                      step="1"
+                      suffix="days"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      aria-label="Due in days"
+                    />
+                  </td>
+                  <td>
+                    <v-checkbox v-model="line.endOfMonth" label="End of month" density="compact" hide-details />
+                  </td>
+                  <td>
+                    <v-btn
+                      v-if="!recordForm.readonly.value"
+                      icon="mdi-close"
+                      size="small"
+                      variant="text"
+                      :disabled="form.lines.length <= 1"
+                      aria-label="Remove line"
+                      @click="removeLine(idx)"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </v-table>
           </div>
-        </div>
-      </v-card>
+
+          <p v-if="linesProblem" class="lines-problem mt-3" role="alert">
+            <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />{{ linesProblem }}
+          </p>
+
+          <div v-if="previewSchedule.length" class="preview mt-4">
+            <div class="wp-section-title mb-2">Example: invoice of {{ formatMoney(SAMPLE_AMOUNT) }}</div>
+            <div v-for="(item, i) in previewSchedule" :key="item.sequence" class="d-flex justify-space-between py-1 wp-muted">
+              <span>Installment {{ i + 1 }}, due {{ item.dueDate }}</span>
+              <span class="wp-num">{{ formatMoney(item.amount) }} ({{ item.percentage }}%)</span>
+            </div>
+          </div>
+        </v-card>
+      </RecordFormBody>
     </template>
 
     <RecordFormDialogs

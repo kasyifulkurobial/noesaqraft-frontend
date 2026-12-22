@@ -64,6 +64,7 @@ import AnalyticsForecastView from '@/views/analytics/AnalyticsForecastView.vue';
 import LicenseView from '@/views/admin/license/LicenseView.vue';
 import LicenseActivationView from '@/views/admin/license/LicenseActivationView.vue';
 import LicenseRequiredView from '@/views/admin/license/LicenseRequiredView.vue';
+import ModuleNotInstalledView from '@/views/admin/ModuleNotInstalledView.vue';
 import SystemHealthView from '@/views/SystemHealthView.vue';
 import InventoryOverviewView from '@/views/inventory/InventoryOverviewView.vue';
 import StockOperationsListView from '@/views/inventory/StockOperationsListView.vue';
@@ -251,6 +252,12 @@ const router = createRouter({
       name: 'license-required',
       component: LicenseRequiredView,
       meta: { tab: { viewId: 'license-required', title: 'License Required', icon: 'mdi-lock-outline' } },
+    },
+    {
+      path: '/module-not-installed',
+      name: 'module-not-installed',
+      component: ModuleNotInstalledView,
+      meta: { tab: { viewId: 'module-not-installed', title: 'App Not Installed', icon: 'mdi-puzzle-outline' } },
     },
     // Contacts Module Routes
     {
@@ -556,6 +563,18 @@ const router = createRouter({
       name: 'sales-activity-types',
       component: ActivityTypesView,
       meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-activity-types', title: 'Activity Types', icon: 'mdi-format-list-checks' } },
+    },
+    {
+      path: '/sales/activity-types/new',
+      name: 'sales-activity-type-new',
+      component: () => import('@/views/activities/ActivityTypeFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-activity-type-new', title: 'New Activity Type', icon: 'mdi-format-list-checks' } },
+    },
+    {
+      path: '/sales/activity-types/:id',
+      name: 'sales-activity-type-detail',
+      component: () => import('@/views/activities/ActivityTypeFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-activity-type-detail', title: 'Activity Type', icon: 'mdi-format-list-checks' } },
     },
     // Inventory Module Routes (Phase 10). `meta.tab` drives the generic workspace-tab branch in afterEach.
     { path: '/inventory', redirect: '/inventory/overview' },
@@ -903,6 +922,18 @@ const router = createRouter({
       component: ActivityTypesView,
       meta: { moduleId: 'crm', permission: 'crm.manage', tab: { viewId: 'crm-activity-types', title: 'Activity Types', icon: 'mdi-format-list-checks' } },
     },
+    {
+      path: '/crm/activity-types/new',
+      name: 'crm-activity-type-new',
+      component: () => import('@/views/activities/ActivityTypeFormView.vue'),
+      meta: { moduleId: 'crm', permission: 'crm.manage', tab: { viewId: 'crm-activity-type-new', title: 'New Activity Type', icon: 'mdi-format-list-checks' } },
+    },
+    {
+      path: '/crm/activity-types/:id',
+      name: 'crm-activity-type-detail',
+      component: () => import('@/views/activities/ActivityTypeFormView.vue'),
+      meta: { moduleId: 'crm', permission: 'crm.manage', tab: { viewId: 'crm-activity-type-detail', title: 'Activity Type', icon: 'mdi-format-list-checks' } },
+    },
     { path: '/crm/reporting', redirect: '/crm/reporting/forecast' },
     {
       path: '/crm/reporting/forecast',
@@ -1007,11 +1038,12 @@ const router = createRouter({
       component: CrmActivityPlanFormView,
       meta: { moduleId: 'crm', permission: 'crm.manage', tab: { viewId: 'crm-activity-plan-new', title: 'New activity plan', icon: 'mdi-plus-box-outline' } },
     },
+    { path: '/crm/activity-plans/:id/edit', redirect: (to) => `/crm/activity-plans/${to.params.id}` },
     {
-      path: '/crm/activity-plans/:id/edit',
-      name: 'crm-activity-plan-edit',
+      path: '/crm/activity-plans/:id',
+      name: 'crm-activity-plan-detail',
       component: CrmActivityPlanFormView,
-      meta: { moduleId: 'crm', permission: 'crm.manage', tab: { viewId: 'crm-activity-plan-edit', title: 'Edit activity plan', icon: 'mdi-pencil-outline' } },
+      meta: { moduleId: 'crm', permission: 'crm.read', tab: { viewId: 'crm-activity-plan-detail', title: 'Activity plan', icon: 'mdi-clipboard-list-outline' } },
     },
     {
       path: '/crm/settings',
@@ -1842,7 +1874,7 @@ router.beforeEach(async (to) => {
       await moduleRegistry.fetchCatalog();
     }
     if (!moduleRegistry.isModuleInstalled(targetModuleId)) {
-      return '/';
+      return { name: 'module-not-installed', query: { module: targetModuleId, from: to.fullPath } };
     }
   }
 

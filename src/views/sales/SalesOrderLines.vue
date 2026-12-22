@@ -8,6 +8,8 @@ import { useProductsStore } from '@/stores/products';
 import { useWorkspaceStore } from '@/stores/workspace';
 import LineTaxCell from '@/components/erp/LineTaxCell.vue';
 import NumberField from '@/components/common/NumberField.vue';
+import { AMOUNT_MAX, QUANTITY_DECIMALS, QUANTITY_MAX } from '@/components/common/number-limits';
+import { quantityDecimals } from '@/features/products/uom-precision';
 import ToneChip from '@/components/common/ToneChip.vue';
 import { useProductSearch } from '@/features/products/useProductSearch';
 import { useTruncation } from '@/composables/useTruncation';
@@ -208,6 +210,8 @@ const productOptions = computed(() => {
 });
 
 const uomOptions = computed(() => productsStore.uoms.map((u) => ({ id: u.id, name: u.name, symbol: u.symbol })));
+/** A quantity counts in the decimals of its unit (whole pieces for a unit that is not divisible), never fewer than it already has */
+const quantityDecimalsOf = (line: EditableOrderLine) => quantityDecimals(productsStore.uoms.find((u) => u.id === line.uomId)?.roundingPrecision, line.quantity, QUANTITY_DECIMALS);
 
 function formatIDR(val: number | string | null | undefined): string {
   const num = typeof val === 'string' ? parseFloat(val) : (val ?? 0);
@@ -710,7 +714,7 @@ function setText(index: number, text: string) {
 
               <td class="col-qty">
                 <span v-if="readonly" class="wp-num">{{ formatQuantity(line.quantity) }}</span>
-                <NumberField v-else :model-value="line.quantity" :min="0.0001" :decimals="4" aria-label="Quantity" @update:model-value="handleQuantityChange(idx, $event)" />
+                <NumberField v-else :model-value="line.quantity" :min="0.0001" :max="QUANTITY_MAX" :decimals="quantityDecimalsOf(line)" density="compact" hide-details aria-label="Quantity" @update:model-value="handleQuantityChange(idx, $event)" />
               </td>
 
               <td v-if="visible.delivered" class="col-delivered">
@@ -744,12 +748,12 @@ function setText(index: number, text: string) {
 
               <td class="col-price">
                 <span v-if="readonly" class="wp-num">{{ formatIDR(line.unitPrice) }}</span>
-                <NumberField v-else :model-value="line.unitPrice" :min="0" :empty-value="0" aria-label="Unit price" @update:model-value="patchLine(idx, { unitPrice: $event ?? 0 })" />
+                <NumberField v-else :model-value="line.unitPrice" :min="0" :max="AMOUNT_MAX" :empty-value="0" density="compact" hide-details aria-label="Unit price" @update:model-value="patchLine(idx, { unitPrice: $event ?? 0 })" />
               </td>
 
               <td class="col-disc">
                 <span v-if="readonly" class="wp-num">{{ Number(line.discountPercent) ? `${Number(line.discountPercent)}%` : '—' }}</span>
-                <NumberField v-else :model-value="line.discountPercent" :min="0" :max="100" :empty-value="0" aria-label="Discount percent" @update:model-value="patchLine(idx, { discountPercent: $event ?? 0 })" />
+                <NumberField v-else :model-value="line.discountPercent" :min="0" :max="100" :empty-value="0" density="compact" hide-details aria-label="Discount percent" @update:model-value="patchLine(idx, { discountPercent: $event ?? 0 })" />
               </td>
 
               <td v-if="visible.cost" class="col-cost">

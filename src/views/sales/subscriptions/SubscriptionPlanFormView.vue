@@ -8,8 +8,10 @@ import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
 import RecordHeader from '@/components/common/RecordHeader.vue';
 import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
+import RecordFormBody from '@/components/common/RecordFormBody.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
+import NumberField from '@/components/common/NumberField.vue';
 
 const LIST_PATH = '/sales/subscription-plans';
 const unitOptions = [
@@ -120,55 +122,50 @@ async function save() {
         {{ recordForm.error.value }}
       </v-alert>
 
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <h2 class="wp-section-title">Plan details</h2>
-        <div class="wp-form-grid">
-          <v-text-field
-            v-model="form.name"
-            label="Plan name *"
-            placeholder="e.g. Monthly, Quarterly, Annual"
-            variant="outlined"
-            density="comfortable"
-            maxlength="120"
-            :error-messages="shown('name')"
-            :disabled="!canManage"
-          />
-          <v-text-field
-            v-model.number="form.billingPeriodValue"
-            label="Interval *"
-            type="number"
-            min="1"
-            max="120"
-            step="1"
-            variant="outlined"
-            density="comfortable"
-            :error-messages="shown('billingPeriodValue')"
-            :disabled="!canManage"
-          />
-          <v-select
-            v-model="form.billingPeriodUnit"
-            label="Billing unit *"
-            :items="unitOptions"
-            variant="outlined"
-            density="comfortable"
-            :disabled="!canManage"
-          />
-          <v-text-field
-            v-model.number="form.autoCloseLimit"
-            label="Auto-close limit (cycles)"
-            type="number"
-            min="0"
-            step="1"
-            variant="outlined"
-            density="comfortable"
-            hint="Close the subscription after this many billing cycles. 0 = no limit."
-            persistent-hint
-            :error-messages="shown('autoCloseLimit')"
-            :disabled="!canManage"
-          />
-          <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details :disabled="!canManage" />
-        </div>
-      </v-card>
+      <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <h2 class="wp-section-title">Plan details</h2>
+          <div class="wp-form-grid">
+            <v-text-field
+              v-model="form.name"
+              label="Plan name *"
+              placeholder="e.g. Monthly, Quarterly, Annual"
+              variant="outlined"
+              density="comfortable"
+              maxlength="120"
+              :error-messages="shown('name')"
+            />
+            <NumberField
+              v-model="form.billingPeriodValue"
+              label="Interval *"
+              integer
+              nullable
+              :min="1"
+              :max="120"
+              :error-messages="shown('billingPeriodValue')"
+            />
+            <v-select
+              v-model="form.billingPeriodUnit"
+              label="Billing unit *"
+              :items="unitOptions"
+              variant="outlined"
+              density="comfortable"
+            />
+            <NumberField
+              v-model="form.autoCloseLimit"
+              label="Auto-close limit (cycles)"
+              integer
+              nullable
+              :min="0"
+              :max="9999"
+              hint="Close the subscription after this many billing cycles. 0 = no limit."
+              persistent-hint
+              :error-messages="shown('autoCloseLimit')"
+            />
+            <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details />
+          </div>
+        </v-card>
+      </RecordFormBody>
     </template>
 
     <RecordFormDialogs

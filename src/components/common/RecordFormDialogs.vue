@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import ConfirmDialog from './ConfirmDialog.vue';
 
-/** The confirmations and the "Saved" notice every configuration record page shows (see composables/useRecordForm.ts). */
+/**
+ * The confirmations and the "Saved" notice every configuration record page shows (see composables/useRecordForm.ts).
+ * Records that cannot be deleted leave out `deleteMessage`, and with it the delete confirmation.
+ */
 defineProps<{
   discardOpen: boolean;
-  deleteOpen: boolean;
-  deleting: boolean;
+  deleteOpen?: boolean;
+  deleting?: boolean;
   notice: string;
-  deleteMessage: string;
+  deleteMessage?: string;
 }>();
 
 const emit = defineEmits<{
@@ -30,13 +33,14 @@ const emit = defineEmits<{
     @confirm="emit('confirm-discard')"
   />
   <ConfirmDialog
-    :model-value="deleteOpen"
+    v-if="deleteMessage"
+    :model-value="!!deleteOpen"
     title="Delete this record?"
     :message="deleteMessage"
     confirm-text="Delete"
     color="error"
     icon="mdi-trash-can-outline"
-    :loading="deleting"
+    :loading="!!deleting"
     @update:model-value="emit('update:deleteOpen', $event)"
     @confirm="emit('confirm-delete')"
   />

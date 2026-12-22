@@ -7,8 +7,11 @@ import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
 import RecordHeader from '@/components/common/RecordHeader.vue';
 import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
+import RecordFormBody from '@/components/common/RecordFormBody.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
+import NumberField from '@/components/common/NumberField.vue';
+import { INT_MAX } from '@/components/common/number-limits';
 
 const LIST_PATH = '/sales/subscription-close-reasons';
 
@@ -92,33 +95,24 @@ async function save() {
         {{ recordForm.error.value }}
       </v-alert>
 
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <h2 class="wp-section-title">Close reason details</h2>
-        <div class="wp-form-grid">
-          <v-text-field
-            v-model="form.name"
-            label="Close reason *"
-            placeholder="e.g. Too expensive, Moved to a competitor"
-            variant="outlined"
-            density="comfortable"
-            maxlength="200"
-            :error-messages="shown('name')"
-            :disabled="!canManage"
-          />
-          <v-text-field
-            v-model.number="form.sequence"
-            label="Sequence"
-            type="number"
-            min="0"
-            step="1"
-            variant="outlined"
-            density="comfortable"
-            :error-messages="shown('sequence')"
-            :disabled="!canManage"
-          />
-          <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details :disabled="!canManage" />
-        </div>
-      </v-card>
+      <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <h2 class="wp-section-title">Close reason details</h2>
+          <div class="wp-form-grid">
+            <v-text-field
+              v-model="form.name"
+              label="Close reason *"
+              placeholder="e.g. Too expensive, Moved to a competitor"
+              variant="outlined"
+              density="comfortable"
+              maxlength="200"
+              :error-messages="shown('name')"
+            />
+            <NumberField v-model="form.sequence" label="Sequence" integer nullable :min="0" :max="INT_MAX" :error-messages="shown('sequence')" />
+            <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details />
+          </div>
+        </v-card>
+      </RecordFormBody>
     </template>
 
     <RecordFormDialogs

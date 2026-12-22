@@ -9,7 +9,10 @@ import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
 import RecordHeader from '@/components/common/RecordHeader.vue';
 import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
+import RecordFormBody from '@/components/common/RecordFormBody.vue';
 import ProductSelect from '@/components/common/ProductSelect.vue';
+import NumberField from '@/components/common/NumberField.vue';
+import { AMOUNT_MAX, QUANTITY_DECIMALS, QUANTITY_MAX } from '@/components/common/number-limits';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 
@@ -210,149 +213,143 @@ async function save() {
         {{ recordForm.error.value }}
       </v-alert>
 
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <h2 class="wp-section-title">Template details</h2>
-        <div class="wp-form-grid">
-          <v-text-field
-            v-model="form.name"
-            label="Template name *"
-            placeholder="e.g. Standard service package"
-            variant="outlined"
-            density="comfortable"
-            maxlength="200"
-            :error-messages="showErrors ? fieldErrors.name : ''"
-            :disabled="!canManage"
-          />
-          <v-text-field
-            v-model.number="form.validityDays"
-            label="Quotation validity (days) *"
-            type="number"
-            min="1"
-            :max="MAX_VALIDITY_DAYS"
-            step="1"
-            variant="outlined"
-            density="comfortable"
-            hint="Days before a quotation made from this template expires"
-            persistent-hint
-            :error-messages="showErrors ? fieldErrors.validityDays : ''"
-            :disabled="!canManage"
-          />
-          <v-switch v-model="form.isActive" label="Active (available when creating a quotation)" color="primary" density="comfortable" hide-details :disabled="!canManage" />
-        </div>
-      </v-card>
-
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <v-tabs v-model="activeTab" density="compact" color="primary" class="mb-4">
-          <v-tab value="lines" class="text-none">Lines ({{ form.lines.length }})</v-tab>
-          <v-tab value="terms" class="text-none">Notes and terms</v-tab>
-        </v-tabs>
-
-        <v-window v-model="activeTab">
-          <v-window-item value="lines">
-            <div class="wp-table-scroll">
-              <v-table class="wp-table editor">
-                <thead>
-                  <tr>
-                    <th style="width: 130px">Type</th>
-                    <th style="min-width: 220px">Product</th>
-                    <th style="min-width: 200px">Description</th>
-                    <th style="width: 100px">Qty</th>
-                    <th style="width: 150px">Unit</th>
-                    <th style="width: 130px">Unit price</th>
-                    <th style="width: 90px">Disc %</th>
-                    <th style="width: 80px">Optional</th>
-                    <th style="width: 48px"><span class="sr-only">Remove</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(line, idx) in form.lines" :key="line.key" :class="{ 'is-section': line.lineType === 'SECTION' }">
-                    <td>
-                      <v-select v-model="line.lineType" :items="lineTypeOptions" variant="outlined" density="compact" hide-details aria-label="Line type" :disabled="!canManage" />
-                    </td>
-                    <template v-if="line.lineType === 'PRODUCT'">
-                      <td>
-                        <ProductSelect
-                          :model-value="line.productId"
-                          :label="line.productLabel"
-                          usage="sale"
-                          placeholder="Choose a product"
-                          variant="outlined"
-                          density="compact"
-                          hide-details="auto"
-                          aria-label="Product"
-                          :error-messages="showErrors && !line.productId ? 'Choose a product or remove the empty line' : ''"
-                          :disabled="!canManage"
-                          @update:model-value="pickProduct(line, $event)"
-                          @update:product="applyProduct(line, $event)"
-                        />
-                      </td>
-                      <td><v-text-field v-model="line.name" placeholder="Description" variant="outlined" density="compact" hide-details aria-label="Description" :disabled="!canManage" /></td>
-                      <td><v-text-field v-model.number="line.quantity" type="number" min="0" variant="outlined" density="compact" hide-details aria-label="Quantity" :disabled="!canManage" /></td>
-                      <td>
-                        <v-select v-model="line.uomId" :items="uomOptions" item-title="displayName" item-value="id" variant="outlined" density="compact" hide-details aria-label="Unit of measure" :disabled="!canManage" />
-                      </td>
-                      <td><v-text-field v-model.number="line.unitPrice" type="number" min="0" variant="outlined" density="compact" hide-details aria-label="Unit price" :disabled="!canManage" /></td>
-                      <td><v-text-field v-model.number="line.discountPercent" type="number" min="0" max="100" variant="outlined" density="compact" hide-details aria-label="Discount percent" :disabled="!canManage" /></td>
-                      <td><v-checkbox v-model="line.isOptional" density="compact" hide-details aria-label="Optional product" :disabled="!canManage" /></td>
-                    </template>
-                    <template v-else>
-                      <td colspan="7">
-                        <v-text-field
-                          v-model="line.name"
-                          :placeholder="line.lineType === 'SECTION' ? 'Section title' : 'Note'"
-                          variant="outlined"
-                          density="compact"
-                          hide-details="auto"
-                          :aria-label="line.lineType === 'SECTION' ? 'Section title' : 'Note'"
-                          :error-messages="showErrors && !line.name.trim() ? lineError(line) : ''"
-                          :disabled="!canManage"
-                        />
-                      </td>
-                    </template>
-                    <td>
-                      <v-btn v-if="canManage" icon="mdi-close" size="small" variant="text" aria-label="Remove line" @click="removeLine(idx)" />
-                    </td>
-                  </tr>
-                  <tr v-if="!form.lines.length">
-                    <td colspan="9" class="wp-muted">No lines yet. A template without lines only presets validity, notes and terms.</td>
-                  </tr>
-                </tbody>
-              </v-table>
-            </div>
-
-            <p v-if="showErrors && linesProblem" class="lines-problem mt-3" role="alert">
-              <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />Line {{ linesProblem.i + 1 }}: {{ linesProblem.message }}
-            </p>
-
-            <div v-if="canManage" class="d-flex flex-wrap gap-2 mt-3">
-              <v-btn variant="text" color="primary" size="small" class="text-none" prepend-icon="mdi-plus" @click="addLine('PRODUCT')">Add a product</v-btn>
-              <v-btn variant="text" color="primary" size="small" class="text-none" prepend-icon="mdi-format-title" @click="addLine('SECTION')">Add a section</v-btn>
-              <v-btn variant="text" color="primary" size="small" class="text-none" prepend-icon="mdi-note-text-outline" @click="addLine('NOTE')">Add a note</v-btn>
-            </div>
-          </v-window-item>
-
-          <v-window-item value="terms">
-            <v-textarea
-              v-model="form.notes"
-              label="Preset notes"
-              placeholder="Notes copied to quotations made from this template"
-              rows="3"
+      <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <h2 class="wp-section-title">Template details</h2>
+          <div class="wp-form-grid">
+            <v-text-field
+              v-model="form.name"
+              label="Template name *"
+              placeholder="e.g. Standard service package"
               variant="outlined"
               density="comfortable"
-              :disabled="!canManage"
+              maxlength="200"
+              :error-messages="showErrors ? fieldErrors.name : ''"
             />
-            <v-textarea
-              v-model="form.termsAndConditions"
-              label="Preset terms and conditions"
-              placeholder="Warranty, delivery time or payment terms"
-              rows="4"
-              variant="outlined"
-              density="comfortable"
-              :disabled="!canManage"
+            <NumberField
+              v-model="form.validityDays"
+              label="Quotation validity (days) *"
+              integer
+              nullable
+              :min="1"
+              :max="MAX_VALIDITY_DAYS"
+              hint="Days before a quotation made from this template expires"
+              persistent-hint
+              :error-messages="showErrors ? fieldErrors.validityDays : ''"
             />
-          </v-window-item>
-        </v-window>
-      </v-card>
+            <v-switch v-model="form.isActive" label="Active (available when creating a quotation)" color="primary" density="comfortable" hide-details />
+          </div>
+        </v-card>
+
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <v-tabs v-model="activeTab" density="compact" color="primary" class="mb-4">
+            <v-tab value="lines" class="text-none">Lines ({{ form.lines.length }})</v-tab>
+            <v-tab value="terms" class="text-none">Notes and terms</v-tab>
+          </v-tabs>
+
+          <v-window v-model="activeTab">
+            <v-window-item value="lines">
+              <div class="wp-table-scroll">
+                <v-table class="wp-table editor">
+                  <thead>
+                    <tr>
+                      <th style="width: 130px">Type</th>
+                      <th style="min-width: 220px">Product</th>
+                      <th style="min-width: 200px">Description</th>
+                      <th style="width: 100px">Qty</th>
+                      <th style="width: 150px">Unit</th>
+                      <th style="width: 130px">Unit price</th>
+                      <th style="width: 90px">Disc %</th>
+                      <th style="width: 80px">Optional</th>
+                      <th style="width: 48px"><span class="sr-only">Remove</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(line, idx) in form.lines" :key="line.key" :class="{ 'is-section': line.lineType === 'SECTION' }">
+                      <td>
+                        <v-select v-model="line.lineType" :items="lineTypeOptions" variant="outlined" density="compact" hide-details aria-label="Line type" />
+                      </td>
+                      <template v-if="line.lineType === 'PRODUCT'">
+                        <td>
+                          <ProductSelect
+                            :model-value="line.productId"
+                            :label="line.productLabel"
+                            usage="sale"
+                            placeholder="Choose a product"
+                            variant="outlined"
+                            density="compact"
+                            hide-details="auto"
+                            aria-label="Product"
+                            :error-messages="showErrors && !line.productId ? 'Choose a product or remove the empty line' : ''"
+                            @update:model-value="pickProduct(line, $event)"
+                            @update:product="applyProduct(line, $event)"
+                          />
+                        </td>
+                        <td><v-text-field v-model="line.name" placeholder="Description" variant="outlined" density="compact" hide-details aria-label="Description" /></td>
+                        <td><NumberField v-model="line.quantity" nullable :min="0.0001" :max="QUANTITY_MAX" :decimals="QUANTITY_DECIMALS" density="compact" hide-details aria-label="Quantity" /></td>
+                        <td>
+                          <v-select v-model="line.uomId" :items="uomOptions" item-title="displayName" item-value="id" variant="outlined" density="compact" hide-details aria-label="Unit of measure" />
+                        </td>
+                        <td><NumberField v-model="line.unitPrice" nullable :min="0" :max="AMOUNT_MAX" density="compact" hide-details aria-label="Unit price" /></td>
+                        <td><NumberField v-model="line.discountPercent" nullable :min="0" :max="100" density="compact" hide-details aria-label="Discount percent" /></td>
+                        <td><v-checkbox v-model="line.isOptional" density="compact" hide-details aria-label="Optional product" /></td>
+                      </template>
+                      <template v-else>
+                        <td colspan="7">
+                          <v-text-field
+                            v-model="line.name"
+                            :placeholder="line.lineType === 'SECTION' ? 'Section title' : 'Note'"
+                            variant="outlined"
+                            density="compact"
+                            hide-details="auto"
+                            :aria-label="line.lineType === 'SECTION' ? 'Section title' : 'Note'"
+                            :error-messages="showErrors && !line.name.trim() ? lineError(line) : ''"
+                          />
+                        </td>
+                      </template>
+                      <td>
+                        <v-btn v-if="!recordForm.readonly.value" icon="mdi-close" size="small" variant="text" aria-label="Remove line" @click="removeLine(idx)" />
+                      </td>
+                    </tr>
+                    <tr v-if="!form.lines.length">
+                      <td colspan="9" class="wp-muted">No lines yet. A template without lines only presets validity, notes and terms.</td>
+                    </tr>
+                  </tbody>
+                </v-table>
+              </div>
+
+              <p v-if="showErrors && linesProblem" class="lines-problem mt-3" role="alert">
+                <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />Line {{ linesProblem.i + 1 }}: {{ linesProblem.message }}
+              </p>
+
+              <div v-if="!recordForm.readonly.value" class="d-flex flex-wrap gap-2 mt-3">
+                <v-btn variant="text" color="primary" size="small" class="text-none" prepend-icon="mdi-plus" @click="addLine('PRODUCT')">Add a product</v-btn>
+                <v-btn variant="text" color="primary" size="small" class="text-none" prepend-icon="mdi-format-title" @click="addLine('SECTION')">Add a section</v-btn>
+                <v-btn variant="text" color="primary" size="small" class="text-none" prepend-icon="mdi-note-text-outline" @click="addLine('NOTE')">Add a note</v-btn>
+              </div>
+            </v-window-item>
+
+            <v-window-item value="terms">
+              <v-textarea
+                v-model="form.notes"
+                label="Preset notes"
+                placeholder="Notes copied to quotations made from this template"
+                rows="3"
+                variant="outlined"
+                density="comfortable"
+              />
+              <v-textarea
+                v-model="form.termsAndConditions"
+                label="Preset terms and conditions"
+                placeholder="Warranty, delivery time or payment terms"
+                rows="4"
+                variant="outlined"
+                density="comfortable"
+              />
+            </v-window-item>
+          </v-window>
+        </v-card>
+      </RecordFormBody>
     </template>
 
     <RecordFormDialogs

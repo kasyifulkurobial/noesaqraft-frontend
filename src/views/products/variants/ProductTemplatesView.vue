@@ -11,7 +11,7 @@ import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
 import { useClientPage } from '@/composables/useClientPage';
 import ViewSwitcher, { type ViewMode } from '@/components/common/ViewSwitcher.vue';
 import { useRequest } from '@/composables/useRequest';
-import { useTabNavigation } from '@/composables/useTabNavigation';
+import { useRouteTab } from '@/composables/useRouteTab';
 import { useAuthStore } from '@/stores/auth';
 import { useProductsStore } from '@/stores/products';
 import { variantsApi } from '@/features/products/variants.service';
@@ -19,7 +19,7 @@ import { variantsApi } from '@/features/products/variants.service';
 const auth = useAuthStore();
 const productsStore = useProductsStore();
 const formatIdr = (v: string | number) => productsStore.formatIDR(v);
-const open = useTabNavigation('products');
+const openRoute = useRouteTab();
 const search = ref('');
 const currentViewMode = ref<ViewMode>('list');
 
@@ -49,8 +49,7 @@ const columns: DataTableColumn[] = [
   { key: 'variantCount', label: 'Variants', width: '100px' },
 ];
 
-const openTemplate = (t: ProductTemplateListItemDto) =>
-  open(`/products/templates/${t.id}`, t.name, 'mdi-shape-plus-outline', 'template', t.id);
+const openTemplate = (t: ProductTemplateListItemDto) => openRoute(`/products/templates/${t.id}`, t.name);
 </script>
 
 <template>
@@ -66,7 +65,7 @@ const openTemplate = (t: ProductTemplateListItemDto) =>
           variant="flat"
           class="text-none"
           prepend-icon="mdi-plus"
-          @click="open('/products/templates/new', 'New Template', 'mdi-plus-box-outline', 'template-new')"
+          @click="openRoute('/products/templates/new')"
         >
           New template
         </v-btn>

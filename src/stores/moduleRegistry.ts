@@ -155,7 +155,6 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
           children: [
             { id: 'sales-products', label: 'Products', path: '/products', icon: 'mdi-package-variant-closed', order: 10, permissions: ['products.read'] },
             { id: 'sales-product-variants', label: 'Product Variants', path: '/products/templates', icon: 'mdi-shape-plus-outline', order: 20, permissions: ['products.read'] },
-            { id: 'sales-pricelists', label: 'Price Lists', path: '/retail/price-lists', icon: 'mdi-tag-outline', order: 30, permissions: ['sales.read'] },
             { id: 'sales-discount-loyalty', label: 'Discount & Loyalty', path: '/sales/discount-loyalty', icon: 'mdi-ticket-percent-outline', order: 40, permissions: ['sales.read'] },
           ],
         },

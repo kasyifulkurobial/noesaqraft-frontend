@@ -1,20 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import type { ProductCategoryDto, ProductTemplateDetailDto, VariantDto } from '@nusa-erp/core-manifest';
+import type { ProductTemplateDetailDto, UomDto, VariantDto } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
+import RecordFormBody from '@/components/common/RecordFormBody.vue';
+import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
 import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import type { SmartButtonItem } from '@/components/common/RecordSmartButtons.vue';
+import { useRecordForm } from '@/composables/useRecordForm';
+import { useRecordTitle } from '@/composables/useRecordTitle';
 import { useTabNavigation } from '@/composables/useTabNavigation';
 import { useAuthStore } from '@/stores/auth';
 import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import { useProductsStore } from '@/stores/products';
-import { useWorkspaceStore } from '@/stores/workspace';
 import { productsApiService } from '@/features/products/products.service';
 import { variantsApi } from '@/features/products/variants.service';
+import ProductTemplateFields, { type TemplateForm } from './ProductTemplateFields.vue';
 import { inventoryApi } from '@/features/inventory/api/inventory.service';
 
 const MAX_PER_RUN = 100;
@@ -22,7 +26,6 @@ const route = useRoute();
 const auth = useAuthStore();
 const registry = useModuleRegistryStore();
 const productsStore = useProductsStore();
-const workspace = useWorkspaceStore();
 const open = useTabNavigation('products');
 const formatIdr = (v: string | number) => productsStore.formatIDR(v);
 
@@ -32,31 +35,53 @@ const hasInventory = computed(() => registry.isModuleInstalled('inventory') && a
 
 const t = ref<ProductTemplateDetailDto | null>(null);
 const onHandByProduct = ref<Record<string, string>>({});
-const categories = ref<ProductCategoryDto[]>([]);
+const uoms = ref<UomDto[]>([]);
+const categories = ref<Array<{ id: string; name: string; completeName?: string }>>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
-const notice = ref<string | null>(null);
 const selected = ref<Record<string, string[]>>({});
 const confirmOpen = ref(false);
 const busy = ref(false);
+const archiveConfirmOpen = ref(false);
 
-// Edit Template Modal
-const editOpen = ref(false);
-const editBusy = ref(false);
-const editForm = ref({
+const form = ref<TemplateForm>({
   name: '',
   skuPrefix: '',
-  categoryId: null as string | null,
+  productType: 'GOODS',
+  baseUomId: null,
+  categoryId: null,
   salePrice: 0,
   purchasePrice: 0,
-  salesInvoicePolicy: 'ORDERED' as 'ORDERED' | 'DELIVERED',
-  purchasePolicy: 'ORDERED' as 'ORDERED' | 'RECEIVED',
-  trackingMethod: 'NONE' as 'NONE' | 'LOT' | 'SERIAL',
+  salesInvoicePolicy: 'ORDERED',
+  purchasePolicy: 'ORDERED',
+  trackingMethod: 'NONE',
 });
 
-// Archive / Delete confirms
-const archiveConfirmOpen = ref(false);
-const deleteConfirmOpen = ref(false);
+const recordForm = useRecordForm(form, {
+  listPath: '/products/templates',
+  recordPath: (id) => `/products/templates/${id}`,
+  canManage: canUpdate,
+  isEdit: computed(() => true),
+  canDelete: computed(() => canArchive.value && t.value?.variantCount === 0),
+  save,
+});
+
+useRecordTitle(() => t.value?.name, true);
+
+function formOf(tpl: ProductTemplateDetailDto): TemplateForm {
+  return {
+    name: tpl.name,
+    skuPrefix: tpl.skuPrefix,
+    productType: tpl.productType,
+    baseUomId: tpl.baseUomId,
+    categoryId: tpl.categoryId,
+    salePrice: Math.round(parseFloat(tpl.salePrice) || 0),
+    purchasePrice: Math.round(parseFloat(tpl.purchasePrice) || 0),
+    salesInvoicePolicy: tpl.salesInvoicePolicy ?? 'ORDERED',
+    purchasePolicy: tpl.purchasePolicy ?? 'ORDERED',
+    trackingMethod: tpl.trackingMethod ?? 'NONE',
+  };
+}
 
 async function loadStockLevels(tpl: ProductTemplateDetailDto) {
   onHandByProduct.value = {};
@@ -77,9 +102,17 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    t.value = await variantsApi.getTemplate(route.params.id as string);
-    workspace.updateTabTitle(`products:template:${t.value.id}`, t.value.name);
-    for (const a of t.value.attributes) selected.value[a.id] ??= [];
+    const [tpl, u, c] = await Promise.all([
+      variantsApi.getTemplate(route.params.id as string),
+      productsApiService.getUoms(),
+      productsApiService.getCategories().catch(() => []),
+    ]);
+    t.value = tpl;
+    uoms.value = u;
+    categories.value = c as Array<{ id: string; name: string }>;
+    form.value = formOf(tpl);
+    recordForm.markClean();
+    for (const a of tpl.attributes) selected.value[a.id] ??= [];
     loadStockLevels(t.value);
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Could not load the template';
@@ -89,47 +122,24 @@ async function load() {
 }
 watch(() => route.params.id, (id) => id && route.name === 'products-template-detail' && load(), { immediate: true });
 
-async function openEdit() {
-  if (!t.value) return;
-  if (categories.value.length === 0) {
-    categories.value = await productsApiService.getCategories().catch(() => []);
-  }
-  editForm.value = {
-    name: t.value.name,
-    skuPrefix: t.value.skuPrefix,
-    categoryId: t.value.categoryId,
-    salePrice: parseFloat(t.value.salePrice) || 0,
-    purchasePrice: parseFloat(t.value.purchasePrice) || 0,
-    salesInvoicePolicy: t.value.salesInvoicePolicy ?? 'ORDERED',
-    purchasePolicy: t.value.purchasePolicy ?? 'ORDERED',
-    trackingMethod: t.value.trackingMethod ?? 'NONE',
-  };
-  editOpen.value = true;
-}
-
-async function saveEdit() {
-  if (!t.value) return;
-  editBusy.value = true;
-  error.value = null;
-  try {
-    t.value = await variantsApi.updateTemplate(t.value.id, {
-      name: editForm.value.name.trim(),
-      skuPrefix: editForm.value.skuPrefix.trim().toUpperCase(),
-      categoryId: editForm.value.categoryId,
-      salePrice: Number(editForm.value.salePrice) || 0,
-      purchasePrice: Number(editForm.value.purchasePrice) || 0,
-      salesInvoicePolicy: editForm.value.salesInvoicePolicy,
-      purchasePolicy: editForm.value.purchasePolicy,
-      trackingMethod: t.value.productType === 'GOODS' ? editForm.value.trackingMethod : 'NONE',
+async function save() {
+  const f = form.value;
+  if (f.name.trim().length < 2) return void (recordForm.error.value = 'Enter the template name');
+  if (!/^[A-Za-z0-9]{2,20}$/.test(f.skuPrefix.trim())) return void (recordForm.error.value = 'SKU prefix: 2–20 letters or digits');
+  await recordForm.commit(async () => {
+    t.value = await variantsApi.updateTemplate(t.value!.id, {
+      name: f.name.trim(),
+      skuPrefix: f.skuPrefix.trim().toUpperCase(),
+      categoryId: f.categoryId,
+      salePrice: f.salePrice ?? 0,
+      purchasePrice: f.purchasePrice ?? 0,
+      salesInvoicePolicy: f.salesInvoicePolicy,
+      purchasePolicy: f.purchasePolicy,
+      trackingMethod: t.value!.productType === 'GOODS' ? f.trackingMethod : 'NONE',
     });
-    workspace.updateTabTitle(`products:template:${t.value.id}`, t.value.name);
-    editOpen.value = false;
-    notice.value = 'Template updated.';
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Could not update the template';
-  } finally {
-    editBusy.value = false;
-  }
+    form.value = formOf(t.value);
+    return { id: t.value.id, title: t.value.name };
+  });
 }
 
 async function confirmToggleArchive() {
@@ -139,7 +149,7 @@ async function confirmToggleArchive() {
   try {
     const nextActive = !t.value.isActive;
     t.value = await variantsApi.updateTemplate(t.value.id, { isActive: nextActive });
-    notice.value = nextActive ? 'Template restored.' : 'Template and its active variants archived.';
+    recordForm.notice.value = nextActive ? 'Template restored' : 'Template and its active variants archived';
     archiveConfirmOpen.value = false;
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Could not change template status';
@@ -149,41 +159,19 @@ async function confirmToggleArchive() {
   }
 }
 
-async function confirmDeleteTemplate() {
-  if (!t.value) return;
-  busy.value = true;
-  error.value = null;
-  try {
-    await variantsApi.deleteTemplate(t.value.id);
-    deleteConfirmOpen.value = false;
-    open('/products/templates', 'Product Variants', 'mdi-shape-plus-outline', 'templates');
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Could not delete template';
-    deleteConfirmOpen.value = false;
-  } finally {
-    busy.value = false;
-  }
-}
-
 const headerActions = computed<RecordAction[]>(() => {
   const tpl = t.value;
   if (!tpl) return [];
-  const list: RecordAction[] = [];
-  if (canUpdate.value) {
-    list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', onClick: openEdit });
-  }
   // archiving a template archives all its variants: the same permission as archiving a product
-  if (canArchive.value) {
-    list.push(
-      tpl.isActive
-        ? { id: 'archive', label: 'Archive', icon: 'mdi-archive-arrow-down-outline', danger: true, onClick: () => (archiveConfirmOpen.value = true) }
-        : { id: 'restore', label: 'Restore', icon: 'mdi-restore', onClick: () => (archiveConfirmOpen.value = true) },
-    );
-  }
-  if (canArchive.value && tpl.variantCount === 0) {
-    list.push({ id: 'delete', label: 'Delete', icon: 'mdi-trash-can-outline', danger: true, onClick: () => (deleteConfirmOpen.value = true) });
-  }
-  return list;
+  const archive: RecordAction[] =
+    canArchive.value && recordForm.readonly.value
+      ? [
+          tpl.isActive
+            ? { id: 'archive', label: 'Archive', icon: 'mdi-archive-arrow-down-outline', danger: true, onClick: () => (archiveConfirmOpen.value = true) }
+            : { id: 'restore', label: 'Restore', icon: 'mdi-restore', secondary: true, onClick: () => (archiveConfirmOpen.value = true) },
+        ]
+      : [];
+  return [...recordForm.actions.value, ...archive];
 });
 
 /** Explicit selection only: the count is shown before anything is created. */
@@ -199,11 +187,11 @@ const newCount = computed(() => {
 async function generate() {
   if (!t.value) return;
   busy.value = true;
-  error.value = notice.value = null;
+  error.value = null;
   try {
     const res = await variantsApi.generateVariants(t.value.id, { selections: t.value.attributes.map((a) => ({ attributeId: a.id, valueIds: selected.value[a.id] ?? [] })) });
     t.value = res.template;
-    notice.value = `${res.created} variants created${res.skipped ? `, ${res.skipped} existing combinations skipped` : ''}.`;
+    recordForm.notice.value = `${res.created} variants created${res.skipped ? `, ${res.skipped} existing combinations skipped` : ''}`;
     for (const a of t.value.attributes) selected.value[a.id] = [];
     loadStockLevels(t.value);
   } catch (err) {
@@ -258,10 +246,18 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
         :actions="headerActions"
         :smart-buttons="smartButtons"
       />
-      <v-alert v-if="notice" type="success" variant="tonal" density="compact" class="mb-4" closable @click:close="notice = null">{{ notice }}</v-alert>
       <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="error = null">{{ error }}</v-alert>
+      <v-alert v-if="recordForm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="recordForm.error.value = null">
+        {{ recordForm.error.value }}
+      </v-alert>
 
-      <section v-if="auth.hasPermission('products.create') && t.isActive" class="wp-card mb-4" aria-label="Create variants">
+      <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
+        <section class="wp-card mb-4" aria-label="Template">
+          <ProductTemplateFields v-model="form" :uoms="uoms" :categories="categories" existing />
+        </section>
+      </RecordFormBody>
+
+      <section v-if="auth.hasPermission('products.create') && t.isActive && recordForm.readonly.value" class="wp-card mb-4" aria-label="Create variants">
         <h2 class="wp-section-title">Create variants</h2>
         <p class="wp-hint mb-3">Select only the values you actually sell. Existing combinations are skipped; at most {{ MAX_PER_RUN }} combinations per run.</p>
         <div v-for="a in t.attributes" :key="a.id" class="axis">
@@ -306,73 +302,6 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
       </DataTable>
       <p class="wp-hint mt-2">Open a variant to change its barcode, price or status on the product page.</p>
 
-      <v-dialog v-model="editOpen" max-width="560" persistent>
-        <v-card class="pa-2">
-          <v-card-title class="d-flex align-center justify-space-between pt-4 px-4">
-            <span class="text-h6">Edit template</span>
-            <v-btn icon="mdi-close" variant="text" density="compact" aria-label="Close" @click="editOpen = false" />
-          </v-card-title>
-          <v-card-text class="px-4 py-2">
-            <v-row dense>
-              <v-col cols="12" sm="7">
-                <v-text-field v-model="editForm.name" label="Template name *" variant="outlined" density="comfortable" maxlength="200" />
-              </v-col>
-              <v-col cols="12" sm="5">
-                <v-text-field v-model="editForm.skuPrefix" label="SKU prefix *" variant="outlined" density="comfortable" maxlength="20" />
-              </v-col>
-              <v-col cols="12">
-                <v-select
-                  v-model="editForm.categoryId"
-                  :items="categories.map((c) => ({ value: c.id, title: c.completeName || c.name }))"
-                  label="Category"
-                  clearable
-                  variant="outlined"
-                  density="comfortable"
-                />
-              </v-col>
-              <v-col cols="12" sm="6">
-                <v-text-field v-model.number="editForm.salePrice" type="number" min="0" label="Base sales price" prefix="Rp" variant="outlined" density="comfortable" />
-              </v-col>
-              <v-col cols="12" sm="6">
-                <v-text-field v-model.number="editForm.purchasePrice" type="number" min="0" label="Base purchase price" prefix="Rp" variant="outlined" density="comfortable" />
-              </v-col>
-              <v-col v-if="t.productType === 'GOODS'" cols="12" sm="6">
-                <v-select
-                  v-model="editForm.salesInvoicePolicy"
-                  :items="[{ value: 'ORDERED', title: 'Ordered quantities' }, { value: 'DELIVERED', title: 'Delivered quantities' }]"
-                  label="Sales invoicing policy"
-                  variant="outlined"
-                  density="comfortable"
-                />
-              </v-col>
-              <v-col v-if="t.productType === 'GOODS'" cols="12" sm="6">
-                <v-select
-                  v-model="editForm.purchasePolicy"
-                  :items="[{ value: 'ORDERED', title: 'Ordered quantities' }, { value: 'RECEIVED', title: 'Received quantities' }]"
-                  label="Purchase billing policy"
-                  variant="outlined"
-                  density="comfortable"
-                />
-              </v-col>
-              <v-col v-if="t.productType === 'GOODS'" cols="12">
-                <v-select
-                  v-model="editForm.trackingMethod"
-                  :items="[{ value: 'NONE', title: 'No tracking' }, { value: 'LOT', title: 'By unique lots' }, { value: 'SERIAL', title: 'By unique serial number' }]"
-                  label="Inventory tracking (for new variants)"
-                  variant="outlined"
-                  density="comfortable"
-                />
-              </v-col>
-            </v-row>
-          </v-card-text>
-          <v-card-actions class="px-4 pb-4">
-            <v-spacer />
-            <v-btn variant="text" class="text-none" :disabled="editBusy" @click="editOpen = false">Cancel</v-btn>
-            <v-btn color="primary" variant="flat" class="text-none" :loading="editBusy" @click="saveEdit">Save</v-btn>
-          </v-card-actions>
-        </v-card>
-      </v-dialog>
-
       <ConfirmDialog
         v-model="confirmOpen"
         :title="`Create ${newCount} variants?`"
@@ -396,15 +325,14 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
         @confirm="confirmToggleArchive"
       />
 
-      <ConfirmDialog
-        v-model="deleteConfirmOpen"
-        title="Delete template?"
-        :message="`Permanently delete template '${t.name}'?`"
-        confirm-text="Delete"
-        color="error"
-        icon="mdi-trash-can-outline"
-        :loading="busy"
-        @confirm="confirmDeleteTemplate"
+      <RecordFormDialogs
+        v-model:discard-open="recordForm.discardOpen.value"
+        v-model:delete-open="recordForm.deleteOpen.value"
+        v-model:notice="recordForm.notice.value"
+        :deleting="recordForm.deleting.value"
+        :delete-message="`Permanently delete template '${t.name}'?`"
+        @confirm-discard="recordForm.confirmDiscard"
+        @confirm-delete="recordForm.erase(() => variantsApi.deleteTemplate(t!.id))"
       />
     </template>
   </div>

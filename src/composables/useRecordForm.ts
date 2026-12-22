@@ -12,13 +12,17 @@ interface RecordFormOptions {
   canManage: Ref<boolean>;
   isEdit: Ref<boolean>;
   save: () => void;
+  /** Records that can only be archived hide the Delete action */
+  canDelete?: Ref<boolean>;
 }
 
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
 /**
- * Shared behaviour of the configuration record pages (one page for create and edit): unsaved-changes guard,
- * Save / Discard / Delete actions for `RecordHeader`, server errors kept visible on the page, leaving the way the page was entered.
+ * Shared behaviour of the configuration record pages (one page for create and edit): read-only first with an Edit button,
+ * unsaved-changes guard, Save / Discard / Delete actions for `RecordHeader`, server errors kept visible on the page,
+ * leaving the way the page was entered. An existing record opens read-only; a new record starts in edit mode.
+ * The view binds `readonly` to its form (`<v-form :readonly="readonly">`) so every field follows the mode.
  * Dirty state compares the form with the last loaded or saved copy, so loading a record does not mark it as changed.
  */
 export function useRecordForm<T extends object>(form: Ref<T>, options: RecordFormOptions) {
@@ -30,6 +34,8 @@ export function useRecordForm<T extends object>(form: Ref<T>, options: RecordFor
   const isDirty = ref(false);
   const discardOpen = ref(false);
   const deleteOpen = ref(false);
+  const editing = ref(!options.isEdit.value);
+  const readonly = computed(() => !editing.value);
   const saving = ref(false);
   const deleting = ref(false);
   const error = ref<string | null>(null);
@@ -48,6 +54,17 @@ export function useRecordForm<T extends object>(form: Ref<T>, options: RecordFor
     isDirty.value = false;
   }
 
+  function startEdit() {
+    if (options.canManage.value) editing.value = true;
+  }
+
+  /** Leaves edit mode and puts the last loaded or saved values back */
+  function stopEditing() {
+    form.value = JSON.parse(baseline) as T;
+    isDirty.value = false;
+    editing.value = false;
+  }
+
   function back() {
     tabBack(() => {
       const own = workspace.getActiveTab();
@@ -56,16 +73,21 @@ export function useRecordForm<T extends object>(form: Ref<T>, options: RecordFor
     });
   }
 
-  function discard() {
-    if (isDirty.value) discardOpen.value = true;
+  function leaveEditing() {
+    if (options.isEdit.value) stopEditing();
     else back();
   }
 
+  function discard() {
+    if (isDirty.value) discardOpen.value = true;
+    else leaveEditing();
+  }
+
   function confirmDiscard() {
-    isDirty.value = false;
     discardOpen.value = false;
     if (leaveGuard.leave()) return;
-    back();
+    isDirty.value = false;
+    leaveEditing();
   }
 
   /** Runs the create/update call. A new record continues on its own page, an existing one stays; both show a notice. */
@@ -76,6 +98,7 @@ export function useRecordForm<T extends object>(form: Ref<T>, options: RecordFor
       const wasNew = !options.isEdit.value;
       const saved = await action();
       markClean();
+      editing.value = false;
       if (wasNew) await openRoute(options.recordPath(saved.id), saved.title);
       notice.value = 'Saved';
     } catch (err) {
@@ -101,15 +124,21 @@ export function useRecordForm<T extends object>(form: Ref<T>, options: RecordFor
     }
   }
 
-  const actions = computed<RecordAction[]>(() => [
-    ...(options.canManage.value
-      ? [{ id: 'save', label: 'Save', icon: 'mdi-content-save-outline', primary: true, loading: saving.value, onClick: options.save }]
-      : []),
-    { id: 'discard', label: options.canManage.value ? 'Discard' : 'Back', icon: 'mdi-close', disabled: saving.value, onClick: discard },
-    ...(options.canManage.value && options.isEdit.value
-      ? [{ id: 'delete', label: 'Delete', icon: 'mdi-delete-outline', danger: true, onClick: () => (deleteOpen.value = true) }]
-      : []),
-  ]);
+  const actions = computed<RecordAction[]>(() => {
+    if (!options.canManage.value) return [];
+    if (!editing.value) {
+      return [
+        { id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', primary: true, onClick: startEdit },
+        ...(options.canDelete?.value === false
+          ? []
+          : [{ id: 'delete', label: 'Delete', icon: 'mdi-delete-outline', danger: true, onClick: () => (deleteOpen.value = true) }]),
+      ];
+    }
+    return [
+      { id: 'save', label: 'Save', icon: 'mdi-content-save-outline', primary: true, loading: saving.value, onClick: options.save },
+      { id: 'discard', label: 'Discard', icon: 'mdi-close', disabled: saving.value, onClick: discard },
+    ];
+  });
 
-  return { isDirty, discardOpen, deleteOpen, saving, deleting, error, notice, actions, markClean, commit, erase, confirmDiscard, back };
+  return { editing, readonly, startEdit, isDirty, discardOpen, deleteOpen, saving, deleting, error, notice, actions, markClean, commit, erase, confirmDiscard, back };
 }

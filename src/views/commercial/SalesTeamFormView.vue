@@ -7,7 +7,10 @@ import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
 import RecordHeader from '@/components/common/RecordHeader.vue';
 import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
+import RecordFormBody from '@/components/common/RecordFormBody.vue';
 import MoneyField from '@/components/common/MoneyField.vue';
+import NumberField from '@/components/common/NumberField.vue';
+import { INT_MAX } from '@/components/common/number-limits';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 
@@ -115,70 +118,58 @@ async function save() {
         {{ recordForm.error.value }}
       </v-alert>
 
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <h2 class="wp-section-title">Team details</h2>
-        <div class="wp-form-grid">
-          <v-text-field
-            v-model="form.name"
-            label="Team name *"
-            placeholder="e.g. Inbound sales, Enterprise B2B"
-            variant="outlined"
-            density="comfortable"
-            maxlength="120"
-            :error-messages="shown('name')"
-            :disabled="!canManage"
-          />
+      <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <h2 class="wp-section-title">Team details</h2>
+          <div class="wp-form-grid">
+            <v-text-field
+              v-model="form.name"
+              label="Team name *"
+              placeholder="e.g. Inbound sales, Enterprise B2B"
+              variant="outlined"
+              density="comfortable"
+              maxlength="120"
+              :error-messages="shown('name')"
+            />
+            <v-select
+              v-model="form.leaderId"
+              :items="users"
+              item-title="fullName"
+              item-value="id"
+              label="Team leader"
+              variant="outlined"
+              density="comfortable"
+              clearable
+            />
+            <MoneyField
+              v-model="form.invoicingTarget"
+              label="Monthly invoicing target"
+              variant="outlined"
+              density="comfortable"
+              :error-messages="shown('invoicingTarget')"
+            />
+            <NumberField v-model="form.sequence" label="Sequence" integer nullable :min="0" :max="INT_MAX" :error-messages="shown('sequence')" />
+            <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details />
+          </div>
+        </v-card>
+
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <h2 class="wp-section-title">Team members</h2>
+          <p class="wp-hint mb-3">Active company users who belong to this team.</p>
           <v-select
-            v-model="form.leaderId"
+            v-model="form.memberIds"
             :items="users"
             item-title="fullName"
             item-value="id"
-            label="Team leader"
+            label="Members"
+            multiple
+            chips
+            closable-chips
             variant="outlined"
             density="comfortable"
-            clearable
-            :disabled="!canManage"
           />
-          <MoneyField
-            v-model="form.invoicingTarget"
-            label="Monthly invoicing target"
-            variant="outlined"
-            density="comfortable"
-            :error-messages="shown('invoicingTarget')"
-            :disabled="!canManage"
-          />
-          <v-text-field
-            v-model.number="form.sequence"
-            label="Sequence"
-            type="number"
-            min="0"
-            step="1"
-            variant="outlined"
-            density="comfortable"
-            :error-messages="shown('sequence')"
-            :disabled="!canManage"
-          />
-          <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details :disabled="!canManage" />
-        </div>
-      </v-card>
-
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <h2 class="wp-section-title">Team members</h2>
-        <p class="wp-hint mb-3">Active company users who belong to this team.</p>
-        <v-select
-          v-model="form.memberIds"
-          :items="users"
-          item-title="fullName"
-          item-value="id"
-          label="Members"
-          multiple
-          chips
-          closable-chips
-          variant="outlined"
-          density="comfortable"
-          :disabled="!canManage"
-        />
-      </v-card>
+        </v-card>
+      </RecordFormBody>
     </template>
 
     <RecordFormDialogs

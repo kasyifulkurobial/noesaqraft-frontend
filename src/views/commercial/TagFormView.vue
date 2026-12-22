@@ -7,6 +7,7 @@ import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
 import RecordHeader from '@/components/common/RecordHeader.vue';
 import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
+import RecordFormBody from '@/components/common/RecordFormBody.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 
@@ -107,53 +108,54 @@ async function save() {
         {{ recordForm.error.value }}
       </v-alert>
 
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <h2 class="wp-section-title">Tag details</h2>
-        <v-text-field
-          v-model="form.name"
-          label="Tag name *"
-          placeholder="e.g. VIP, Retail, Prospect 2026"
-          variant="outlined"
-          density="comfortable"
-          maxlength="100"
-          class="name-field"
-          :error-messages="nameError"
-          :disabled="!canManage"
-        />
+      <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <h2 class="wp-section-title">Tag details</h2>
+          <v-text-field
+            v-model="form.name"
+            label="Tag name *"
+            placeholder="e.g. VIP, Retail, Prospect 2026"
+            variant="outlined"
+            density="comfortable"
+            maxlength="100"
+            class="name-field"
+            :error-messages="nameError"
+          />
 
-        <div class="mb-4">
-          <div id="tag-color-label" class="color-label">Tag color *</div>
-          <div class="color-palette" role="group" aria-labelledby="tag-color-label">
-            <button
-              v-for="color in COLOR_PALETTE"
-              :key="color.hex"
-              type="button"
-              class="swatch"
-              :class="{ 'is-selected': isSelected(color.hex) }"
-              :style="{ backgroundColor: color.hex }"
-              :title="color.name"
-              :aria-label="color.name"
-              :aria-pressed="isSelected(color.hex)"
-              :disabled="!canManage"
-              @click="form.colorHex = color.hex"
-            >
-              <v-icon v-if="isSelected(color.hex)" icon="mdi-check" size="16" color="white" />
-            </button>
-            <label class="swatch swatch-custom" title="Pick a custom color">
-              <input v-model="form.colorHex" type="color" class="sr-only" aria-label="Custom color" :disabled="!canManage" />
-              <v-icon icon="mdi-palette" size="18" />
-            </label>
+          <div class="mb-4">
+            <div id="tag-color-label" class="color-label">Tag color *</div>
+            <div class="color-palette" role="group" aria-labelledby="tag-color-label">
+              <button
+                v-for="color in COLOR_PALETTE"
+                :key="color.hex"
+                type="button"
+                class="swatch"
+                :class="{ 'is-selected': isSelected(color.hex) }"
+                :style="{ backgroundColor: color.hex }"
+                :title="color.name"
+                :aria-label="color.name"
+                :aria-pressed="isSelected(color.hex)"
+                :disabled="recordForm.readonly.value"
+                @click="form.colorHex = color.hex"
+              >
+                <v-icon v-if="isSelected(color.hex)" icon="mdi-check" size="16" color="white" />
+              </button>
+              <label class="swatch swatch-custom" title="Pick a custom color">
+                <input v-model="form.colorHex" type="color" class="sr-only" aria-label="Custom color" :disabled="recordForm.readonly.value" />
+                <v-icon icon="mdi-palette" size="18" />
+              </label>
+            </div>
           </div>
-        </div>
 
-        <div class="preview-row d-flex align-center gap-2">
-          <span class="wp-muted">Preview</span>
-          <v-chip size="small" variant="flat" :style="{ backgroundColor: form.colorHex + '22', color: form.colorHex, border: `1px solid ${form.colorHex}` }">
-            {{ form.name.trim() || 'Tag name' }}
-          </v-chip>
-          <span class="wp-muted wp-num">{{ form.colorHex }}</span>
-        </div>
-      </v-card>
+          <div class="preview-row d-flex align-center gap-2">
+            <span class="wp-muted">Preview</span>
+            <v-chip size="small" variant="flat" :style="{ backgroundColor: form.colorHex + '22', color: form.colorHex, border: `1px solid ${form.colorHex}` }">
+              {{ form.name.trim() || 'Tag name' }}
+            </v-chip>
+            <span class="wp-muted wp-num">{{ form.colorHex }}</span>
+          </div>
+        </v-card>
+      </RecordFormBody>
     </template>
 
     <RecordFormDialogs

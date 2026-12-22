@@ -15,8 +15,11 @@ import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
 import MoneyField from '@/components/common/MoneyField.vue';
+import NumberField from '@/components/common/NumberField.vue';
+import { AMOUNT_MAX } from '@/components/common/number-limits';
 import RecordHeader from '@/components/common/RecordHeader.vue';
 import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
+import RecordFormBody from '@/components/common/RecordFormBody.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 
@@ -95,9 +98,6 @@ const errors = computed(() => {
   };
 });
 const shown = (key: keyof typeof errors.value) => (showErrors.value ? errors.value[key] : '');
-const setLimit = (key: 'usageLimit' | 'perCustomerLimit', value: string) => {
-  form.value[key] = value.trim() === '' ? null : Number(value);
-};
 
 const recordForm = useRecordForm(form, {
   listPath: LIST_PATH,
@@ -182,115 +182,103 @@ async function save() {
         {{ recordForm.error.value }}
       </v-alert>
 
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <h2 class="wp-section-title">Program</h2>
-        <div class="wp-form-grid form-grid">
-          <v-text-field
-            v-model="form.name"
-            label="Program name *"
-            placeholder="e.g. Ramadan 15% off"
-            variant="outlined"
-            density="comfortable"
-            :maxlength="NAME_MAX"
-            :error-messages="shown('name')"
-            :disabled="!canManage"
-          />
-          <v-select v-model="form.programType" :items="typeItems" label="Program type *" variant="outlined" density="comfortable" :disabled="!canManage" />
-          <v-text-field
-            v-if="form.programType !== 'LOYALTY_CARD'"
-            v-model="form.promoCode"
-            :label="form.programType === 'COUPON' ? 'Promo code *' : 'Promo code'"
-            :placeholder="form.programType === 'COUPON' ? 'e.g. PROMO2026' : 'Leave empty to offer it from the list'"
-            hint="Letters, digits, - and _. Unique per company."
-            persistent-hint
-            variant="outlined"
-            density="comfortable"
-            :maxlength="CODE_MAX"
-            :error-messages="shown('promoCode')"
-            :disabled="!canManage"
-          />
-          <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details :disabled="!canManage" />
-        </div>
-      </v-card>
+      <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <h2 class="wp-section-title">Program</h2>
+          <div class="wp-form-grid form-grid">
+            <v-text-field
+              v-model="form.name"
+              label="Program name *"
+              placeholder="e.g. Ramadan 15% off"
+              variant="outlined"
+              density="comfortable"
+              :maxlength="NAME_MAX"
+              :error-messages="shown('name')"
+            />
+            <v-select v-model="form.programType" :items="typeItems" label="Program type *" variant="outlined" density="comfortable" />
+            <v-text-field
+              v-if="form.programType !== 'LOYALTY_CARD'"
+              v-model="form.promoCode"
+              :label="form.programType === 'COUPON' ? 'Promo code *' : 'Promo code'"
+              :placeholder="form.programType === 'COUPON' ? 'e.g. PROMO2026' : 'Leave empty to offer it from the list'"
+              hint="Letters, digits, - and _. Unique per company."
+              persistent-hint
+              variant="outlined"
+              density="comfortable"
+              :maxlength="CODE_MAX"
+              :error-messages="shown('promoCode')"
+            />
+            <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details />
+          </div>
+        </v-card>
 
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <h2 class="wp-section-title">Reward</h2>
-        <div class="wp-form-grid form-grid">
-          <v-select v-model="form.rewardType" :items="rewardItems" label="Reward type *" variant="outlined" density="comfortable" :disabled="!canManage" />
-          <MoneyField
-            v-if="form.rewardType === 'FIXED'"
-            v-model="form.rewardValue"
-            label="Discount amount *"
-            variant="outlined"
-            density="comfortable"
-            :error-messages="shown('rewardValue')"
-            :disabled="!canManage"
-          />
-          <v-text-field
-            v-else
-            v-model.number="form.rewardValue"
-            :label="form.rewardType === 'PERCENT' ? 'Discount percentage *' : 'Points *'"
-            type="number"
-            min="0"
-            :max="form.rewardType === 'PERCENT' ? 100 : undefined"
-            step="any"
-            :suffix="form.rewardType === 'PERCENT' ? '%' : undefined"
-            variant="outlined"
-            density="comfortable"
-            :error-messages="shown('rewardValue')"
-            :disabled="!canManage"
-          />
-          <MoneyField
-            v-model="form.minPurchase"
-            label="Minimum purchase"
-            hint="Order amount before tax needed to qualify"
-            persistent-hint
-            variant="outlined"
-            density="comfortable"
-            :error-messages="shown('minPurchase')"
-            :disabled="!canManage"
-          />
-        </div>
-      </v-card>
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <h2 class="wp-section-title">Reward</h2>
+          <div class="wp-form-grid form-grid">
+            <v-select v-model="form.rewardType" :items="rewardItems" label="Reward type *" variant="outlined" density="comfortable" />
+            <MoneyField
+              v-if="form.rewardType === 'FIXED'"
+              v-model="form.rewardValue"
+              label="Discount amount *"
+              variant="outlined"
+              density="comfortable"
+              :error-messages="shown('rewardValue')"
+            />
+            <NumberField
+              v-else
+              v-model="form.rewardValue"
+              :label="form.rewardType === 'PERCENT' ? 'Discount percentage *' : 'Points *'"
+              nullable
+              :min="0"
+              :max="form.rewardType === 'PERCENT' ? 100 : AMOUNT_MAX"
+              :suffix="form.rewardType === 'PERCENT' ? '%' : undefined"
+              :error-messages="shown('rewardValue')"
+            />
+            <MoneyField
+              v-model="form.minPurchase"
+              label="Minimum purchase"
+              hint="Order amount before tax needed to qualify"
+              persistent-hint
+              variant="outlined"
+              density="comfortable"
+              :error-messages="shown('minPurchase')"
+            />
+          </div>
+        </v-card>
 
-      <v-card variant="outlined" class="pa-4 mb-4">
-        <h2 class="wp-section-title">Validity and limits</h2>
-        <div class="wp-form-grid form-grid">
-          <AppDatePicker v-model="form.startDate" label="Valid from" :max="form.endDate ?? undefined" :disabled="!canManage" hide-details="auto" />
-          <AppDatePicker v-model="form.endDate" label="Valid until" :min="form.startDate ?? undefined" :disabled="!canManage" hide-details="auto" />
-          <v-text-field
-            :model-value="form.usageLimit"
-            label="Total uses"
-            placeholder="Unlimited"
-            type="number"
-            min="1"
-            step="1"
-            variant="outlined"
-            density="comfortable"
-            hint="Cancelled sales do not count as a use"
-            persistent-hint
-            :error-messages="shown('usageLimit')"
-            :disabled="!canManage"
-            @update:model-value="setLimit('usageLimit', $event)"
-          />
-          <v-text-field
-            :model-value="form.perCustomerLimit"
-            label="Uses per customer"
-            placeholder="Unlimited"
-            type="number"
-            min="1"
-            step="1"
-            variant="outlined"
-            density="comfortable"
-            :error-messages="shown('perCustomerLimit')"
-            :disabled="!canManage"
-            @update:model-value="setLimit('perCustomerLimit', $event)"
-          />
-        </div>
-        <p v-if="shown('dates')" class="date-problem mt-3" role="alert">
-          <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />{{ shown('dates') }}
-        </p>
-      </v-card>
+        <v-card variant="outlined" class="pa-4 mb-4">
+          <h2 class="wp-section-title">Validity and limits</h2>
+          <div class="wp-form-grid form-grid">
+            <AppDatePicker v-model="form.startDate" label="Valid from" :max="form.endDate ?? undefined" :readonly="recordForm.readonly.value" hide-details="auto" />
+            <AppDatePicker v-model="form.endDate" label="Valid until" :min="form.startDate ?? undefined" :readonly="recordForm.readonly.value" hide-details="auto" />
+            <NumberField
+              v-model="form.usageLimit"
+              label="Total uses"
+              placeholder="Unlimited"
+              integer
+              nullable
+              :min="1"
+              :max="LIMIT_MAX"
+              hint="Cancelled sales do not count as a use"
+              persistent-hint
+              :error-messages="shown('usageLimit')"
+            />
+            <NumberField
+              v-model="form.perCustomerLimit"
+              label="Uses per customer"
+              placeholder="Unlimited"
+              integer
+              nullable
+              :min="1"
+              :max="LIMIT_MAX"
+              :error-messages="shown('perCustomerLimit')"
+            />
+          </div>
+          <p v-if="shown('dates')" class="date-problem mt-3" role="alert">
+            <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />{{ shown('dates') }}
+          </p>
+        </v-card>
+      </RecordFormBody>
     </template>
 
     <RecordFormDialogs
