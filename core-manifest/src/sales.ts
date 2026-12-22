@@ -329,6 +329,30 @@ export interface QuotationTemplateLineDto {
   isOptional: boolean;
 }
 
+export interface MailTemplateDto {
+  id: string;
+  companyId: string | null;
+  companyName?: string | null;
+  name: string;
+  model: string;
+  subject: string;
+  body: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateMailTemplateInput {
+  name: string;
+  model?: string;
+  subject: string;
+  body: string;
+  companyId?: string | null;
+  isActive?: boolean;
+}
+
+export interface UpdateMailTemplateInput extends Partial<CreateMailTemplateInput> {}
+
 export interface QuotationTemplateDto {
   id: string;
   companyId: string;
@@ -339,6 +363,9 @@ export interface QuotationTemplateDto {
   subscriptionPlanName?: string | null;
   journalId: string | null;
   journalName?: string | null;
+  quoteCalculator: string | null;
+  mailTemplateId: string | null;
+  mailTemplateName?: string | null;
   confirmationEmailSubject: string | null;
   confirmationEmailBody: string | null;
   requireSignature: boolean;
@@ -371,6 +398,8 @@ export interface CreateQuotationTemplateInput {
   validityDays?: number;
   subscriptionPlanId?: string | null;
   journalId?: string | null;
+  quoteCalculator?: string | null;
+  mailTemplateId?: string | null;
   confirmationEmailSubject?: string | null;
   confirmationEmailBody?: string | null;
   requireSignature?: boolean;
@@ -388,6 +417,8 @@ export interface UpdateQuotationTemplateInput {
   validityDays?: number;
   subscriptionPlanId?: string | null;
   journalId?: string | null;
+  quoteCalculator?: string | null;
+  mailTemplateId?: string | null;
   confirmationEmailSubject?: string | null;
   confirmationEmailBody?: string | null;
   requireSignature?: boolean;
@@ -493,7 +524,7 @@ export interface CreateDeliveryPriceRuleInput {
 
 export interface DeliveryCarrierDto {
   id: string;
-  companyId: string;
+  companyId: string | null;
   companyName?: string | null;
   name: string;
   sequence: number;
@@ -510,7 +541,12 @@ export interface DeliveryCarrierDto {
   amount: string;
   trackingUrl: string | null;
   countryCodes: string[];
+  stateCodes: string[];
   zipPrefixes: string[];
+  mustHaveTagIds: string[];
+  excludedTagIds: string[];
+  mustHaveTags?: Array<{ id: string; name: string; color: string }>;
+  excludedTags?: Array<{ id: string; name: string; color: string }>;
   maxWeight: string | null;
   maxVolume: string | null;
   carrierDescription: string | null;
@@ -522,6 +558,7 @@ export interface DeliveryCarrierDto {
 
 export interface CreateDeliveryCarrierInput {
   name: string;
+  companyId?: string | null;
   sequence?: number;
   isActive?: boolean;
   deliveryType: DeliveryType;
@@ -534,7 +571,10 @@ export interface CreateDeliveryCarrierInput {
   amount?: number;
   trackingUrl?: string | null;
   countryCodes?: string[];
+  stateCodes?: string[];
   zipPrefixes?: string[];
+  mustHaveTagIds?: string[];
+  excludedTagIds?: string[];
   maxWeight?: number | null;
   maxVolume?: number | null;
   carrierDescription?: string | null;
@@ -542,3 +582,479 @@ export interface CreateDeliveryCarrierInput {
 }
 
 export interface UpdateDeliveryCarrierInput extends Partial<CreateDeliveryCarrierInput> {}
+
+// =============================================================
+// PRODUCT TAGS (Odoo 19 product.tag)
+// =============================================================
+
+export interface ProductTagDto {
+  id: string;
+  companyId: string | null;
+  companyName?: string | null;
+  name: string;
+  sequence: number;
+  color: string;
+  visibleToCustomers: boolean;
+  productTemplateIds: string[];
+  productIds: string[];
+  productsCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateProductTagInput {
+  name: string;
+  sequence?: number;
+  color?: string;
+  visibleToCustomers?: boolean;
+  productTemplateIds?: string[];
+  productIds?: string[];
+}
+
+export interface UpdateProductTagInput extends Partial<CreateProductTagInput> {}
+
+// =============================================================
+// COMBO CHOICES (Odoo 19 product.combo & product.combo.item)
+// =============================================================
+
+export interface ProductComboItemDto {
+  id: string;
+  comboId: string;
+  sequence: number;
+  productId: string;
+  productName?: string | null;
+  productSku?: string | null;
+  originalPrice: string;
+  extraPrice: string;
+}
+
+export interface CreateProductComboItemInput {
+  sequence?: number;
+  productId: string;
+  extraPrice?: number;
+}
+
+export interface ProductComboDto {
+  id: string;
+  companyId: string | null;
+  companyName?: string | null;
+  name: string;
+  sequence: number;
+  isActive: boolean;
+  basePrice: string;
+  comboItemCount: number;
+  items?: ProductComboItemDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateProductComboInput {
+  name: string;
+  companyId?: string | null;
+  sequence?: number;
+  isActive?: boolean;
+  items: CreateProductComboItemInput[];
+}
+
+export interface UpdateProductComboInput extends Partial<CreateProductComboInput> {}
+
+// =============================================================
+// HEADERS / FOOTERS (Odoo 19 sale_pdf_quote_builder / quotation.document)
+// =============================================================
+
+export type QuotationDocumentType = 'HEADER' | 'FOOTER';
+
+export interface QuotationDocumentDto {
+  id: string;
+  companyId: string | null;
+  companyName?: string | null;
+  name: string;
+  documentType: QuotationDocumentType;
+  sequence: number;
+  isActive: boolean;
+  addByDefault: boolean;
+  fileName: string | null;
+  mimeType: string | null;
+  hasPdf: boolean;
+  htmlContent: string | null;
+  quotationTemplateIds: string[];
+  quotationTemplates?: Array<{ id: string; name: string }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateQuotationDocumentInput {
+  name: string;
+  companyId?: string | null;
+  documentType: QuotationDocumentType;
+  sequence?: number;
+  isActive?: boolean;
+  addByDefault?: boolean;
+  fileName?: string | null;
+  mimeType?: string | null;
+  fileDataBase64?: string | null;
+  htmlContent?: string | null;
+  quotationTemplateIds?: string[];
+}
+
+export interface UpdateQuotationDocumentInput extends Partial<CreateQuotationDocumentInput> {}
+
+// =============================================================
+// ONLINE PAYMENTS (Odoo 19 payment.provider & payment.method)
+// =============================================================
+
+export type PaymentProviderState = 'DISABLED' | 'ENABLED' | 'TEST';
+export type PaymentCapabilitySupport = 'NONE' | 'FULL_ONLY' | 'PARTIAL';
+
+export interface PaymentProviderRef {
+  id: string;
+  name: string;
+  code: string;
+  state: PaymentProviderState;
+}
+
+export interface PaymentMethodRef {
+  id: string;
+  name: string;
+  code: string;
+  isActive: boolean;
+  primaryMethodId: string | null;
+}
+
+export interface PaymentProviderDto {
+  id: string;
+  companyId: string | null;
+  companyName?: string | null;
+  name: string;
+  code: string;
+  state: PaymentProviderState;
+  isPublished: boolean;
+  sequence: number;
+  allowTokenization: boolean;
+  captureManually: boolean;
+  allowExpressCheckout: boolean;
+  maximumAmount: number | null;
+  countryCodes: string[];
+  currencyCodes: string[];
+  credentials: Record<string, string>;
+  preMsg: string | null;
+  pendingMsg: string | null;
+  authMsg: string | null;
+  doneMsg: string | null;
+  cancelMsg: string | null;
+  paymentMethodIds: string[];
+  paymentMethods?: PaymentMethodRef[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreatePaymentProviderInput {
+  name: string;
+  code?: string;
+  state?: PaymentProviderState;
+  isPublished?: boolean;
+  companyId?: string | null;
+  sequence?: number;
+  allowTokenization?: boolean;
+  captureManually?: boolean;
+  allowExpressCheckout?: boolean;
+  maximumAmount?: number | null;
+  countryCodes?: string[];
+  currencyCodes?: string[];
+  credentials?: Record<string, string> | null;
+  preMsg?: string | null;
+  pendingMsg?: string | null;
+  authMsg?: string | null;
+  doneMsg?: string | null;
+  cancelMsg?: string | null;
+  paymentMethodIds?: string[];
+}
+
+export interface UpdatePaymentProviderInput extends Partial<CreatePaymentProviderInput> {}
+
+export interface PaymentMethodDto {
+  id: string;
+  name: string;
+  code: string;
+  sequence: number;
+  isActive: boolean;
+  primaryMethodId: string | null;
+  primaryMethodName?: string | null;
+  supportTokenization: boolean;
+  supportExpressCheckout: boolean;
+  supportManualCapture: PaymentCapabilitySupport;
+  supportRefund: PaymentCapabilitySupport;
+  countryCodes: string[];
+  currencyCodes: string[];
+  providerIds: string[];
+  providers?: PaymentProviderRef[];
+  brandMethods?: PaymentMethodRef[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreatePaymentMethodInput {
+  name: string;
+  code: string;
+  sequence?: number;
+  isActive?: boolean;
+  primaryMethodId?: string | null;
+  supportTokenization?: boolean;
+  supportExpressCheckout?: boolean;
+  supportManualCapture?: PaymentCapabilitySupport;
+  supportRefund?: PaymentCapabilitySupport;
+  countryCodes?: string[];
+  currencyCodes?: string[];
+  providerIds?: string[];
+}
+
+export interface UpdatePaymentMethodInput extends Partial<CreatePaymentMethodInput> {}
+
+// =============================================================
+// GIFT CARDS & EWALLET (Odoo 19 sale_loyalty)
+// =============================================================
+
+export type SalesGiftCardProgramType = 'GIFT_CARD' | 'EWALLET';
+
+export interface LoyaltyCardHistoryDto {
+  id: string;
+  cardId: string;
+  salesOrderId: string | null;
+  salesOrderNumber?: string | null;
+  description: string;
+  issued: number;
+  used: number;
+  createdAt: string;
+}
+
+export interface LoyaltyCardDto {
+  id: string;
+  programId: string;
+  programName?: string;
+  programType?: SalesGiftCardProgramType;
+  partnerId: string | null;
+  partnerName?: string | null;
+  code: string;
+  points: number;
+  portalPointName?: string | null;
+  expirationDate: string | null;
+  isActive: boolean;
+  histories?: LoyaltyCardHistoryDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GiftCardProgramDto {
+  id: string;
+  companyId: string;
+  companyName?: string | null;
+  name: string;
+  programType: SalesGiftCardProgramType;
+  portalPointName: string | null;
+  mailTemplateId: string | null;
+  mailTemplateName?: string | null;
+  triggerProductIds: string[];
+  triggerProducts?: Array<{ id: string; name: string; internalReference?: string | null }>;
+  isActive: boolean;
+  startDate: string | null;
+  endDate: string | null;
+  cardCount: number;
+  totalBalance: number;
+  cards?: LoyaltyCardDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateGiftCardProgramInput {
+  name: string;
+  programType?: SalesGiftCardProgramType;
+  companyId?: string | null;
+  portalPointName?: string | null;
+  mailTemplateId?: string | null;
+  triggerProductIds?: string[];
+  isActive?: boolean;
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
+export interface UpdateGiftCardProgramInput extends Partial<CreateGiftCardProgramInput> {}
+
+export interface GenerateLoyaltyCardsInput {
+  mode?: 'ANONYMOUS' | 'SELECTED';
+  quantity?: number;
+  partnerIds?: string[];
+  points: number;
+  expirationDate?: string | null;
+  description?: string | null;
+}
+
+export interface AdjustLoyaltyCardInput {
+  partnerId?: string | null;
+  points?: number;
+  delta?: number;
+  description?: string;
+  expirationDate?: string | null;
+  isActive?: boolean;
+}
+
+// =============================================================
+// SALES COMMISSIONS (Odoo 19 sale_commission)
+// =============================================================
+
+export type CommissionPlanState = 'DRAFT' | 'APPROVED' | 'DONE' | 'CANCEL';
+export type CommissionPlanType = 'TARGET' | 'ACHIEVE';
+export type CommissionUserType = 'PERSON' | 'TEAM';
+export type CommissionPeriodicity = 'MONTH' | 'QUARTER' | 'YEAR';
+export type CommissionAchievementType = 'AMOUNT_INVOICED' | 'AMOUNT_SOLD' | 'QTY_INVOICED' | 'QTY_SOLD';
+
+export interface CommissionPlanLevelDto {
+  id?: string;
+  sequence: number;
+  targetRate: number;
+  amount: number;
+  amountRate: number;
+}
+
+export interface CommissionPlanTargetDto {
+  id?: string;
+  name: string;
+  dateFrom: string;
+  dateTo: string;
+  paymentDate: string;
+  amount: number;
+  paymentAmount: number;
+}
+
+export interface CommissionPlanAchievementDto {
+  id?: string;
+  achievementType: CommissionAchievementType;
+  rate: number;
+  productId?: string | null;
+  productName?: string | null;
+  productCategoryId?: string | null;
+  productCategoryName?: string | null;
+}
+
+export interface CommissionPlanUserDto {
+  id?: string;
+  userId: string;
+  userName?: string | null;
+  userEmail?: string | null;
+  dateFrom?: string | null;
+  dateTo?: string | null;
+}
+
+export interface CommissionPlanDto {
+  id: string;
+  companyId: string;
+  companyName?: string | null;
+  name: string;
+  state: CommissionPlanState;
+  isActive: boolean;
+  planType: CommissionPlanType;
+  userType: CommissionUserType;
+  teamId: string | null;
+  teamName?: string | null;
+  commissionAmount: number;
+  dateFrom: string;
+  dateTo: string;
+  periodicity: CommissionPeriodicity;
+  levels: CommissionPlanLevelDto[];
+  targets: CommissionPlanTargetDto[];
+  achievements: CommissionPlanAchievementDto[];
+  users: CommissionPlanUserDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCommissionPlanInput {
+  name: string;
+  companyId?: string | null;
+  isActive?: boolean;
+  planType?: CommissionPlanType;
+  userType?: CommissionUserType;
+  teamId?: string | null;
+  commissionAmount?: number;
+  dateFrom: string;
+  dateTo: string;
+  periodicity?: CommissionPeriodicity;
+  levels?: CommissionPlanLevelDto[];
+  targets?: CommissionPlanTargetDto[];
+  achievements?: CommissionPlanAchievementDto[];
+  users?: CommissionPlanUserDto[];
+}
+
+export interface UpdateCommissionPlanInput extends Partial<CreateCommissionPlanInput> {}
+
+export interface CommissionAdjustmentDto {
+  id: string;
+  planId: string;
+  planName?: string | null;
+  userId: string;
+  userName?: string | null;
+  companyName?: string | null;
+  currencyCode?: string;
+  date: string;
+  achieved: number;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCommissionAdjustmentInput {
+  planId: string;
+  userId: string;
+  date?: string;
+  achieved: number;
+  note?: string | null;
+}
+
+export interface UpdateCommissionAdjustmentInput extends Partial<CreateCommissionAdjustmentInput> {}
+
+export interface CommissionAchievementRowDto {
+  id: string;
+  planId: string;
+  planName: string;
+  userId: string;
+  userName: string;
+  teamId: string | null;
+  teamName: string | null;
+  targetName: string | null;
+  targetAmount: number;
+  commissionTargetAmount: number;
+  achievedRate: number;
+  commissionRate: number;
+  customerName: string | null;
+  date: string;
+  sourceType: 'SALES_ORDER' | 'INVOICE' | 'ADJUSTMENT';
+  documentId: string | null;
+  documentNumber: string | null;
+  achievementType: CommissionAchievementType | 'ADJUSTMENT';
+  rate: number;
+  amount: number;
+  achieved: number;
+  currencyCode: string;
+  note: string | null;
+}
+
+export interface CommissionReportRowDto {
+  id: string;
+  planId: string;
+  planName: string;
+  planType: CommissionPlanType;
+  targetId: string;
+  targetName: string;
+  dateFrom: string;
+  dateTo: string;
+  paymentDate: string;
+  userId: string;
+  userName: string;
+  teamId: string | null;
+  teamName: string | null;
+  targetAmount: number;
+  achieved: number;
+  achievedRate: number;
+  commission: number;
+  settledAmount: number;
+  currencyCode: string;
+}

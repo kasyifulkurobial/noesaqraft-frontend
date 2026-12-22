@@ -1,5 +1,7 @@
 import { apiClient } from '@/lib/api-client';
 import type {
+  AttributeCreateVariant,
+  AttributeDisplayType,
   CreateTemplatePayload,
   GenerateVariantsPayload,
   GenerateVariantsResult,
@@ -22,8 +24,15 @@ function qs(params: Record<string, string | number | boolean | undefined | null>
 /** Product templates and variants (shared Products extension used by Retail and Garment). */
 export const variantsApi = {
   getAttributes: () => apiClient.get<ProductAttributeDto[]>('/product-variants/attributes'),
-  createAttribute: (payload: { name: string; values: Array<{ name: string; code: string; priceExtra?: number }> }) =>
-    apiClient.post<ProductAttributeDto[]>('/product-variants/attributes', payload),
+  getAttribute: (id: string) => apiClient.get<ProductAttributeDto>(`/product-variants/attributes/${id}`),
+  createAttribute: (payload: {
+    name: string;
+    displayType?: AttributeDisplayType;
+    createVariant?: AttributeCreateVariant;
+    sequence?: number;
+    isActive?: boolean;
+    values: Array<{ name: string; code: string; isCustom?: boolean; htmlColor?: string | null; sequence?: number; priceExtra?: number }>;
+  }) => apiClient.post<ProductAttributeDto[]>('/product-variants/attributes', payload),
   updateAttribute: (id: string, payload: UpdateAttributePayload) =>
     apiClient.patch<ProductAttributeDto[]>(`/product-variants/attributes/${id}`, payload),
   deleteAttribute: (id: string) =>

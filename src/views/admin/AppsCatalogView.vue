@@ -54,7 +54,7 @@ const canManage = computed(() => {
 // Filtered module list
 const filteredModules = computed(() => {
   const query = searchQuery.value.trim().toLowerCase();
-  let list = registry.catalog;
+  let list = registry.catalog.filter((m) => m.isApplication !== false);
 
   if (selectedFilter.value === 'community') {
     list = list.filter((m) => m.edition === 'community');

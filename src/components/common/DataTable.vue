@@ -8,6 +8,8 @@ export interface DataTableColumn {
   key: string;
   label: string;
   width?: string;
+  minWidth?: string;
+  sticky?: boolean;
   /** Ignored: every table cell is left-aligned (docs/ui-overhaul-design-system.md). Kept for compatibility. */
   align?: 'left' | 'center' | 'right';
   sortable?: boolean;
@@ -100,12 +102,24 @@ function onRowKey(e: KeyboardEvent, item: any) {
     <v-table class="erp-data-table" density="comfortable">
       <colgroup>
         <col v-if="selectable" style="width: 44px" />
-        <col v-for="col in columns" :key="col.key" :style="col.width ? { width: col.width } : undefined" />
+        <col
+          v-for="col in columns"
+          :key="col.key"
+          :style="{
+            width: col.width || undefined,
+            minWidth: col.minWidth || undefined,
+          }"
+        />
         <col v-if="$slots.actions" style="width: 88px" />
       </colgroup>
       <thead>
         <tr>
-          <th v-if="selectable" scope="col" class="select-cell">
+          <th
+            v-if="selectable"
+            scope="col"
+            class="select-cell"
+            :class="{ 'sticky-select': columns.some((c) => c.sticky) }"
+          >
             <v-checkbox-btn
               aria-label="Select all rows"
               density="compact"
@@ -115,7 +129,17 @@ function onRowKey(e: KeyboardEvent, item: any) {
               @update:model-value="toggleAll(Boolean($event))"
             />
           </th>
-          <th v-for="col in columns" :key="col.key" scope="col" :aria-sort="ariaSort(col)">
+          <th
+            v-for="col in columns"
+            :key="col.key"
+            scope="col"
+            :class="{
+              'sticky-col': col.sticky,
+              'sticky-col-after-select': col.sticky && selectable,
+            }"
+            :style="col.minWidth || col.width ? { minWidth: col.minWidth || col.width } : undefined"
+            :aria-sort="ariaSort(col)"
+          >
             <v-btn
               v-if="col.sortable"
               variant="text"
@@ -175,7 +199,12 @@ function onRowKey(e: KeyboardEvent, item: any) {
           @click="onRowClick(item)"
           @keydown="onRowKey($event, item)"
         >
-          <td v-if="selectable" class="select-cell" @click.stop>
+          <td
+            v-if="selectable"
+            class="select-cell"
+            :class="{ 'sticky-select': columns.some((c) => c.sticky) }"
+            @click.stop
+          >
             <v-checkbox-btn
               :aria-label="`Select row ${index + 1}`"
               density="compact"
@@ -184,7 +213,15 @@ function onRowKey(e: KeyboardEvent, item: any) {
               @update:model-value="toggleRow(item.id, Boolean($event))"
             />
           </td>
-          <td v-for="col in columns" :key="col.key">
+          <td
+            v-for="col in columns"
+            :key="col.key"
+            :class="{
+              'sticky-col': col.sticky,
+              'sticky-col-after-select': col.sticky && selectable,
+            }"
+            :style="col.minWidth || col.width ? { minWidth: col.minWidth || col.width } : undefined"
+          >
             <slot :name="`cell:${col.key}`" :item="item" :value="item[col.key]">
               {{ item[col.key] !== null && item[col.key] !== undefined && item[col.key] !== '' ? item[col.key] : '—' }}
             </slot>
@@ -262,6 +299,40 @@ function onRowKey(e: KeyboardEvent, item: any) {
 .select-cell {
   width: 44px;
   padding-right: 0 !important;
+}
+
+.sticky-select {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background-color: var(--erp-surface);
+}
+
+.erp-data-table.v-table :deep(table > thead > tr > th.sticky-select),
+.erp-data-table.v-table :deep(table > thead > tr > th.sticky-col) {
+  background-color: var(--erp-surface-raised);
+  z-index: 4;
+}
+
+.sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: var(--erp-surface);
+  box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.12);
+}
+
+.sticky-col-after-select {
+  left: 44px;
+}
+
+.clickable-row:hover .sticky-select,
+.clickable-row:hover .sticky-col {
+  background-color: var(--erp-hover);
+}
+
+.erp-data-table.v-table :deep(a.link) {
+  text-decoration: none;
 }
 
 .select-cell :deep(.v-selection-control) {

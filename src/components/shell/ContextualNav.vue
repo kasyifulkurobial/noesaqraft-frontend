@@ -60,15 +60,24 @@ const activeId = computed(() => {
   const fullPath = workspace.getActiveTab().trail[0]?.path ?? route.fullPath;
   const current = fullPath.split('?')[0]!;
   let best: ContextualMenuItem | null = null;
+  let bestLeaf = false;
   const allItems = flattenItems(items.value);
 
   for (const item of allItems) {
     if (!item.path) continue;
+    const isLeaf = !item.children?.length;
     const [path, query] = item.path.split('?');
     const exact = fullPath === item.path;
     const prefix = !query && (current === path || current.startsWith(`${path}/`));
-    if (exact) return item.id;
-    if (prefix && (!best || path!.length > best.path.split('?')[0]!.length)) best = item;
+    if (exact && isLeaf) return item.id;
+    if (exact || prefix) {
+      const len = path!.length;
+      const bestLen = best ? best.path.split('?')[0]!.length : -1;
+      if (!best || len > bestLen || (len === bestLen && isLeaf && !bestLeaf)) {
+        best = item;
+        bestLeaf = isLeaf;
+      }
+    }
   }
   return best?.id ?? null;
 });

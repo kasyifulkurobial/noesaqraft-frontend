@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import type {
   CreateQuotationTemplateInput,
   FinancialJournalDto,
+  MailTemplateDto,
   ProductListItemDto,
   QuotationTemplateLineDto,
   SalesOrderLineType,
@@ -73,6 +74,8 @@ const form = ref({
   validityDays: 30 as number | null,
   subscriptionPlanId: null as string | null,
   journalId: null as string | null,
+  quoteCalculator: '' as string,
+  mailTemplateId: null as string | null,
   requireSignature: false,
   requirePayment: false,
   prepaymentPercent: 100 as number | null,
@@ -83,11 +86,21 @@ const form = ref({
   termsAndConditions: '',
   lines: [] as TemplateLineRow[],
 });
-const activeTab = ref<'lines' | 'optional' | 'terms' | 'mail'>('lines');
+const activeTab = ref<'lines' | 'optional' | 'terms'>('lines');
 const savedName = ref('');
 const companyName = ref(auth.activeCompany?.name ?? 'Active company');
 const subscriptionPlans = ref<SubscriptionPlanDto[]>([]);
 const salesJournals = ref<FinancialJournalDto[]>([]);
+const mailTemplates = ref<MailTemplateDto[]>([]);
+const quoteCalculatorPresets = [
+  'Shipping & Assembly costs',
+  'Margin & Commission calculator',
+  'Tiered Volume Pricing',
+];
+const mailDialogOpen = ref(false);
+const mailDialogSaving = ref(false);
+const mailDialogError = ref<string | null>(null);
+const newMailDraft = ref({ name: '', subject: '', body: '' });
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 const showErrors = ref(false);
@@ -182,17 +195,68 @@ function applyProduct(line: TemplateLineRow, product: ProductListItemDto | null)
   line.uomId = product.baseUomId || line.uomId;
 }
 
+const selectedMailTemplate = computed(() =>
+  mailTemplates.value.find((m) => m.id === form.value.mailTemplateId) ?? null,
+);
+
+function openCreateMailTemplate() {
+  mailDialogError.value = null;
+  newMailDraft.value = {
+    name: form.value.name.trim() ? `${form.value.name.trim()} — Confirmation` : '',
+    subject: form.value.confirmationEmailSubject.trim() || 'Your Order {{ object.name }} has been confirmed',
+    body: form.value.confirmationEmailBody.trim() || 'Dear Customer,\n\nThank you for confirming your order. Our team is preparing your items.\n\nBest regards,',
+  };
+  mailDialogOpen.value = true;
+}
+
+async function submitNewMailTemplate() {
+  mailDialogError.value = null;
+  if (!newMailDraft.value.name.trim() || !newMailDraft.value.subject.trim() || !newMailDraft.value.body.trim()) {
+    mailDialogError.value = 'Enter template name, subject and email body';
+    return;
+  }
+  mailDialogSaving.value = true;
+  try {
+    const created = await salesApiService.createMailTemplate({
+      name: newMailDraft.value.name.trim(),
+      model: 'sales.order',
+      subject: newMailDraft.value.subject.trim(),
+      body: newMailDraft.value.body.trim(),
+    });
+    mailTemplates.value = [...mailTemplates.value, created].sort((a, b) => a.name.localeCompare(b.name));
+    form.value.mailTemplateId = created.id;
+    form.value.confirmationEmailSubject = created.subject;
+    form.value.confirmationEmailBody = created.body;
+    mailDialogOpen.value = false;
+  } catch (err) {
+    mailDialogError.value = err instanceof Error ? err.message : 'Could not create email template';
+  } finally {
+    mailDialogSaving.value = false;
+  }
+}
+
+function onSelectMailTemplate(tplId: string | null) {
+  form.value.mailTemplateId = tplId;
+  const tpl = mailTemplates.value.find((m) => m.id === tplId);
+  if (tpl) {
+    form.value.confirmationEmailSubject = tpl.subject;
+    form.value.confirmationEmailBody = tpl.body;
+  }
+}
+
 onMounted(async () => {
   try {
-    const [, plans, journals] = await Promise.all([
+    const [, plans, journals, mails] = await Promise.all([
       !productsStore.uoms.length ? productsStore.fetchUoms() : Promise.resolve(),
       salesApiService.getSubscriptionPlans().catch(() => [] as SubscriptionPlanDto[]),
       moduleRegistry.isModuleInstalled('invoicing')
         ? invoicingApi.getJournals().catch(() => [] as FinancialJournalDto[])
         : Promise.resolve([] as FinancialJournalDto[]),
+      salesApiService.getMailTemplates('sales.order').catch(() => [] as MailTemplateDto[]),
     ]);
     subscriptionPlans.value = plans.filter((p) => p.isActive);
     salesJournals.value = journals.filter((j) => j.type === 'SALES' && j.isActive);
+    mailTemplates.value = mails;
 
     if (id.value) {
       const data = await salesApiService.getQuotationTemplateById(id.value);
@@ -204,6 +268,8 @@ onMounted(async () => {
         validityDays: data.validityDays,
         subscriptionPlanId: data.subscriptionPlanId ?? null,
         journalId: data.journalId ?? null,
+        quoteCalculator: data.quoteCalculator ?? '',
+        mailTemplateId: data.mailTemplateId ?? null,
         requireSignature: Boolean(data.requireSignature),
         requirePayment: Boolean(data.requirePayment),
         prepaymentPercent: data.prepaymentPercent !== null && data.prepaymentPercent !== undefined ? Number(data.prepaymentPercent) : 100,
@@ -252,6 +318,8 @@ async function save() {
     validityDays: f.validityDays!,
     subscriptionPlanId: f.subscriptionPlanId || null,
     journalId: f.journalId || null,
+    quoteCalculator: f.quoteCalculator?.trim() || null,
+    mailTemplateId: f.mailTemplateId || null,
     requireSignature: f.requireSignature,
     requirePayment: f.requirePayment,
     prepaymentPercent: f.requirePayment ? Number(f.prepaymentPercent ?? 100) : 100,
@@ -335,6 +403,35 @@ async function save() {
                     />
                   </v-col>
                   <v-col cols="12">
+                    <div class="d-flex align-start ga-2">
+                      <v-autocomplete
+                        :model-value="form.mailTemplateId"
+                        :items="mailTemplates"
+                        item-title="name"
+                        item-value="id"
+                        label="Confirmation Mail"
+                        placeholder="Select an email template..."
+                        clearable
+                        variant="outlined"
+                        density="comfortable"
+                        hide-details="auto"
+                        class="flex-grow-1"
+                        @update:model-value="onSelectMailTemplate"
+                      />
+                      <v-btn
+                        v-if="!recordForm.readonly.value"
+                        variant="outlined"
+                        color="primary"
+                        size="large"
+                        class="text-none mt-1"
+                        prepend-icon="mdi-plus"
+                        @click="openCreateMailTemplate"
+                      >
+                        New
+                      </v-btn>
+                    </div>
+                  </v-col>
+                  <v-col cols="12">
                     <v-text-field
                       :model-value="companyName"
                       label="Company"
@@ -375,6 +472,18 @@ async function save() {
                       density="comfortable"
                       clearable
                       :hint="recordForm.readonly.value ? undefined : 'Quotations using this template default to this recurring billing plan'"
+                      hide-details="auto"
+                    />
+                  </v-col>
+                  <v-col cols="12">
+                    <v-combobox
+                      v-model="form.quoteCalculator"
+                      :items="quoteCalculatorPresets"
+                      label="Quote calculator"
+                      placeholder="e.g. Shipping & Assembly costs"
+                      clearable
+                      variant="outlined"
+                      density="comfortable"
                       hide-details="auto"
                     />
                   </v-col>
@@ -434,7 +543,6 @@ async function save() {
             <v-tab value="lines">Lines ({{ standardLines.length }})</v-tab>
             <v-tab value="optional">Optional Products ({{ optionalLines.length }})</v-tab>
             <v-tab value="terms">Terms &amp; Conditions</v-tab>
-            <v-tab value="mail">Confirmation Mail</v-tab>
           </v-tabs>
           <v-divider />
 
@@ -614,29 +722,53 @@ async function save() {
                 density="comfortable"
               />
             </v-window-item>
-
-            <v-window-item value="mail">
-              <v-text-field
-                v-model="form.confirmationEmailSubject"
-                label="Confirmation email subject"
-                placeholder="e.g. Order confirmation"
-                variant="outlined"
-                density="comfortable"
-                class="mb-3"
-              />
-              <v-textarea
-                v-model="form.confirmationEmailBody"
-                label="Confirmation email body"
-                placeholder="Message preset sent to customers after confirming their quotation"
-                rows="4"
-                variant="outlined"
-                density="comfortable"
-              />
-            </v-window-item>
           </v-window>
         </v-card>
       </RecordFormBody>
     </template>
+
+    <v-dialog v-model="mailDialogOpen" max-width="620" persistent>
+      <v-card>
+        <v-card-title class="d-flex align-center justify-space-between pt-4 px-6">
+          <span class="text-h6">Create confirmation email template</span>
+          <v-btn icon="mdi-close" variant="text" density="compact" @click="mailDialogOpen = false" />
+        </v-card-title>
+        <v-card-text class="px-6 py-2">
+          <v-alert v-if="mailDialogError" type="error" variant="tonal" density="compact" class="mb-3">
+            {{ mailDialogError }}
+          </v-alert>
+          <v-text-field
+            v-model="newMailDraft.name"
+            label="Template name *"
+            placeholder="e.g. Standard Sales Order Confirmation"
+            variant="outlined"
+            density="comfortable"
+            class="mb-3"
+          />
+          <v-text-field
+            v-model="newMailDraft.subject"
+            label="Subject *"
+            variant="outlined"
+            density="comfortable"
+            class="mb-3"
+          />
+          <v-textarea
+            v-model="newMailDraft.body"
+            label="Email body *"
+            rows="5"
+            variant="outlined"
+            density="comfortable"
+          />
+        </v-card-text>
+        <v-card-actions class="px-6 pb-4">
+          <v-spacer />
+          <v-btn variant="text" class="text-none" :disabled="mailDialogSaving" @click="mailDialogOpen = false">Cancel</v-btn>
+          <v-btn color="primary" variant="flat" class="text-none" :loading="mailDialogSaving" @click="submitNewMailTemplate">
+            Save &amp; Select
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <RecordFormDialogs
       v-model:discard-open="recordForm.discardOpen.value"

@@ -10,6 +10,12 @@ export type PurchaseBillingPolicy = 'ORDERED' | 'RECEIVED';
 export type SalesInvoicePolicy = 'ORDERED' | 'DELIVERED';
 export type TrackingMethod = 'NONE' | 'LOT' | 'SERIAL';
 
+export interface AvataxCategoryDto {
+  id: string;
+  code: string;
+  description: string;
+}
+
 export interface ProductCategoryDto {
   id: string;
   companyId: string;
@@ -18,6 +24,8 @@ export interface ProductCategoryDto {
   code: string | null;
   parentId: string | null;
   parentName?: string | null;
+  avataxCategoryId?: string | null;
+  avataxCategory?: AvataxCategoryDto | null;
   costingMethod?: CostingMethod;
   valuationMode?: ValuationMode;
   isActive: boolean;

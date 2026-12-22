@@ -354,9 +354,9 @@ export interface CreateCrmRecurringPlanDto {
 
 export type UpdateCrmRecurringPlanDto = Partial<CreateCrmRecurringPlanDto>;
 
-export type CrmPlanResponsibleType = 'SALESPERSON' | 'OTHER';
+export type CrmPlanResponsibleType = 'ON_DEMAND' | 'SALESPERSON' | 'OTHER';
 export type CrmPlanDelayUnit = 'DAYS' | 'WEEKS' | 'MONTHS';
-export type CrmPlanDelayFrom = 'PLAN_DATE' | 'PREVIOUS_ACTIVITY';
+export type CrmPlanDelayFrom = 'PLAN_DATE' | 'PREVIOUS_ACTIVITY' | 'BEFORE_PLAN_DATE' | 'AFTER_PLAN_DATE';
 
 export interface CrmActivityPlanTemplateDto {
   id: string;
@@ -371,12 +371,15 @@ export interface CrmActivityPlanTemplateDto {
   delayCount: number;
   delayUnit: CrmPlanDelayUnit;
   delayFrom: CrmPlanDelayFrom;
+  nextActivityIds?: string[];
 }
 
 export interface CrmActivityPlanDto {
   id: string;
   companyId: string;
+  companyName?: string | null;
   name: string;
+  resModel: string;
   isActive: boolean;
   version: number;
   templates: CrmActivityPlanTemplateDto[];
@@ -394,10 +397,12 @@ export interface CrmActivityPlanTemplateInput {
   delayCount?: number;
   delayUnit?: CrmPlanDelayUnit;
   delayFrom?: CrmPlanDelayFrom;
+  nextActivityIds?: string[];
 }
 
 export interface CreateCrmActivityPlanDto {
   name: string;
+  resModel?: string;
   isActive?: boolean;
   templates?: CrmActivityPlanTemplateInput[];
 }

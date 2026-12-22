@@ -20,41 +20,59 @@ import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 
-/** One page to create, read and edit an activity plan and its ordered activity templates. */
 const route = useRoute();
 const auth = useAuthStore();
 
 const id = computed(() => route.params.id as string | undefined);
 const isEdit = computed(() => Boolean(id.value));
-const canManage = computed(() => auth.hasPermission('crm.manage'));
+const canManage = computed(() => auth.hasPermission('crm.manage') || auth.hasPermission('sales.manage'));
 
 interface Row extends CrmActivityPlanTemplate {
   key: number;
 }
 let keySeed = 0;
 
-const form = ref({ name: '', isActive: true, rows: [] as Row[] });
+const MODEL_OPTIONS = [
+  { title: 'Sales Order', value: 'SALES_ORDER' },
+  { title: 'Lead', value: 'CRM_LEAD' },
+  { title: 'Opportunity', value: 'CRM_OPPORTUNITY' },
+  { title: 'Customer / Contact', value: 'CONTACT' },
+];
+
+const responsibleItems: Array<{ title: string; value: ActivityPlanResponsibleType }> = [
+  { title: 'Ask at launch', value: 'ON_DEMAND' },
+  { title: 'Salesperson', value: 'SALESPERSON' },
+  { title: 'Default user', value: 'OTHER' },
+];
+
+const unitItems: Array<{ title: string; value: ActivityPlanDelayUnit }> = [
+  { title: 'days', value: 'DAYS' },
+  { title: 'weeks', value: 'WEEKS' },
+  { title: 'months', value: 'MONTHS' },
+];
+
+const fromItems: Array<{ title: string; value: ActivityPlanDelayFrom }> = [
+  { title: 'Before Plan Date', value: 'BEFORE_PLAN_DATE' },
+  { title: 'After Plan Date', value: 'AFTER_PLAN_DATE' },
+  { title: 'On Plan Date', value: 'PLAN_DATE' },
+  { title: 'After Previous Activity', value: 'PREVIOUS_ACTIVITY' },
+];
+
+const form = ref({
+  name: '',
+  resModel: 'SALES_ORDER',
+  isActive: true,
+  rows: [] as Row[],
+});
+
 const savedName = ref('');
+const companyName = ref(auth.activeCompany?.name ?? 'Active company');
 const activityTypes = ref<ActivityTypeDto[]>([]);
 const users = ref<Array<{ id: string; fullName: string }>>([]);
-
+const activeTab = ref<'activities'>('activities');
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 const showErrors = ref(false);
-
-const responsibleItems: Array<{ title: string; value: ActivityPlanResponsibleType }> = [
-  { title: 'Salesperson', value: 'SALESPERSON' },
-  { title: 'Other', value: 'OTHER' },
-];
-const unitItems: Array<{ title: string; value: ActivityPlanDelayUnit }> = [
-  { title: 'Days', value: 'DAYS' },
-  { title: 'Weeks', value: 'WEEKS' },
-  { title: 'Months', value: 'MONTHS' },
-];
-const fromItems: Array<{ title: string; value: ActivityPlanDelayFrom }> = [
-  { title: 'Plan date', value: 'PLAN_DATE' },
-  { title: 'Previous activity', value: 'PREVIOUS_ACTIVITY' },
-];
 
 function blankRow(): Row {
   const rows = form.value.rows;
@@ -65,11 +83,12 @@ function blankRow(): Row {
     activityTypeId: '',
     summary: '',
     note: '',
-    responsibleType: 'SALESPERSON',
+    responsibleType: 'ON_DEMAND',
     responsibleUserId: null,
     delayCount: 0,
     delayUnit: 'DAYS',
-    delayFrom: rows.length ? 'PREVIOUS_ACTIVITY' : 'PLAN_DATE',
+    delayFrom: 'BEFORE_PLAN_DATE',
+    nextActivityIds: [],
   };
 }
 
@@ -82,7 +101,7 @@ const errors = computed(() => {
       : rows.some((r) => !r.activityTypeId)
         ? 'Choose an activity type on every line'
         : rows.some((r) => r.responsibleType === 'OTHER' && !r.responsibleUserId)
-          ? 'Choose the responsible user on lines assigned to Other'
+          ? 'Choose Assigned to on lines with Default user assignment'
           : '',
   };
 });
@@ -100,18 +119,29 @@ useRecordTitle(() => savedName.value, true);
 
 onMounted(async () => {
   try {
-    const [types, companyUsers] = await Promise.all([collaborationApi.listActivityTypes(false), commercialApi.getCompanyUsers()]);
+    const [types, companyUsers] = await Promise.all([
+      collaborationApi.listActivityTypes(false),
+      commercialApi.getCompanyUsers().catch(() => [] as Array<{ id: string; fullName: string }>),
+    ]);
     activityTypes.value = types;
     users.value = companyUsers;
     if (id.value) {
       const plan = await crmApiService.getActivityPlan(id.value);
       savedName.value = plan.name;
+      companyName.value = plan.companyName || auth.activeCompany?.name || 'Active company';
       form.value = {
         name: plan.name,
+        resModel: plan.resModel || 'SALES_ORDER',
         isActive: plan.isActive,
         rows: [...plan.templates]
           .sort((a, b) => a.sequence - b.sequence)
-          .map((t) => ({ ...t, key: ++keySeed, summary: t.summary ?? '', note: t.note ?? '' })),
+          .map((t) => ({
+            ...t,
+            key: ++keySeed,
+            summary: t.summary ?? '',
+            note: t.note ?? '',
+            nextActivityIds: [...(t.nextActivityIds ?? [])],
+          })),
       };
     } else {
       form.value.rows = [blankRow()];
@@ -132,9 +162,10 @@ async function save() {
   if (Object.values(errors.value).some(Boolean)) return;
   const payload = {
     name: form.value.name.trim(),
+    resModel: form.value.resModel,
     isActive: form.value.isActive,
-    templates: form.value.rows.map((r) => ({
-      sequence: Math.floor(Number(r.sequence) || 0),
+    templates: form.value.rows.map((r, i) => ({
+      sequence: Math.floor(Number(r.sequence) || (i + 1) * 10),
       activityTypeId: r.activityTypeId,
       summary: r.summary?.trim() || null,
       note: r.note?.trim() || null,
@@ -143,11 +174,15 @@ async function save() {
       delayCount: Math.max(0, Math.floor(Number(r.delayCount) || 0)),
       delayUnit: r.delayUnit,
       delayFrom: r.delayFrom,
+      nextActivityIds: r.nextActivityIds ?? [],
     })),
   };
   await recordForm.commit(async () => {
-    const saved = isEdit.value ? await crmApiService.updateActivityPlan(id.value!, payload) : await crmApiService.createActivityPlan(payload);
+    const saved = isEdit.value
+      ? await crmApiService.updateActivityPlan(id.value!, payload)
+      : await crmApiService.createActivityPlan(payload);
     savedName.value = saved.name;
+    companyName.value = saved.companyName || companyName.value;
     return { id: saved.id, title: saved.name };
   });
 }
@@ -156,81 +191,213 @@ async function save() {
 <template>
   <div class="wp-page pa-4 pa-md-6">
     <LoadingState v-if="loading" :rows="3" :columns="2" />
-    <EmptyState v-else-if="loadError" icon="mdi-alert-circle-outline" title="The activity plan could not be loaded" :description="loadError" />
+    <EmptyState
+      v-else-if="loadError"
+      icon="mdi-alert-circle-outline"
+      title="The activity plan could not be loaded"
+      :description="loadError"
+    />
 
     <template v-else>
       <RecordHeader
         :title="isEdit ? savedName : 'New activity plan'"
-        :subtitle="isEdit ? undefined : 'Launching a plan on a lead or opportunity schedules each activity below, relative to the plan date or the previous activity.'"
+        :subtitle="isEdit ? undefined : 'Launch a predefined sequence of activities with intervals, assignments and follow-ups.'"
+        :status="!form.isActive ? { label: 'Archived', color: 'var(--erp-text-secondary)', bg: 'var(--erp-surface-raised)' } : null"
         :actions="recordForm.actions.value"
       />
 
-      <v-alert v-if="recordForm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="recordForm.error.value = null">
+      <v-alert
+        v-if="recordForm.error.value"
+        type="error"
+        variant="tonal"
+        density="compact"
+        class="mb-4"
+        closable
+        @click:close="recordForm.error.value = null"
+      >
         {{ recordForm.error.value }}
       </v-alert>
 
       <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
-        <v-card variant="outlined" class="pa-4 mb-4">
-          <h2 class="wp-section-title">Plan details</h2>
-          <div class="wp-form-grid">
-            <v-text-field
-              v-model="form.name"
-              label="Plan name *"
-              placeholder="e.g. Follow up after demo"
-              variant="outlined"
-              density="comfortable"
-              maxlength="120"
-              :error-messages="shown('name')"
-            />
-            <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details />
+        <v-card variant="outlined">
+          <div class="pa-4 pa-md-6">
+            <h2 class="wp-section-title">Plan details</h2>
+            <v-row>
+              <v-col cols="12">
+                <v-text-field
+                  v-model="form.name"
+                  label="Plan Name *"
+                  placeholder="e.g. Onboarding"
+                  variant="outlined"
+                  density="comfortable"
+                  maxlength="120"
+                  hide-details="auto"
+                  :error-messages="shown('name')"
+                />
+              </v-col>
+              <v-col cols="12" md="5">
+                <v-select
+                  v-model="form.resModel"
+                  :items="MODEL_OPTIONS"
+                  label="Model *"
+                  variant="outlined"
+                  density="comfortable"
+                  hide-details="auto"
+                />
+              </v-col>
+              <v-col cols="12" md="5">
+                <v-text-field
+                  :model-value="companyName"
+                  label="Company"
+                  variant="outlined"
+                  density="comfortable"
+                  readonly
+                  hide-details
+                />
+              </v-col>
+              <v-col cols="12" md="2" class="d-flex align-center">
+                <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details />
+              </v-col>
+            </v-row>
           </div>
-        </v-card>
 
-        <v-card variant="outlined" class="pa-4 mb-4">
-          <div class="d-flex align-center mb-3">
-            <h2 class="wp-section-title mb-0">Activities</h2>
-            <v-spacer />
-            <v-btn v-if="!recordForm.readonly.value" variant="outlined" size="small" class="text-none" prepend-icon="mdi-plus" @click="addRow">Add activity</v-btn>
-          </div>
-          <v-alert v-if="shown('rows')" type="error" variant="tonal" density="compact" class="mb-3">{{ shown('rows') }}</v-alert>
+          <v-divider />
 
-          <p v-if="form.rows.length === 0" class="wp-muted">No activities yet. Add the first step of the plan.</p>
-          <div v-for="row in form.rows" :key="row.key" class="step">
-            <div class="step-head">
-              <v-text-field v-model.number="row.sequence" label="Sequence" type="number" density="compact" hide-details class="step-seq" />
-              <v-spacer />
-              <v-btn
-                v-if="!recordForm.readonly.value"
-                icon="mdi-delete-outline"
-                size="small"
-                variant="text"
-                color="error"
-                aria-label="Remove activity"
-                title="Remove activity"
-                @click="removeRow(row.key)"
-              />
-            </div>
-            <div class="step-grid">
-              <v-select v-model="row.activityTypeId" :items="activityTypes" item-title="name" item-value="id" label="Activity type *" density="compact" hide-details />
-              <v-text-field v-model="row.summary" label="Summary" maxlength="200" density="compact" hide-details />
-              <v-select v-model="row.responsibleType" :items="responsibleItems" label="Assignment" density="compact" hide-details />
-              <v-select
-                v-model="row.responsibleUserId"
-                :items="users"
-                item-title="fullName"
-                item-value="id"
-                label="Assigned to"
-                density="compact"
-                hide-details
-                clearable
-                :disabled="row.responsibleType !== 'OTHER'"
-              />
-              <v-text-field v-model.number="row.delayCount" label="Interval" type="number" min="0" density="compact" hide-details />
-              <v-select v-model="row.delayUnit" :items="unitItems" label="Unit" density="compact" hide-details />
-              <v-select v-model="row.delayFrom" :items="fromItems" label="Counted from" density="compact" hide-details />
-            </div>
-            <v-textarea v-model="row.note" label="Note" rows="2" auto-grow density="compact" hide-details class="mt-3" />
-          </div>
+          <v-tabs v-model="activeTab" density="comfortable" color="primary" class="px-4">
+            <v-tab value="activities" class="text-none">Activities To Create ({{ form.rows.length }})</v-tab>
+          </v-tabs>
+
+          <v-divider />
+
+          <v-window v-model="activeTab" class="pa-4 pa-md-6">
+            <v-window-item value="activities">
+              <v-alert v-if="shown('rows')" type="error" variant="tonal" density="compact" class="mb-3">{{ shown('rows') }}</v-alert>
+
+              <div class="overflow-x-auto">
+                <v-table density="comfortable" style="min-width: 1080px">
+                  <thead>
+                    <tr>
+                      <th style="width: 170px">Activity Type *</th>
+                      <th style="width: 180px">Summary</th>
+                      <th style="width: 145px">Assignment</th>
+                      <th style="width: 165px">Assigned to</th>
+                      <th style="width: 90px">Interval</th>
+                      <th style="width: 105px">Unit</th>
+                      <th style="width: 170px">Trigger</th>
+                      <th style="width: 190px">Next Activities</th>
+                      <th v-if="!recordForm.readonly.value" style="width: 48px" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="row in form.rows" :key="row.key">
+                      <td class="py-2">
+                        <v-select
+                          v-model="row.activityTypeId"
+                          :items="activityTypes"
+                          item-title="name"
+                          item-value="id"
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </td>
+                      <td class="py-2">
+                        <v-text-field
+                          v-model="row.summary"
+                          placeholder="e.g. Discuss Proposal"
+                          variant="outlined"
+                          density="compact"
+                          maxlength="200"
+                          hide-details
+                        />
+                      </td>
+                      <td class="py-2">
+                        <v-select
+                          v-model="row.responsibleType"
+                          :items="responsibleItems"
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </td>
+                      <td class="py-2">
+                        <v-select
+                          v-model="row.responsibleUserId"
+                          :items="users"
+                          item-title="fullName"
+                          item-value="id"
+                          placeholder="—"
+                          clearable
+                          :disabled="row.responsibleType !== 'OTHER'"
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </td>
+                      <td class="py-2">
+                        <v-text-field
+                          v-model.number="row.delayCount"
+                          type="number"
+                          min="0"
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </td>
+                      <td class="py-2">
+                        <v-select
+                          v-model="row.delayUnit"
+                          :items="unitItems"
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </td>
+                      <td class="py-2">
+                        <v-select
+                          v-model="row.delayFrom"
+                          :items="fromItems"
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </td>
+                      <td class="py-2">
+                        <v-autocomplete
+                          v-model="row.nextActivityIds"
+                          :items="activityTypes"
+                          item-title="name"
+                          item-value="id"
+                          multiple
+                          chips
+                          closable-chips
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </td>
+                      <td v-if="!recordForm.readonly.value" class="py-2 text-center">
+                        <v-btn
+                          icon="mdi-delete-outline"
+                          size="small"
+                          variant="text"
+                          color="error"
+                          :disabled="form.rows.length <= 1"
+                          @click="removeRow(row.key)"
+                        />
+                      </td>
+                    </tr>
+                  </tbody>
+                </v-table>
+              </div>
+
+              <div v-if="!recordForm.readonly.value" class="mt-3">
+                <v-btn variant="text" color="primary" class="text-none" prepend-icon="mdi-plus" @click="addRow">
+                  Add a line
+                </v-btn>
+              </div>
+            </v-window-item>
+          </v-window>
         </v-card>
       </RecordFormBody>
     </template>
@@ -246,39 +413,3 @@ async function save() {
     />
   </div>
 </template>
-
-<style scoped>
-.step {
-  padding: 12px 0 16px;
-  border-top: 1px solid var(--erp-border);
-}
-
-.step-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.step-seq {
-  max-width: 120px;
-}
-
-.step-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-@media (max-width: 960px) {
-  .step-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  .step-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-</style>

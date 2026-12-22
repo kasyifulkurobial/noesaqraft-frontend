@@ -63,7 +63,7 @@ export function useMenuSearch() {
 
   const entries = computed<MenuEntry[]>(() => {
     const list: MenuEntry[] = [];
-    const activeMods = registry.modules.filter((m) => m.isInstalled && m.id !== 'workspace');
+    const activeMods = registry.modules.filter((m) => m.isInstalled && m.id !== 'workspace' && m.isApplication !== false);
 
     for (const mod of activeMods) {
       const flattened = flattenMenuItems(mod, mod.navigation, mod.name, true);

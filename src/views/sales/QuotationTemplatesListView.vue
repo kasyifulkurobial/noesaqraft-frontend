@@ -6,8 +6,10 @@ import { useAuthStore } from '@/stores/auth';
 import { useRequest } from '@/composables/useRequest';
 import { useClientPage } from '@/composables/useClientPage';
 import { useRouteTab } from '@/composables/useRouteTab';
+import { exportRowsToCsv, useListBulkActions } from '@/composables/useListBulkActions';
 import PageHeader from '@/components/common/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
+import BulkSelectionBar from '@/components/common/BulkSelectionBar.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
 import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
 import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
@@ -26,6 +28,8 @@ const filterOptions: FilterOption[] = [
   { id: 'all', label: 'All' },
 ];
 const search = ref('');
+const selected = ref<string[]>([]);
+const bulk = useListBulkActions();
 
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
@@ -41,6 +45,7 @@ const filtered = computed(() => {
   });
 });
 const { page, limit, rows, total } = useClientPage(filtered);
+const selectedRows = computed(() => (list.data.value ?? []).filter((t) => selected.value.includes(t.id)));
 
 const columns: DataTableColumn[] = [
   { key: 'name', label: 'Template' },
@@ -55,6 +60,83 @@ const columns: DataTableColumn[] = [
 const formatDate = (value: string | null | undefined) =>
   value ? new Date(value).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 const openTemplate = (template: QuotationTemplateDto) => openRoute(`/sales/quotation-templates/${template.id}`, template.name);
+
+function exportSelected() {
+  exportRowsToCsv(
+    'quotation-templates.csv',
+    [
+      { label: 'Template', value: (t) => t.name },
+      { label: 'Validity (days)', value: (t) => t.validityDays },
+      { label: 'Lines', value: (t) => t.linesCount ?? t.lines?.length ?? 0 },
+      { label: 'Quote Calculator', value: (t) => t.quoteCalculator || '' },
+      { label: 'Status', value: (t) => (t.isActive ? 'Active' : 'Archived') },
+    ],
+    selectedRows.value,
+  );
+}
+
+async function bulkDuplicate() {
+  await bulk.run(
+    selectedRows.value,
+    'Duplicated',
+    (t) => t.name,
+    async (t) => {
+      const full = (await salesApiService.getQuotationTemplateById(t.id)) as QuotationTemplateDto;
+      await salesApiService.createQuotationTemplate({
+        name: `${full.name} (Copy)`,
+        validityDays: full.validityDays,
+        subscriptionPlanId: full.subscriptionPlanId,
+        journalId: full.journalId,
+        quoteCalculator: full.quoteCalculator,
+        mailTemplateId: full.mailTemplateId,
+        confirmationEmailSubject: full.confirmationEmailSubject,
+        confirmationEmailBody: full.confirmationEmailBody,
+        requireSignature: full.requireSignature,
+        requirePayment: full.requirePayment,
+        prepaymentPercent: full.prepaymentPercent,
+        notes: full.notes,
+        termsAndConditions: full.termsAndConditions,
+        isActive: full.isActive,
+        lines: (full.lines ?? []).map((l) => ({
+          sequence: l.sequence,
+          lineType: l.lineType,
+          productId: l.productId,
+          name: l.name,
+          quantity: l.quantity,
+          uomId: l.uomId,
+          unitPrice: l.unitPrice,
+          discountPercent: l.discountPercent,
+          isOptional: l.isOptional,
+        })),
+      });
+    },
+  );
+  selected.value = [];
+  await list.run();
+}
+
+async function bulkArchive(isActive: boolean) {
+  await bulk.run(
+    selectedRows.value,
+    isActive ? 'Unarchived' : 'Archived',
+    (t) => t.name,
+    (t) => salesApiService.updateQuotationTemplate(t.id, { isActive }),
+  );
+  selected.value = [];
+  await list.run();
+}
+
+async function bulkDelete() {
+  await bulk.run(
+    selectedRows.value,
+    'Deleted',
+    (t) => t.name,
+    (t) => salesApiService.deleteQuotationTemplate(t.id),
+  );
+  bulk.deleteDialogOpen.value = false;
+  selected.value = [];
+  await list.run();
+}
 </script>
 
 <template>
@@ -75,9 +157,29 @@ const openTemplate = (template: QuotationTemplateDto) => openRoute(`/sales/quota
 
     <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{ list.error.value }}</v-alert>
 
+    <BulkSelectionBar
+      v-model:delete-open="bulk.deleteDialogOpen.value"
+      :selected-count="selected.length"
+      :busy="bulk.busy.value"
+      :result="bulk.result.value"
+      :can-duplicate="canManage"
+      :can-archive="canManage && selectedRows.some((r) => r.isActive)"
+      :can-unarchive="canManage && selectedRows.some((r) => !r.isActive)"
+      :can-delete="canManage"
+      @export="exportSelected"
+      @duplicate="bulkDuplicate"
+      @archive="bulkArchive(false)"
+      @unarchive="bulkArchive(true)"
+      @delete="bulkDelete"
+      @clear="selected = []"
+      @dismiss-result="bulk.dismiss"
+    />
+
     <DataTable
       v-model:page="page"
       v-model:limit="limit"
+      v-model:selected="selected"
+      selectable
       :columns="columns"
       :rows="rows"
       :loading="list.loading.value"

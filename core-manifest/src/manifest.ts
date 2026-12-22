@@ -25,6 +25,8 @@ export interface ModuleManifest {
   category: ModuleCategory;
   sequence: number;
   isCore: boolean;
+  /** False for shared technical/foundation modules (like Products) that open inside other apps rather than having their own app tile */
+  isApplication?: boolean;
   /** Modules that must be installed first (and cannot be disabled while this one is installed) */
   dependencies: string[];
   /**
@@ -63,6 +65,7 @@ export interface ModuleCatalogItem {
   category: ModuleCategory;
   sequence: number;
   isCore: boolean;
+  isApplication?: boolean;
   dependencies: string[];
   optionalDependencies?: string[];
   capabilities?: string[];

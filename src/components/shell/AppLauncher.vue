@@ -58,7 +58,9 @@ const STATE_LABEL: Record<State, string> = { active: 'Open now', installed: '', 
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase();
-  return registry.modules.filter((m) => !q || `${m.name} ${m.summary}`.toLowerCase().includes(q));
+  return registry.modules.filter(
+    (m) => m.isApplication !== false && (!q || `${m.name} ${m.summary}`.toLowerCase().includes(q)),
+  );
 });
 
 /** Groups in a fixed order; unknown categories go last. Installed modules first inside a group. */

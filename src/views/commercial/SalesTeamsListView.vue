@@ -7,8 +7,10 @@ import { useAuthStore } from '@/stores/auth';
 import { useRequest } from '@/composables/useRequest';
 import { useClientPage } from '@/composables/useClientPage';
 import { useRouteTab } from '@/composables/useRouteTab';
+import { exportRowsToCsv, useListBulkActions } from '@/composables/useListBulkActions';
 import PageHeader from '@/components/common/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
+import BulkSelectionBar from '@/components/common/BulkSelectionBar.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
 import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
 import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
@@ -30,6 +32,8 @@ const filterOptions: FilterOption[] = [
   { id: 'all', label: 'All' },
 ];
 const search = ref('');
+const selected = ref<string[]>([]);
+const bulk = useListBulkActions();
 
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
@@ -45,6 +49,7 @@ const filtered = computed(() => {
   });
 });
 const { page, limit, rows, total } = useClientPage(filtered);
+const selectedRows = computed(() => (list.data.value ?? []).filter((t) => selected.value.includes(t.id)));
 
 const columns: DataTableColumn[] = [
   { key: 'name', label: 'Sales team' },
@@ -58,6 +63,67 @@ const columns: DataTableColumn[] = [
 
 const openTeam = (team: SalesTeamDto) => openRoute(`${base}/${team.id}`, team.name);
 const formatTarget = (target: string) => `Rp ${(parseFloat(target) || 0).toLocaleString('id-ID')}`;
+
+function exportSelected() {
+  exportRowsToCsv(
+    'sales-teams.csv',
+    [
+      { label: 'Sales Team', value: (t) => t.name },
+      { label: 'Alias', value: (t) => t.emailAlias || '' },
+      { label: 'Team Leader', value: (t) => t.leaderName || '' },
+      { label: 'Members', value: (t) => t.memberCount || t.members?.length || 0 },
+      { label: 'Invoicing Target', value: (t) => t.invoicingTarget },
+      { label: 'Status', value: (t) => (t.isActive ? 'Active' : 'Archived') },
+    ],
+    selectedRows.value,
+  );
+}
+
+async function bulkDuplicate() {
+  await bulk.run(
+    selectedRows.value,
+    'Duplicated',
+    (t) => t.name,
+    async (t) => {
+      const detail = await commercialApi.getSalesTeam(t.id);
+      await commercialApi.createSalesTeam({
+        name: `${detail.name} (Copy)`,
+        leaderId: detail.leaderId,
+        sequence: detail.sequence,
+        invoicingTarget: Number(detail.invoicingTarget || 0),
+        useOpportunities: detail.useOpportunities,
+        useLeads: detail.useLeads,
+        memberIds: (detail.members ?? []).map((m) => m.userId),
+        isActive: detail.isActive,
+      });
+    },
+  );
+  selected.value = [];
+  await list.run();
+}
+
+async function bulkArchive(isActive: boolean) {
+  await bulk.run(
+    selectedRows.value,
+    isActive ? 'Unarchived' : 'Archived',
+    (t) => t.name,
+    (t) => commercialApi.updateSalesTeam(t.id, { isActive }),
+  );
+  selected.value = [];
+  await list.run();
+}
+
+async function bulkDelete() {
+  await bulk.run(
+    selectedRows.value,
+    'Deleted',
+    (t) => t.name,
+    (t) => commercialApi.deleteSalesTeam(t.id),
+  );
+  bulk.deleteDialogOpen.value = false;
+  selected.value = [];
+  await list.run();
+}
 </script>
 
 <template>
@@ -78,9 +144,29 @@ const formatTarget = (target: string) => `Rp ${(parseFloat(target) || 0).toLocal
 
     <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{ list.error.value }}</v-alert>
 
+    <BulkSelectionBar
+      v-model:delete-open="bulk.deleteDialogOpen.value"
+      :selected-count="selected.length"
+      :busy="bulk.busy.value"
+      :result="bulk.result.value"
+      :can-duplicate="canManage"
+      :can-archive="canManage && selectedRows.some((r) => r.isActive)"
+      :can-unarchive="canManage && selectedRows.some((r) => !r.isActive)"
+      :can-delete="canManage"
+      @export="exportSelected"
+      @duplicate="bulkDuplicate"
+      @archive="bulkArchive(false)"
+      @unarchive="bulkArchive(true)"
+      @delete="bulkDelete"
+      @clear="selected = []"
+      @dismiss-result="bulk.dismiss"
+    />
+
     <DataTable
       v-model:page="page"
       v-model:limit="limit"
+      v-model:selected="selected"
+      selectable
       :columns="columns"
       :rows="rows"
       :loading="list.loading.value"

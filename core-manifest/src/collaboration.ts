@@ -4,14 +4,30 @@
  * log notes, tracking changes, and document attachments.
  */
 
+export type ActivityTypeCategory = 'NONE' | 'UPLOAD_DOCUMENT' | 'PHONECALL' | 'MEETING';
+export type ActivityTypeDecoration = 'WARNING' | 'DANGER' | null;
+export type ActivityDelayUnit = 'DAYS' | 'WEEKS' | 'MONTHS';
+export type ActivityDelayFrom = 'CURRENT_DATE' | 'PREVIOUS_ACTIVITY';
+export type ActivityChainingType = 'SUGGEST' | 'TRIGGER';
+
 export interface ActivityTypeDto {
   id: string;
   companyId: string;
   name: string;
+  category: ActivityTypeCategory;
+  defaultUserId: string | null;
+  defaultUserName?: string | null;
   icon: string;
+  decorationType: ActivityTypeDecoration;
   sequence: number;
   defaultSummary: string | null;
+  defaultNote: string | null;
   defaultDelayDays: number;
+  delayUnit: ActivityDelayUnit;
+  delayFrom: ActivityDelayFrom;
+  resModel: string | null;
+  chainingType: ActivityChainingType;
+  suggestedNextTypeIds: string[];
   nextActivityTypeId: string | null;
   nextActivityTypeName?: string | null;
   isActive: boolean;
@@ -21,10 +37,19 @@ export interface ActivityTypeDto {
 
 export interface CreateActivityTypeDto {
   name: string;
+  category?: ActivityTypeCategory;
+  defaultUserId?: string | null;
   icon?: string;
+  decorationType?: ActivityTypeDecoration;
   sequence?: number;
   defaultSummary?: string | null;
+  defaultNote?: string | null;
   defaultDelayDays?: number;
+  delayUnit?: ActivityDelayUnit;
+  delayFrom?: ActivityDelayFrom;
+  resModel?: string | null;
+  chainingType?: ActivityChainingType;
+  suggestedNextTypeIds?: string[];
   nextActivityTypeId?: string | null;
   isActive?: boolean;
 }

@@ -17,6 +17,7 @@ export interface LegacyModuleMetadata {
   summary: string;
   icon: string;
   isInstalled: boolean;
+  isApplication?: boolean;
   edition: 'community' | 'enterprise';
   defaultPath: string;
   navigation: ContextualMenuItem[];
@@ -100,13 +101,10 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
       summary: 'Product master catalog, hierarchical categories and unit of measure conversion',
       icon: 'mdi-package-variant-closed',
       isInstalled: true,
+      isApplication: false,
       edition: 'community',
       defaultPath: '/products',
-      navigation: [
-        { id: 'products-all', label: 'All Products', path: '/products', icon: 'mdi-package-variant-closed', order: 10, permissions: ['products.read'] },
-        { id: 'products-categories', label: 'Product Categories', path: '/products/categories', icon: 'mdi-shape-outline', order: 20, permissions: ['products.categories.manage'] },
-        { id: 'products-uom', label: 'Units of Measure', path: '/products/uom', icon: 'mdi-scale-balance', order: 30, permissions: ['products.uom.manage'] },
-      ],
+      navigation: [],
     },
     {
       id: 'sales',
@@ -156,6 +154,22 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
             { id: 'sales-products', label: 'Products', path: '/products', icon: 'mdi-package-variant-closed', order: 10, permissions: ['products.read'] },
             { id: 'sales-product-variants', label: 'Product Variants', path: '/products/templates', icon: 'mdi-shape-plus-outline', order: 20, permissions: ['products.read'] },
             { id: 'sales-discount-loyalty', label: 'Discount & Loyalty', path: '/sales/discount-loyalty', icon: 'mdi-ticket-percent-outline', order: 40, permissions: ['sales.read'] },
+            { id: 'sales-gift-cards-ewallet', label: 'Gift cards & eWallet', path: '/sales/gift-cards-ewallet', icon: 'mdi-wallet-giftcard', order: 50, permissions: ['sales.read'] },
+          ],
+        },
+        {
+          id: 'sales-commissions-group',
+          label: 'Commissions',
+          icon: 'mdi-cash-fast',
+          path: '/sales/commissions/my',
+          order: 35,
+          permissions: ['sales.read'],
+          children: [
+            { id: 'sales-commissions-my', label: 'My Commissions', path: '/sales/commissions/my', icon: 'mdi-account-cash-outline', order: 10, permissions: ['sales.read'] },
+            { id: 'sales-commissions-all', label: 'Commissions', path: '/sales/commissions/report', icon: 'mdi-cash-multiple', order: 20, permissions: ['sales.manage'] },
+            { id: 'sales-commissions-achievements', label: 'Achievements', path: '/sales/commissions/achievements', icon: 'mdi-trophy-outline', order: 30, permissions: ['sales.read'] },
+            { id: 'sales-commissions-plans', label: 'Commission Plans', path: '/sales/commissions/plans', icon: 'mdi-clipboard-text-outline', order: 40, permissions: ['sales.manage'] },
+            { id: 'sales-commissions-adjustments', label: 'Adjustments', path: '/sales/commissions/adjustments', icon: 'mdi-tune-variant', order: 50, permissions: ['sales.read'] },
           ],
         },
         {
@@ -170,6 +184,7 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
             { id: 'sales-report-salespersons', label: 'Salespersons', path: '/sales/reports/salespersons', icon: 'mdi-account-tie', order: 20, permissions: ['sales.reports.read'] },
             { id: 'sales-report-products', label: 'Products', path: '/sales/reports/products', icon: 'mdi-package-variant', order: 30, permissions: ['sales.reports.read'] },
             { id: 'sales-report-customers', label: 'Customers', path: '/sales/reports/customers', icon: 'mdi-account-group', order: 40, permissions: ['sales.reports.read'] },
+            { id: 'sales-report-commissions', label: 'Commissions', path: '/sales/reports/commissions', icon: 'mdi-cash-check', order: 50, permissions: ['sales.reports.read'] },
           ],
         },
         {
@@ -189,10 +204,9 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
               order: 20,
               children: [
                 { id: 'sales-quotation-templates', label: 'Quotation Templates', path: '/sales/quotation-templates', icon: 'mdi-file-document-edit-outline', order: 10, permissions: ['sales.manage'] },
+                { id: 'sales-headers-footers', label: 'Headers/Footers', path: '/sales/headers-footers', icon: 'mdi-page-layout-header-footer', order: 15, permissions: ['sales.manage'] },
                 { id: 'sales-delivery-methods', label: 'Delivery Methods', path: '/sales/delivery-methods', icon: 'mdi-truck-delivery-outline', order: 20, permissions: ['sales.manage'] },
                 { id: 'sales-tags', label: 'Tags', path: '/sales/tags', icon: 'mdi-tag-multiple-outline', order: 30, permissions: ['sales.manage'] },
-                { id: 'sales-subscription-plans', label: 'Subscription Plans', path: '/sales/subscription-plans', icon: 'mdi-calendar-sync-outline', order: 40, permissions: ['sales.manage'] },
-                { id: 'sales-subscription-close-reasons', label: 'Close Reasons', path: '/sales/subscription-close-reasons', icon: 'mdi-close-octagon-outline', order: 50, permissions: ['sales.manage'] },
               ],
             },
             {
@@ -203,8 +217,21 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
               order: 30,
               children: [
                 { id: 'sales-product-attributes', label: 'Attributes', path: '/products/attributes', icon: 'mdi-format-list-checks', order: 10, permissions: ['products.read'] },
+                { id: 'sales-combo-choices', label: 'Combo Choices', path: '/sales/combo-choices', icon: 'mdi-layers-triple-outline', order: 15, permissions: ['sales.manage'] },
                 { id: 'sales-product-categories', label: 'Categories', path: '/products/categories', icon: 'mdi-shape-outline', order: 20, permissions: ['products.categories.manage'] },
+                { id: 'sales-product-tags', label: 'Product Tags', path: '/sales/product-tags', icon: 'mdi-tag-text-outline', order: 25, permissions: ['sales.manage'] },
                 { id: 'sales-product-uom', label: 'Units & Packagings', path: '/products/uom', icon: 'mdi-ruler-square', order: 30, permissions: ['products.uom.manage'] },
+              ],
+            },
+            {
+              id: 'sales-online-payments-config-section',
+              label: 'Online Payments',
+              path: '',
+              icon: 'mdi-credit-card-settings-outline',
+              order: 35,
+              children: [
+                { id: 'sales-payment-providers', label: 'Payment Providers', path: '/sales/payment-providers', icon: 'mdi-credit-card-settings-outline', order: 10, permissions: ['sales.manage'] },
+                { id: 'sales-payment-methods', label: 'Payment Methods', path: '/sales/payment-methods', icon: 'mdi-credit-card-multiple-outline', order: 20, permissions: ['sales.manage'] },
               ],
             },
             {
@@ -403,6 +430,7 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
         summary: item.summary,
         icon: item.icon || 'mdi-puzzle-outline',
         isInstalled: isInst,
+        isApplication: item.isApplication ?? item.id !== 'products',
         edition: item.edition,
         defaultPath: navItems[0]?.path || `/${item.id}/overview`,
         navigation: navItems.length > 0 ? navItems : (fallbackModules.find((f) => f.id === item.id)?.navigation || []),

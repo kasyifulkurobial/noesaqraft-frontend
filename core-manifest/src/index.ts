@@ -26,3 +26,4 @@ export * from './analytic.js';
 export * from './landed-costs.js';
 export * from './lots-fefo.js';
 export * from './manufacturing.js';
+export * from './geo.js';

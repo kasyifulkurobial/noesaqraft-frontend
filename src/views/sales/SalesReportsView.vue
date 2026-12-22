@@ -11,7 +11,7 @@ import AppDatePicker from '@/components/common/AppDatePicker.vue';
 import { downloadCsv, type CsvCell } from '@/lib/csv';
 import ChartControls, { type ChartMeasure, type ChartSort } from '@/components/common/ChartControls.vue';
 
-type ReportTab = 'sales' | 'salespersons' | 'products' | 'customers';
+type ReportTab = 'sales' | 'salespersons' | 'products' | 'customers' | 'commissions';
 
 const router = useRouter();
 const route = useRoute();
@@ -59,6 +59,7 @@ const REPORT_TITLES: Record<ReportTab, { title: string; subtitle: string }> = {
   salespersons: { title: 'Sales by salesperson', subtitle: 'Orders and revenue per salesperson' },
   products: { title: 'Sales by product', subtitle: 'Units sold and revenue per product' },
   customers: { title: 'Sales by customer', subtitle: 'Orders and revenue per customer' },
+  commissions: { title: 'Commissions analysis', subtitle: 'Commission earned, achieved revenue and targets per salesperson' },
 };
 const reportTitle = computed(() => REPORT_TITLES[activeTab.value].title);
 const reportSubtitle = computed(() => REPORT_TITLES[activeTab.value].subtitle);
@@ -67,6 +68,7 @@ function determineActiveTab(): ReportTab {
   if (route.path.includes('salespersons')) return 'salespersons';
   if (route.path.includes('products')) return 'products';
   if (route.path.includes('customers')) return 'customers';
+  if (route.path.includes('commissions')) return 'commissions';
   return 'sales';
 }
 
@@ -118,6 +120,11 @@ const MEASURES: Record<ReportTab, ReportMeasure[]> = {
     { key: 'totalRevenue', label: 'Total spent', money: true, additive: true },
     { key: 'orderCount', label: 'Confirmed orders', money: false, additive: true },
     { key: 'quotationCount', label: 'Quotations', money: false, additive: true },
+  ],
+  commissions: [
+    { key: 'commission', label: 'Earned commission', money: true, additive: true },
+    { key: 'achieved', label: 'Achieved', money: true, additive: true },
+    { key: 'targetAmount', label: 'Target', money: true, additive: true },
   ],
 };
 const measureKey = ref('revenue');
@@ -438,6 +445,15 @@ const customerColumns: DataTableColumn[] = [
   { key: 'lastOrderDate', label: 'Last order', width: '140px' },
 ];
 
+const commissionColumns: DataTableColumn[] = [
+  { key: 'name', label: 'Salesperson', sortable: true },
+  { key: 'planCount', label: 'Plans / Periods', width: '140px', sortable: true },
+  { key: 'targetAmount', label: 'Total Target', width: '170px', sortable: true },
+  { key: 'achieved', label: 'Achieved', width: '170px', sortable: true },
+  { key: 'achievedRate', label: 'Avg Achievement', width: '140px', sortable: true },
+  { key: 'commission', label: 'Earned Commission', width: '180px', sortable: true },
+];
+
 /** The rows of the report table (every record of the current period and comparison, not just the page on screen) */
 function exportCsv() {
   const rows = tableSource.value;
@@ -461,6 +477,11 @@ function exportCsv() {
       file: 'sales-by-customer',
       head: ['Customer', 'Email', 'Phone', 'Quotations', 'Confirmed orders', 'Total spent', 'Last order'],
       row: (r) => [r.name, known(r.email), known(r.phone), r.quotationCount, r.orderCount, r.totalRevenue, r.lastOrderDate ? String(r.lastOrderDate).slice(0, 10) : ''],
+    },
+    commissions: {
+      file: 'commissions-analysis',
+      head: ['Salesperson', 'Periods', 'Target', 'Achieved', 'Avg Achievement %', 'Earned Commission'],
+      row: (r) => [r.name, r.planCount, r.targetAmount, r.achieved, r.achievedRate, r.commission],
     },
   };
   const sheet = sheets[activeTab.value];
@@ -511,6 +532,37 @@ async function loadTabData() {
   breakdownLoading.value = true;
   loadError.value = null;
   try {
+    if (activeTab.value === 'commissions') {
+      const reportRows = await salesApiService.getCommissionReport();
+      const filtered = reportRows.filter((r) => {
+        const dFrom = r.dateFrom.slice(0, 10);
+        const dTo = r.dateTo.slice(0, 10);
+        if (range.startDate && dTo < range.startDate) return false;
+        if (range.endDate && dFrom > range.endDate) return false;
+        return true;
+      });
+      const byPerson = new Map<string, { id: string; name: string; planCount: number; targetAmount: number; achieved: number; commission: number }>();
+      for (const r of filtered) {
+        const cur = byPerson.get(r.userId) ?? {
+          id: r.userId,
+          name: r.userName,
+          planCount: 0,
+          targetAmount: 0,
+          achieved: 0,
+          commission: 0,
+        };
+        cur.planCount += 1;
+        cur.targetAmount += r.targetAmount;
+        cur.achieved += r.achieved;
+        cur.commission += r.commission;
+        byPerson.set(r.userId, cur);
+      }
+      breakdownData.value = Array.from(byPerson.values()).map((x) => ({
+        ...x,
+        achievedRate: x.targetAmount > 0 ? Math.round(((x.achieved / x.targetAmount) * 100) * 10) / 10 : 0,
+      }));
+      return;
+    }
     const groupBy =
       activeTab.value === 'sales'
         ? 'sales'
@@ -537,7 +589,7 @@ function clearPeriod() {
   periodTo.value = '';
 }
 
-const canDrill = computed(() => activeTab.value !== 'products');
+const canDrill = computed(() => activeTab.value !== 'products' && activeTab.value !== 'commissions');
 
 /** Opens the confirmed orders behind a customer, a salesperson or a period (the products have no order filter) */
 function drillDown(row: any) {
@@ -1370,6 +1422,26 @@ watch([activeTab, selectedCompareIds, breakdownData], () => {
           <template #cell:lastOrderDate="{ item }">
             <span>{{ formatDate(item.lastOrderDate) }}</span>
           </template>
+        </DataTable>
+
+        <DataTable
+          v-else-if="activeTab === 'commissions'"
+          v-model:page="tablePage"
+          v-model:limit="tableLimit"
+          :columns="commissionColumns"
+          :rows="tableRows"
+          :total="filteredReportData.length"
+          :clickable-rows="false"
+          empty-icon="mdi-cash-check"
+          empty-title="No commission data"
+          empty-description="Approved commission plans and salesperson achievements will appear here."
+        >
+          <template #cell:name="{ item }"><span class="wp-strong">{{ item.name }}</span></template>
+          <template #cell:planCount="{ item }"><span class="wp-num">{{ item.planCount }}</span></template>
+          <template #cell:targetAmount="{ item }"><span class="wp-num">{{ formatIdr(item.targetAmount) }}</span></template>
+          <template #cell:achieved="{ item }"><span class="wp-num">{{ formatIdr(item.achieved) }}</span></template>
+          <template #cell:achievedRate="{ item }"><span class="wp-num">{{ item.achievedRate }}%</span></template>
+          <template #cell:commission="{ item }"><span class="wp-num wp-strong">{{ formatIdr(item.commission) }}</span></template>
         </DataTable>
       </section>
     </div>

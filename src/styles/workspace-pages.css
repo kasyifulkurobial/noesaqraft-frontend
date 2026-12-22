@@ -297,6 +297,7 @@ table.wp-table .wp-indent {
 .wp-page .link {
   font-weight: 600;
   color: var(--erp-primary-hover);
+  text-decoration: none;
   text-underline-offset: 3px;
 }
 

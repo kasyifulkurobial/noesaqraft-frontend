@@ -88,9 +88,9 @@ export interface CrmListResponse<T> {
   meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
-export type ActivityPlanResponsibleType = 'SALESPERSON' | 'OTHER';
+export type ActivityPlanResponsibleType = 'ON_DEMAND' | 'SALESPERSON' | 'OTHER';
 export type ActivityPlanDelayUnit = 'DAYS' | 'WEEKS' | 'MONTHS';
-export type ActivityPlanDelayFrom = 'PLAN_DATE' | 'PREVIOUS_ACTIVITY';
+export type ActivityPlanDelayFrom = 'PLAN_DATE' | 'PREVIOUS_ACTIVITY' | 'BEFORE_PLAN_DATE' | 'AFTER_PLAN_DATE';
 
 export interface CrmActivityPlanTemplate {
   id?: string;
@@ -104,17 +104,22 @@ export interface CrmActivityPlanTemplate {
   delayCount: number;
   delayUnit: ActivityPlanDelayUnit;
   delayFrom: ActivityPlanDelayFrom;
+  nextActivityIds?: string[];
 }
 
 export interface CrmActivityPlan {
   id: string;
+  companyId?: string;
+  companyName?: string | null;
   name: string;
+  resModel: string;
   isActive: boolean;
   templates: CrmActivityPlanTemplate[];
 }
 
 export interface CrmActivityPlanInput {
   name: string;
+  resModel?: string;
   isActive: boolean;
   templates: CrmActivityPlanTemplate[];
 }

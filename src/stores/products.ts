@@ -5,6 +5,7 @@ import type {
   ProductListItemDto,
   ProductDetailDto,
   ProductCategoryDto,
+  AvataxCategoryDto,
   CostingMethod,
   ValuationMode,
   PurchaseBillingPolicy,
@@ -98,6 +99,7 @@ export const useProductsStore = defineStore('products', () => {
   const products = ref<ProductListItemDto[]>([]);
   const currentProduct = ref<ProductDetailDto | null>(null);
   const categories = ref<ProductCategoryDto[]>([]);
+  const avataxCategories = ref<AvataxCategoryDto[]>([]);
   const uomCategories = ref<UomCategoryDto[]>([]);
   const uoms = ref<UomDto[]>([]);
 
@@ -273,10 +275,33 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
+  async function fetchAvataxCategories(): Promise<void> {
+    try {
+      avataxCategories.value = await productsApiService.getAvataxCategories();
+    } catch {
+      avataxCategories.value = [];
+    }
+  }
+
+  async function createAvataxCategory(payload: { code: string; description: string }): Promise<AvataxCategoryDto | null> {
+    isSaving.value = true;
+    error.value = null;
+    try {
+      const created = await productsApiService.createAvataxCategory(payload);
+      await fetchAvataxCategories();
+      return created;
+    } catch (err: any) {
+      error.value = err.message || 'Could not create the Avatax category';
+      return null;
+    } finally {
+      isSaving.value = false;
+    }
+  }
+
   /**
    * Create category
    */
-  async function createCategory(payload: { name: string; code?: string; parentId?: string; costingMethod?: CostingMethod; valuationMode?: ValuationMode }): Promise<ProductCategoryDto | null> {
+  async function createCategory(payload: { name: string; code?: string; parentId?: string; avataxCategoryId?: string | null; costingMethod?: CostingMethod; valuationMode?: ValuationMode }): Promise<ProductCategoryDto | null> {
     isSaving.value = true;
     try {
       const cat = await productsApiService.createCategory(payload);
@@ -293,7 +318,7 @@ export const useProductsStore = defineStore('products', () => {
   /**
    * Update category
    */
-  async function updateCategory(id: string, payload: { name?: string; code?: string | null; parentId?: string | null; costingMethod?: CostingMethod; valuationMode?: ValuationMode }): Promise<ProductCategoryDto | null> {
+  async function updateCategory(id: string, payload: { name?: string; code?: string | null; parentId?: string | null; avataxCategoryId?: string | null; costingMethod?: CostingMethod; valuationMode?: ValuationMode; isActive?: boolean }): Promise<ProductCategoryDto | null> {
     isSaving.value = true;
     try {
       const cat = await productsApiService.updateCategory(id, payload);
@@ -434,6 +459,7 @@ export const useProductsStore = defineStore('products', () => {
     products,
     currentProduct,
     categories,
+    avataxCategories,
     uomCategories,
     uoms,
     total,
@@ -453,6 +479,8 @@ export const useProductsStore = defineStore('products', () => {
     duplicateProduct,
     deleteProduct,
     fetchCategories,
+    fetchAvataxCategories,
+    createAvataxCategory,
     createCategory,
     updateCategory,
     deleteCategory,

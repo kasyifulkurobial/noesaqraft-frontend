@@ -1,77 +1,74 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { CORETAX_UNIT_CODES } from '@nusa-erp/core-manifest';
+import { CORETAX_UNIT_CODES, type UomDto } from '@nusa-erp/core-manifest';
 import { useProductsStore } from '@/stores/products';
-import { useWorkspaceStore } from '@/stores/workspace';
-import { useLeaveGuard } from '@/composables/useLeaveGuard';
-import { useTabBack, useTabNavigation } from '@/composables/useTabNavigation';
-import PageHeader from '@/components/common/PageHeader.vue';
+import { useAuthStore } from '@/stores/auth';
+import { useRecordForm } from '@/composables/useRecordForm';
+import { useRecordTitle } from '@/composables/useRecordTitle';
+import RecordHeader from '@/components/common/RecordHeader.vue';
+import RecordFormBody from '@/components/common/RecordFormBody.vue';
+import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
-import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
+
+const LIST_PATH = '/products/uom';
 
 const route = useRoute();
+const auth = useAuthStore();
 const productsStore = useProductsStore();
-const workspace = useWorkspaceStore();
-const open = useTabNavigation('products');
+const id = computed(() => route.params.id as string | undefined);
+const isEdit = computed(() => Boolean(id.value));
+const canManage = computed(() => auth.hasPermission('products.uom.manage'));
 
-const uomId = computed(() => route.params.id as string | undefined);
-const isEdit = computed(() => Boolean(uomId.value));
-
-const categoryId = ref('');
-const name = ref('');
-const symbol = ref('');
-const factor = ref('1.0');
-const precision = ref('0.001');
-const isBaseUnit = ref(false);
-const isActive = ref(true);
-/** DJP unit code for e-Faktur (Phase 17.3) */
-const coretaxUnitCode = ref<string | null>(null);
 const coretaxOptions = CORETAX_UNIT_CODES.map((u) => ({ code: u.code, title: `${u.code} — ${u.name}` }));
-const loadedName = ref('');
-const loading = ref(false);
-const notFound = ref(false);
-const error = ref<string | null>(null);
-const errors = ref<{ categoryId?: string; name?: string; symbol?: string; factor?: string }>({});
 
-const isDirty = ref(false);
-const discardOpen = ref(false);
-const leaveGuard = useLeaveGuard(isDirty, discardOpen);
+const form = ref({
+  categoryId: '',
+  name: '',
+  symbol: '',
+  conversionFactor: '1.0',
+  roundingPrecision: '0.001',
+  isBaseUnit: false,
+  isActive: true,
+  coretaxUnitCode: null as string | null,
+});
+
+const savedName = ref('');
+const loading = ref(true);
+const loadError = ref<string | null>(null);
+const showErrors = ref(false);
 
 const categoryOptions = computed(() => productsStore.uomCategories.map((c) => ({ id: c.id, title: c.name })));
 
-onMounted(async () => {
-  loading.value = true;
-  await Promise.all([productsStore.fetchUomCategories(), productsStore.fetchUoms()]);
-  if (isEdit.value) {
-    const u = productsStore.uoms.find((x) => x.id === uomId.value);
-    if (u) {
-      categoryId.value = u.categoryId;
-      name.value = u.name;
-      symbol.value = u.symbol;
-      factor.value = u.conversionFactor;
-      precision.value = u.roundingPrecision;
-      isBaseUnit.value = u.isBaseUnit;
-      isActive.value = u.isActive;
-      coretaxUnitCode.value = u.coretaxUnitCode;
-      loadedName.value = u.name;
-      workspace.updateTabTitle(`products:uom-edit:${u.id}`, `Edit ${u.name}`);
-    } else {
-      notFound.value = true;
-    }
-  } else {
-    categoryId.value = productsStore.uomCategories[0]?.id || '';
-  }
-  loading.value = false;
-  setTimeout(() => (isDirty.value = false));
+watch(
+  () => form.value.isBaseUnit,
+  (base) => {
+    if (base && !isEdit.value) form.value.conversionFactor = '1.0';
+  },
+);
+
+const errors = computed(() => {
+  const f = form.value;
+  const factorNum = parseFloat(f.conversionFactor);
+  return {
+    categoryId: !f.categoryId ? 'Select the unit category' : '',
+    name: !f.name.trim() ? 'Enter the unit name' : '',
+    symbol: !f.symbol.trim() ? 'Enter the unit symbol' : '',
+    conversionFactor: isNaN(factorNum) || factorNum <= 0 ? 'The conversion factor must be a number greater than zero' : '',
+  };
+});
+const shown = (key: keyof typeof errors.value) => (showErrors.value ? errors.value[key] : '');
+
+const recordForm = useRecordForm(form, {
+  listPath: LIST_PATH,
+  recordPath: (rid) => `${LIST_PATH}/${rid}/edit`,
+  canManage,
+  isEdit,
+  save,
 });
 
-watch([categoryId, name, symbol, factor, precision, isBaseUnit, isActive, coretaxUnitCode], () => (isDirty.value = true));
-
-// A base unit always has factor 1.0
-watch(isBaseUnit, (base) => {
-  if (base && !isEdit.value) factor.value = '1.0';
-});
+useRecordTitle(() => savedName.value, true);
 
 function onPositiveDecimalKeydown(e: KeyboardEvent) {
   if (['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Home', 'End', 'Enter'].includes(e.key)) return;
@@ -81,187 +78,226 @@ function onPositiveDecimalKeydown(e: KeyboardEvent) {
 
 const decimalOnly = (v: string) => (v ?? '').replace(/[^0-9.]/g, '');
 
-function back() {
-  open('/products/uom', 'Units of Measure', 'mdi-scale-balance', 'uom');
+function applyUom(u: UomDto) {
+  savedName.value = u.name;
+  form.value = {
+    categoryId: u.categoryId,
+    name: u.name,
+    symbol: u.symbol,
+    conversionFactor: u.conversionFactor,
+    roundingPrecision: u.roundingPrecision,
+    isBaseUnit: u.isBaseUnit,
+    isActive: u.isActive,
+    coretaxUnitCode: u.coretaxUnitCode,
+  };
 }
 
-// Discard returns where the form was opened from; otherwise to the unit list
-const tabBack = useTabBack();
-function leave() {
-  tabBack(back);
-}
+onMounted(async () => {
+  try {
+    await Promise.all([productsStore.fetchUomCategories(), productsStore.fetchUoms()]);
+    if (isEdit.value) {
+      const u = productsStore.uoms.find((x) => x.id === id.value);
+      if (!u) throw new Error('This unit was not found or was deleted.');
+      applyUom(u);
+      recordForm.markClean();
+    } else {
+      form.value.categoryId = productsStore.uomCategories[0]?.id || '';
+    }
+  } catch (err) {
+    loadError.value = err instanceof Error ? err.message : 'Could not load the unit';
+  } finally {
+    loading.value = false;
+  }
+});
 
 async function save() {
-  errors.value = {};
-  error.value = null;
-  if (!categoryId.value) errors.value.categoryId = 'Select the unit category';
-  if (!name.value.trim()) errors.value.name = 'Enter the unit name';
-  if (!symbol.value.trim()) errors.value.symbol = 'Enter the unit symbol';
-  const factorNum = parseFloat(factor.value);
-  if (isNaN(factorNum) || factorNum <= 0) errors.value.factor = 'The conversion factor must be a number greater than zero';
-  if (Object.keys(errors.value).length) return;
+  showErrors.value = true;
+  if (Object.values(errors.value).some(Boolean)) return;
 
-  const saved = isEdit.value
-    ? await productsStore.updateUom(uomId.value!, {
-        name: name.value.trim(),
-        symbol: symbol.value.trim(),
-        conversionFactor: isBaseUnit.value ? '1.0' : factor.value,
-        roundingPrecision: precision.value,
-        isActive: isBaseUnit.value ? true : isActive.value,
-        coretaxUnitCode: coretaxUnitCode.value,
-      })
-    : await productsStore.createUom({
-        categoryId: categoryId.value,
-        name: name.value.trim(),
-        symbol: symbol.value.trim(),
-        conversionFactor: factor.value,
-        roundingPrecision: precision.value,
-        isBaseUnit: isBaseUnit.value,
-        coretaxUnitCode: coretaxUnitCode.value,
-      });
-
-  if (!saved) {
-    error.value = productsStore.error || 'Could not save the unit';
-    return;
-  }
-  isDirty.value = false;
-  back();
+  const f = form.value;
+  await recordForm.commit(async () => {
+    const saved = isEdit.value
+      ? await productsStore.updateUom(id.value!, {
+          name: f.name.trim(),
+          symbol: f.symbol.trim(),
+          conversionFactor: f.isBaseUnit ? '1.0' : f.conversionFactor,
+          roundingPrecision: f.roundingPrecision,
+          isActive: f.isBaseUnit ? true : f.isActive,
+          coretaxUnitCode: f.coretaxUnitCode,
+        })
+      : await productsStore.createUom({
+          categoryId: f.categoryId,
+          name: f.name.trim(),
+          symbol: f.symbol.trim(),
+          conversionFactor: f.conversionFactor,
+          roundingPrecision: f.roundingPrecision,
+          isBaseUnit: f.isBaseUnit,
+          coretaxUnitCode: f.coretaxUnitCode,
+        });
+    if (!saved) throw new Error(productsStore.error || 'Could not save the unit');
+    applyUom(saved);
+    return { id: saved.id, title: saved.name };
+  });
 }
 
-function discard() {
-  if (isDirty.value) discardOpen.value = true;
-  else leave();
-}
-
-function confirmDiscard() {
-  if (leaveGuard.leave()) return;
-  isDirty.value = false;
-  discardOpen.value = false;
-  leave();
+async function eraseUom() {
+  if (!id.value) return;
+  const ok = await productsStore.deleteUom(id.value);
+  if (!ok) throw new Error(productsStore.error || 'Could not delete this unit');
 }
 </script>
 
 <template>
-  <div class="wp-page uom-form">
-    <PageHeader :title="isEdit ? `Edit unit ${loadedName}`.trim() : 'New unit'" subtitle="The conversion factor says how many base units one of this unit holds.">
-      <template #actions>
-        <v-btn variant="outlined" class="text-none" :disabled="productsStore.isSaving" @click="discard">Discard</v-btn>
-        <v-btn
-          color="primary"
-          variant="flat"
-          class="text-none"
-          prepend-icon="mdi-content-save-outline"
-          :loading="productsStore.isSaving"
-          :disabled="loading || notFound"
-          @click="save"
-        >
-          Save
-        </v-btn>
-      </template>
-    </PageHeader>
-
-    <v-alert v-if="notFound" type="error" variant="tonal" density="compact" class="mb-4">This unit was not found.</v-alert>
-    <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="error = null">{{ error }}</v-alert>
-
+  <div class="wp-page pa-4 pa-md-6">
     <LoadingState v-if="loading" :rows="4" :columns="2" />
-    <form v-else-if="!notFound" class="wp-card" @submit.prevent="save">
-      <section class="wp-doc-section">
-        <h2 class="wp-doc-section-title">Unit</h2>
-        <div class="wp-form-grid">
-          <v-select
-            v-model="categoryId"
-            :items="categoryOptions"
-            item-title="title"
-            item-value="id"
-            label="Unit category *"
-            :disabled="isEdit"
-            :hint="isEdit ? 'The category cannot be changed after the unit is created' : undefined"
-            :persistent-hint="isEdit"
-            :error-messages="errors.categoryId"
-          />
-          <v-text-field v-model="name" label="Unit name *" :error-messages="errors.name" />
-          <v-text-field v-model="symbol" label="Symbol *" hint="For example: dozen, ream" persistent-hint :error-messages="errors.symbol" />
-        </div>
-      </section>
+    <EmptyState
+      v-else-if="loadError"
+      icon="mdi-alert-circle-outline"
+      title="The unit could not be loaded"
+      :description="loadError"
+    />
 
-      <section class="wp-doc-section">
-        <h2 class="wp-doc-section-title">Conversion</h2>
-        <div class="wp-form-grid">
-          <v-text-field
-            :model-value="factor"
-            label="Factor to the base unit *"
-            inputmode="decimal"
-            :disabled="isEdit && isBaseUnit"
-            :hint="isEdit && isBaseUnit ? 'Base unit factor is always 1.0' : `1 ${symbol || 'unit'} = ${factor || 'X'} base units`"
-            persistent-hint
-            :error-messages="errors.factor"
-            @keydown="onPositiveDecimalKeydown"
-            @update:model-value="(v: string) => (factor = decimalOnly(v))"
-          />
-          <v-text-field
-            :model-value="precision"
-            label="Rounding precision"
-            inputmode="decimal"
-            @keydown="onPositiveDecimalKeydown"
-            @update:model-value="(v: string) => (precision = decimalOnly(v))"
-          />
-        </div>
-        <v-checkbox
-          v-if="!isEdit"
-          v-model="isBaseUnit"
-          label="Make this the base unit of the category"
-          hint="Each category has exactly one base unit, with a factor of 1.0."
-          persistent-hint
-          color="primary"
-          class="mt-2"
-        />
-        <v-switch
-          v-else-if="!isBaseUnit"
-          v-model="isActive"
-          label="Active unit of measure"
-          hint="Inactive units are hidden when creating new products"
-          persistent-hint
-          color="primary"
-          class="mt-2"
-        />
-      </section>
+    <template v-else>
+      <RecordHeader
+        :title="isEdit ? savedName : 'New unit of measure'"
+        :subtitle="isEdit ? undefined : 'The conversion factor says how many base units one of this unit holds.'"
+        :status="!form.isActive ? { label: 'Archived', color: 'var(--erp-text-secondary)', bg: 'var(--erp-surface-raised)' } : null"
+        :actions="recordForm.actions.value"
+      />
 
-      <section class="wp-doc-section">
-        <h2 class="wp-doc-section-title">e-Faktur</h2>
-        <div class="wp-form-grid">
-          <v-autocomplete
-            v-model="coretaxUnitCode"
-            :items="coretaxOptions"
-            item-title="title"
-            item-value="code"
-            label="Coretax unit code"
-            clearable
-            hint="Unit on the e-Faktur; without a code the invoice uses UM.0033 (Lainnya)"
-            persistent-hint
-          />
-        </div>
-      </section>
-    </form>
+      <v-alert
+        v-if="recordForm.error.value"
+        type="error"
+        variant="tonal"
+        density="compact"
+        class="mb-4"
+        closable
+        @click:close="recordForm.error.value = null"
+      >
+        {{ recordForm.error.value }}
+      </v-alert>
 
-    <ConfirmDialog
-      v-model="discardOpen"
-      title="Discard changes?"
-      message="Changes to this unit are not saved and will be lost."
-      confirm-text="Discard changes"
-      cancel-text="Keep editing"
-      color="error"
-      icon="mdi-alert-outline"
-      @confirm="confirmDiscard"
+      <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
+        <v-card variant="outlined" class="pa-4 pa-md-6">
+          <h2 class="wp-section-title">Unit details</h2>
+          <v-row>
+            <v-col cols="12" md="6">
+              <v-row>
+                <v-col cols="12">
+                  <v-text-field
+                    v-model="form.name"
+                    label="Unit name *"
+                    placeholder="e.g. Box of 12, Kilogram"
+                    variant="outlined"
+                    density="comfortable"
+                    hide-details="auto"
+                    :error-messages="shown('name')"
+                  />
+                </v-col>
+                <v-col cols="12">
+                  <v-text-field
+                    v-model="form.symbol"
+                    label="Symbol *"
+                    placeholder="e.g. box, kg, pcs"
+                    variant="outlined"
+                    density="comfortable"
+                    hide-details="auto"
+                    :error-messages="shown('symbol')"
+                  />
+                </v-col>
+                <v-col cols="12">
+                  <v-select
+                    v-model="form.categoryId"
+                    :items="categoryOptions"
+                    item-title="title"
+                    item-value="id"
+                    label="Unit category *"
+                    :disabled="isEdit"
+                    variant="outlined"
+                    density="comfortable"
+                    hide-details="auto"
+                    :error-messages="shown('categoryId')"
+                  />
+                </v-col>
+              </v-row>
+            </v-col>
+
+            <v-col cols="12" md="6">
+              <v-row>
+                <v-col cols="12">
+                  <v-text-field
+                    :model-value="form.conversionFactor"
+                    label="Factor to the base unit *"
+                    inputmode="decimal"
+                    :disabled="isEdit && form.isBaseUnit"
+                    :hint="isEdit && form.isBaseUnit ? 'Base unit factor is always 1.0' : `1 ${form.symbol || 'unit'} = ${form.conversionFactor || 'X'} base units`"
+                    persistent-hint
+                    variant="outlined"
+                    density="comfortable"
+                    hide-details="auto"
+                    :error-messages="shown('conversionFactor')"
+                    @keydown="onPositiveDecimalKeydown"
+                    @update:model-value="(v: string) => (form.conversionFactor = decimalOnly(v))"
+                  />
+                </v-col>
+                <v-col cols="12">
+                  <v-text-field
+                    :model-value="form.roundingPrecision"
+                    label="Rounding precision"
+                    inputmode="decimal"
+                    variant="outlined"
+                    density="comfortable"
+                    hide-details="auto"
+                    @keydown="onPositiveDecimalKeydown"
+                    @update:model-value="(v: string) => (form.roundingPrecision = decimalOnly(v))"
+                  />
+                </v-col>
+                <v-col cols="12">
+                  <v-autocomplete
+                    v-model="form.coretaxUnitCode"
+                    :items="coretaxOptions"
+                    item-title="title"
+                    item-value="code"
+                    label="Coretax unit code (e-Faktur)"
+                    clearable
+                    variant="outlined"
+                    density="comfortable"
+                    hide-details="auto"
+                  />
+                </v-col>
+                <v-col cols="12" class="py-1">
+                  <v-checkbox
+                    v-if="!isEdit"
+                    v-model="form.isBaseUnit"
+                    label="Make this the base unit of the category"
+                    color="primary"
+                    density="compact"
+                    hide-details
+                  />
+                  <v-switch
+                    v-else-if="!form.isBaseUnit"
+                    v-model="form.isActive"
+                    label="Active unit of measure"
+                    color="primary"
+                    density="comfortable"
+                    hide-details
+                  />
+                </v-col>
+              </v-row>
+            </v-col>
+          </v-row>
+        </v-card>
+      </RecordFormBody>
+    </template>
+
+    <RecordFormDialogs
+      v-model:discard-open="recordForm.discardOpen.value"
+      v-model:delete-open="recordForm.deleteOpen.value"
+      v-model:notice="recordForm.notice.value"
+      :deleting="recordForm.deleting.value"
+      :delete-message="`Delete unit '${savedName}'? Units referenced by products or documents cannot be deleted.`"
+      @confirm-discard="recordForm.confirmDiscard"
+      @confirm-delete="recordForm.erase(eraseUom)"
     />
   </div>
 </template>
-
-<style scoped>
-.uom-form {
-  padding: 20px var(--erp-page-pad);
-}
-
-.uom-form > * {
-  max-width: 880px;
-}
-</style>

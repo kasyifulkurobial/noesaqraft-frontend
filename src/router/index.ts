@@ -17,6 +17,16 @@ import QuotationTemplatesListView from '@/views/sales/QuotationTemplatesListView
 import QuotationTemplateFormView from '@/views/sales/QuotationTemplateFormView.vue';
 import DeliveryMethodsListView from '@/views/sales/DeliveryMethodsListView.vue';
 import DeliveryMethodFormView from '@/views/sales/DeliveryMethodFormView.vue';
+import ProductTagsListView from '@/views/sales/ProductTagsListView.vue';
+import ProductTagFormView from '@/views/sales/ProductTagFormView.vue';
+import ComboChoicesListView from '@/views/sales/ComboChoicesListView.vue';
+import ComboChoiceFormView from '@/views/sales/ComboChoiceFormView.vue';
+import HeadersFootersListView from '@/views/sales/HeadersFootersListView.vue';
+import HeaderFooterFormView from '@/views/sales/HeaderFooterFormView.vue';
+import PaymentProvidersListView from '@/views/sales/PaymentProvidersListView.vue';
+import PaymentProviderFormView from '@/views/sales/PaymentProviderFormView.vue';
+import PaymentMethodsListView from '@/views/sales/PaymentMethodsListView.vue';
+import PaymentMethodFormView from '@/views/sales/PaymentMethodFormView.vue';
 import CrmOverviewView from '@/views/crm/CrmOverviewView.vue';
 import ForecastView from '@/views/crm/reporting/ForecastView.vue';
 import PipelineAnalysisView from '@/views/crm/reporting/PipelineAnalysisView.vue';
@@ -142,6 +152,7 @@ import PosLoyaltyView from '@/views/pos/PosLoyaltyView.vue';
 import PosLoyaltyFormView from '@/views/pos/PosLoyaltyFormView.vue';
 import PosRegisterFormView from '@/views/pos/PosRegisterFormView.vue';
 import ProductAttributesView from '@/views/products/variants/ProductAttributesView.vue';
+import ProductAttributeFormView from '@/views/products/variants/ProductAttributeFormView.vue';
 import ProductTemplatesView from '@/views/products/variants/ProductTemplatesView.vue';
 import ProductTemplateFormView from '@/views/products/variants/ProductTemplateFormView.vue';
 import ProductTemplateDetailView from '@/views/products/variants/ProductTemplateDetailView.vue';
@@ -490,6 +501,96 @@ const router = createRouter({
       meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'delivery-method-detail', title: 'Delivery Method', icon: 'mdi-truck-delivery-outline' } },
     },
     {
+      path: '/sales/headers-footers',
+      name: 'sales-headers-footers',
+      component: HeadersFootersListView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-headers-footers', title: 'Headers / Footers', icon: 'mdi-page-layout-header-footer' } },
+    },
+    {
+      path: '/sales/headers-footers/new',
+      name: 'sales-header-footer-new',
+      component: HeaderFooterFormView,
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'header-footer-new', title: 'New Header / Footer', icon: 'mdi-page-layout-header-footer' } },
+    },
+    {
+      path: '/sales/headers-footers/:id',
+      name: 'sales-header-footer-detail',
+      component: HeaderFooterFormView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'header-footer-detail', title: 'Header / Footer', icon: 'mdi-page-layout-header-footer' } },
+    },
+    {
+      path: '/sales/payment-providers',
+      name: 'sales-payment-providers',
+      component: PaymentProvidersListView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-payment-providers', title: 'Payment Providers', icon: 'mdi-credit-card-settings-outline' } },
+    },
+    {
+      path: '/sales/payment-providers/new',
+      name: 'sales-payment-provider-new',
+      component: PaymentProviderFormView,
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'payment-provider-new', title: 'New Payment Provider', icon: 'mdi-credit-card-settings-outline' } },
+    },
+    {
+      path: '/sales/payment-providers/:id',
+      name: 'sales-payment-provider-detail',
+      component: PaymentProviderFormView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'payment-provider-detail', title: 'Payment Provider', icon: 'mdi-credit-card-settings-outline' } },
+    },
+    {
+      path: '/sales/payment-methods',
+      name: 'sales-payment-methods',
+      component: PaymentMethodsListView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-payment-methods', title: 'Payment Methods', icon: 'mdi-credit-card-multiple-outline' } },
+    },
+    {
+      path: '/sales/payment-methods/new',
+      name: 'sales-payment-method-new',
+      component: PaymentMethodFormView,
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'payment-method-new', title: 'New Payment Method', icon: 'mdi-credit-card-multiple-outline' } },
+    },
+    {
+      path: '/sales/payment-methods/:id',
+      name: 'sales-payment-method-detail',
+      component: PaymentMethodFormView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'payment-method-detail', title: 'Payment Method', icon: 'mdi-credit-card-multiple-outline' } },
+    },
+    {
+      path: '/sales/combo-choices',
+      name: 'sales-combo-choices',
+      component: ComboChoicesListView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-combo-choices', title: 'Combo Choices', icon: 'mdi-layers-triple-outline' } },
+    },
+    {
+      path: '/sales/combo-choices/new',
+      name: 'sales-combo-choice-new',
+      component: ComboChoiceFormView,
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'combo-choice-new', title: 'New Combo Choice', icon: 'mdi-layers-triple-outline' } },
+    },
+    {
+      path: '/sales/combo-choices/:id',
+      name: 'sales-combo-choice-detail',
+      component: ComboChoiceFormView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'combo-choice-detail', title: 'Combo Choice', icon: 'mdi-layers-triple-outline' } },
+    },
+    {
+      path: '/sales/product-tags',
+      name: 'sales-product-tags',
+      component: ProductTagsListView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-product-tags', title: 'Product Tags', icon: 'mdi-tag-text-outline' } },
+    },
+    {
+      path: '/sales/product-tags/new',
+      name: 'sales-product-tag-new',
+      component: ProductTagFormView,
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'product-tag-new', title: 'New Product Tag', icon: 'mdi-tag-text-outline' } },
+    },
+    {
+      path: '/sales/product-tags/:id',
+      name: 'sales-product-tag-detail',
+      component: ProductTagFormView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'product-tag-detail', title: 'Product Tag', icon: 'mdi-tag-text-outline' } },
+    },
+    {
       path: '/sales/customers',
       name: 'sales-customers',
       component: SalesCustomersListView,
@@ -512,6 +613,66 @@ const router = createRouter({
       name: 'sales-loyalty-program-detail',
       component: () => import('@/views/sales/LoyaltyProgramFormView.vue'),
       meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-loyalty-program-detail', title: 'Program', icon: 'mdi-ticket-percent-outline' } },
+    },
+    {
+      path: '/sales/gift-cards-ewallet',
+      name: 'sales-gift-cards-ewallet',
+      component: () => import('@/views/sales/GiftCardsEwalletListView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-gift-cards-ewallet', title: 'Gift cards & eWallet', icon: 'mdi-wallet-giftcard' } },
+    },
+    {
+      path: '/sales/gift-cards-ewallet/new',
+      name: 'sales-gift-card-new',
+      component: () => import('@/views/sales/GiftCardProgramFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-gift-card-new', title: 'New Gift Card / eWallet', icon: 'mdi-wallet-giftcard' } },
+    },
+    {
+      path: '/sales/gift-cards-ewallet/:id',
+      name: 'sales-gift-card-detail',
+      component: () => import('@/views/sales/GiftCardProgramFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-gift-card-detail', title: 'Gift Card / eWallet', icon: 'mdi-wallet-giftcard' } },
+    },
+    {
+      path: '/sales/commissions/my',
+      name: 'sales-commissions-my',
+      component: () => import('@/views/sales/CommissionsReportView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-commissions-my', title: 'My Commissions', icon: 'mdi-account-cash-outline' } },
+    },
+    {
+      path: '/sales/commissions/report',
+      name: 'sales-commissions-report',
+      component: () => import('@/views/sales/CommissionsReportView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-commissions-all', title: 'Commissions', icon: 'mdi-cash-multiple' } },
+    },
+    {
+      path: '/sales/commissions/achievements',
+      name: 'sales-commissions-achievements',
+      component: () => import('@/views/sales/CommissionAchievementsView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-commissions-achievements', title: 'Achievements', icon: 'mdi-trophy-outline' } },
+    },
+    {
+      path: '/sales/commissions/plans',
+      name: 'sales-commissions-plans',
+      component: () => import('@/views/sales/CommissionPlansListView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-commissions-plans', title: 'Commission Plans', icon: 'mdi-clipboard-text-outline' } },
+    },
+    {
+      path: '/sales/commissions/plans/new',
+      name: 'sales-commission-plan-new',
+      component: () => import('@/views/sales/CommissionPlanFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-commission-plan-new', title: 'New Commission Plan', icon: 'mdi-clipboard-text-outline' } },
+    },
+    {
+      path: '/sales/commissions/plans/:id',
+      name: 'sales-commission-plan-detail',
+      component: () => import('@/views/sales/CommissionPlanFormView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-commission-plan-detail', title: 'Commission Plan', icon: 'mdi-clipboard-text-outline' } },
+    },
+    {
+      path: '/sales/commissions/adjustments',
+      name: 'sales-commissions-adjustments',
+      component: () => import('@/views/sales/CommissionAdjustmentsView.vue'),
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-commissions-adjustments', title: 'Commission Adjustments', icon: 'mdi-tune-variant' } },
     },
     {
       path: '/sales/reports',
@@ -540,6 +701,12 @@ const router = createRouter({
       name: 'sales-reports-customers',
       component: SalesReportsView,
       meta: { moduleId: 'sales', permission: 'sales.reports.read', tab: { viewId: 'sales-report-customers', title: 'Sales Analysis By Customers', icon: 'mdi-account-group' } },
+    },
+    {
+      path: '/sales/reports/commissions',
+      name: 'sales-reports-commissions',
+      component: SalesReportsView,
+      meta: { moduleId: 'sales', permission: 'sales.reports.read', tab: { viewId: 'sales-report-commissions', title: 'Commissions Analysis', icon: 'mdi-cash-check' } },
     },
     {
       path: '/sales/teams',
@@ -1602,6 +1769,18 @@ const router = createRouter({
       component: ProductAttributesView,
       meta: { moduleId: 'products', permission: 'products.read', tab: { viewId: 'attributes', title: 'Variant Attributes', icon: 'mdi-format-list-checks' } },
     },
+    {
+      path: '/products/attributes/new',
+      name: 'products-attribute-new',
+      component: ProductAttributeFormView,
+      meta: { moduleId: 'products', permission: 'products.create', tab: { viewId: 'attribute-new', title: 'New Attribute', icon: 'mdi-format-list-checks' } },
+    },
+    {
+      path: '/products/attributes/:id',
+      name: 'products-attribute-detail',
+      component: ProductAttributeFormView,
+      meta: { moduleId: 'products', permission: 'products.read', tab: { viewId: 'attribute-detail', title: 'Attribute', icon: 'mdi-format-list-checks' } },
+    },
     { path: '/retail', redirect: '/retail/catalog' },
     { path: '/retail/templates', redirect: '/products/templates' },
     {
@@ -1915,6 +2094,24 @@ router.beforeEach(async (to) => {
   return true;
 });
 
+function resolveProductHostApp(
+  workspace: ReturnType<typeof useWorkspaceStore>,
+  moduleRegistry: ReturnType<typeof useModuleRegistryStore>,
+  preferredAppId?: string | null,
+): string {
+  if (preferredAppId && preferredAppId !== 'workspace' && preferredAppId !== 'products') {
+    return preferredAppId;
+  }
+  const activeApp = workspace.getActiveTab().appId;
+  if (activeApp && activeApp !== 'workspace' && activeApp !== 'products') {
+    return activeApp;
+  }
+  for (const candidate of ['sales', 'purchase', 'inventory', 'pos', 'manufacturing']) {
+    if (moduleRegistry.isModuleInstalled(candidate)) return candidate;
+  }
+  return 'workspace';
+}
+
 router.afterEach((to, from, failure) => {
   if (failure) return;
   try {
@@ -1926,7 +2123,10 @@ router.afterEach((to, from, failure) => {
     const switched = workspace.takeExpectedTab(to.fullPath);
     if (switched) {
       workspace.setActiveTab(switched.id);
-      const targetApp = routeModuleId || switched.appId;
+      const targetApp =
+        routeModuleId === 'products'
+          ? resolveProductHostApp(workspace, moduleRegistry, switched.appId)
+          : routeModuleId || switched.appId;
       switched.appId = targetApp;
       switched.moduleId = targetApp;
       moduleRegistry.setActiveModule(targetApp);
@@ -1939,8 +2139,13 @@ router.afterEach((to, from, failure) => {
     // In-page navigation already moved the active tab here (record, smart button, New/Edit), or a menu/tab switch
     // focused it: its app stays
     if (active.path === to.fullPath && to.path !== '/') {
-      // The app belongs to the tab: a quotation or contact opened from a CRM page stays in CRM (docs/ui-overhaul-design-system.md)
-      const targetApp = active.appId && active.appId !== 'workspace' ? active.appId : routeModuleId || active.appId;
+      // The app belongs to the tab: shared Product views or CRM records stay in the host app
+      const targetApp =
+        active.appId && active.appId !== 'workspace' && active.appId !== 'products'
+          ? active.appId
+          : routeModuleId === 'products'
+            ? resolveProductHostApp(workspace, moduleRegistry, active.appId)
+            : routeModuleId || active.appId;
       active.appId = targetApp;
       active.moduleId = targetApp;
       moduleRegistry.setActiveModule(targetApp);
@@ -1949,7 +2154,10 @@ router.afterEach((to, from, failure) => {
     // The same page with other query parameters (filters, view modes): the tab follows, no breadcrumb
     if (active.closable && from.matched.length && active.path.split('?')[0] === to.path) {
       workspace.replaceActivePath(to.fullPath);
-      const targetApp = routeModuleId || active.appId;
+      const targetApp =
+        routeModuleId === 'products'
+          ? resolveProductHostApp(workspace, moduleRegistry, active.appId)
+          : routeModuleId || active.appId;
       active.appId = targetApp;
       active.moduleId = targetApp;
       moduleRegistry.setActiveModule(targetApp);
@@ -1959,7 +2167,7 @@ router.afterEach((to, from, failure) => {
     // inside a page (router.push / router-link without a navigation helper) drills into the active tab like one
     const root = from.matched.length === 0 || to.path === '/';
     const workspaceStore = { openTab: (p: Parameters<typeof workspace.openTab>[0]) => workspace.openTab(p, { root }) };
-    syncRouteTab(to, workspaceStore, moduleRegistry);
+    syncRouteTab(to, workspaceStore, moduleRegistry, workspace);
     moduleRegistry.setActiveModule(workspace.getActiveTab().appId);
   } catch {
     // safe guard
@@ -1970,7 +2178,9 @@ function syncRouteTab(
   to: RouteLocationNormalized,
   workspaceStore: { openTab: (p: Parameters<ReturnType<typeof useWorkspaceStore>['openTab']>[0]) => unknown },
   moduleRegistry: ReturnType<typeof useModuleRegistryStore>,
+  workspace: ReturnType<typeof useWorkspaceStore>,
 ) {
+  const productHost = resolveProductHostApp(workspace, moduleRegistry);
   {
 
     if (to.name === 'workspace-home' || to.path === '/') {
@@ -2053,18 +2263,18 @@ function syncRouteTab(
         path: to.fullPath,
       });
     } else if (to.name === 'products-list') {
-      moduleRegistry.setActiveModule('products');
+      moduleRegistry.setActiveModule(productHost);
       workspaceStore.openTab({
-        moduleId: 'products',
+        moduleId: productHost,
         viewId: 'all',
         title: 'Products',
         icon: 'mdi-package-variant-closed',
         path: to.fullPath,
       });
     } else if (to.name === 'products-new') {
-      moduleRegistry.setActiveModule('products');
+      moduleRegistry.setActiveModule(productHost);
       workspaceStore.openTab({
-        moduleId: 'products',
+        moduleId: productHost,
         viewId: 'product-new',
         title: 'New Product',
         icon: 'mdi-plus-box-outline',
@@ -2073,9 +2283,9 @@ function syncRouteTab(
       });
     } else if (to.name === 'products-edit') {
       const id = (to.params.id as string) || '';
-      moduleRegistry.setActiveModule('products');
+      moduleRegistry.setActiveModule(productHost);
       workspaceStore.openTab({
-        moduleId: 'products',
+        moduleId: productHost,
         viewId: 'product-edit',
         recordId: id,
         title: 'Edit Product',
@@ -2084,18 +2294,18 @@ function syncRouteTab(
         closable: true,
       });
     } else if (to.name === 'products-categories') {
-      moduleRegistry.setActiveModule('products');
+      moduleRegistry.setActiveModule(productHost);
       workspaceStore.openTab({
-        moduleId: 'products',
+        moduleId: productHost,
         viewId: 'categories',
         title: 'Product Categories',
         icon: 'mdi-shape-outline',
         path: to.fullPath,
       });
     } else if (to.name === 'products-uom') {
-      moduleRegistry.setActiveModule('products');
+      moduleRegistry.setActiveModule(productHost);
       workspaceStore.openTab({
-        moduleId: 'products',
+        moduleId: productHost,
         viewId: 'uom',
         title: 'Units of Measure',
         icon: 'mdi-scale-balance',
@@ -2103,9 +2313,9 @@ function syncRouteTab(
       });
     } else if (to.name === 'products-detail') {
       const id = (to.params.id as string) || '';
-      moduleRegistry.setActiveModule('products');
+      moduleRegistry.setActiveModule(productHost);
       workspaceStore.openTab({
-        moduleId: 'products',
+        moduleId: productHost,
         viewId: 'product-detail',
         recordId: id,
         title: 'Product',
@@ -2383,9 +2593,10 @@ function syncRouteTab(
         closable: true,
       });
     } else if (to.meta.tab) {
-      // Declarative tabs (Inventory). Filtered list views get their own tab per filter.
+      // Declarative tabs (Inventory, shared Products, etc.). Filtered list views get their own tab per filter.
       const tab = to.meta.tab as { viewId: string; title: string; icon: string };
-      const moduleId = (to.meta.moduleId as string) || 'workspace';
+      const rawModuleId = (to.meta.moduleId as string) || 'workspace';
+      const moduleId = rawModuleId === 'products' ? productHost : rawModuleId;
       const query = new URLSearchParams(to.query as Record<string, string>).toString();
       moduleRegistry.setActiveModule(moduleId);
       workspaceStore.openTab({

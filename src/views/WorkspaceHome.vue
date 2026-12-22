@@ -97,7 +97,7 @@ const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'nu
 /** Installed modules the user can open (Enterprise modules only with an entitlement). */
 const apps = computed(() =>
   registry.modules.filter(
-    (m) => m.id !== 'workspace' && m.isInstalled && m.navigation.length > 0 && (m.edition !== 'enterprise' || license.hasModule(m.id)),
+    (m) => m.id !== 'workspace' && m.isApplication !== false && m.isInstalled && m.navigation.length > 0 && (m.edition !== 'enterprise' || license.hasModule(m.id)),
   ),
 );
 

@@ -7,8 +7,10 @@ import { useAuthStore } from '@/stores/auth';
 import { useRequest } from '@/composables/useRequest';
 import { useClientPage } from '@/composables/useClientPage';
 import { useRouteTab } from '@/composables/useRouteTab';
+import { exportRowsToCsv, useListBulkActions } from '@/composables/useListBulkActions';
 import PageHeader from '@/components/common/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
+import BulkSelectionBar from '@/components/common/BulkSelectionBar.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
 
 const route = useRoute();
@@ -23,11 +25,15 @@ const list = useRequest(() => commercialApi.listTags());
 onMounted(() => list.run());
 
 const search = ref('');
+const selected = ref<string[]>([]);
+const bulk = useListBulkActions();
+
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
   return (list.data.value ?? []).filter((t) => !q || t.name.toLowerCase().includes(q));
 });
 const { page, limit, rows, total } = useClientPage(filtered);
+const selectedRows = computed(() => (list.data.value ?? []).filter((t) => selected.value.includes(t.id)));
 
 const columns: DataTableColumn[] = [
   { key: 'name', label: 'Tag' },
@@ -35,6 +41,40 @@ const columns: DataTableColumn[] = [
 ];
 
 const openTag = (tag: TagDto) => openRoute(`${base}/${tag.id}`, tag.name);
+
+function exportSelected() {
+  exportRowsToCsv(
+    'tags.csv',
+    [
+      { label: 'Tag', value: (t) => t.name },
+      { label: 'Color', value: (t) => t.colorHex || '#1664C0' },
+    ],
+    selectedRows.value,
+  );
+}
+
+async function bulkDuplicate() {
+  await bulk.run(
+    selectedRows.value,
+    'Duplicated',
+    (t) => t.name,
+    (t) => commercialApi.createTag({ name: `${t.name} (Copy)`, colorHex: t.colorHex || undefined }),
+  );
+  selected.value = [];
+  await list.run();
+}
+
+async function bulkDelete() {
+  await bulk.run(
+    selectedRows.value,
+    'Deleted',
+    (t) => t.name,
+    (t) => commercialApi.deleteTag(t.id),
+  );
+  bulk.deleteDialogOpen.value = false;
+  selected.value = [];
+  await list.run();
+}
 </script>
 
 <template>
@@ -51,9 +91,25 @@ const openTag = (tag: TagDto) => openRoute(`${base}/${tag.id}`, tag.name);
 
     <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{ list.error.value }}</v-alert>
 
+    <BulkSelectionBar
+      v-model:delete-open="bulk.deleteDialogOpen.value"
+      :selected-count="selected.length"
+      :busy="bulk.busy.value"
+      :result="bulk.result.value"
+      :can-duplicate="canManage"
+      :can-delete="canManage"
+      @export="exportSelected"
+      @duplicate="bulkDuplicate"
+      @delete="bulkDelete"
+      @clear="selected = []"
+      @dismiss-result="bulk.dismiss"
+    />
+
     <DataTable
       v-model:page="page"
       v-model:limit="limit"
+      v-model:selected="selected"
+      selectable
       :columns="columns"
       :rows="rows"
       :loading="list.loading.value"

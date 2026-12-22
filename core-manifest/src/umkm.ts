@@ -9,10 +9,15 @@ import type { PageResult } from './accounting.js';
 // PRODUCT VARIANTS
 // -------------------------------------------------------------
 
+export type AttributeDisplayType = 'RADIO' | 'PILLS' | 'SELECT' | 'COLOR' | 'MULTI' | 'IMAGE';
+export type AttributeCreateVariant = 'ALWAYS' | 'DYNAMIC' | 'NO_VARIANT';
+
 export interface ProductAttributeValueDto {
   id: string;
   name: string;
   code: string;
+  isCustom?: boolean;
+  htmlColor?: string | null;
   sequence: number;
   priceExtra?: string;
 }
@@ -20,7 +25,10 @@ export interface ProductAttributeValueDto {
 export interface ProductAttributeDto {
   id: string;
   name: string;
+  displayType: AttributeDisplayType;
+  createVariant: AttributeCreateVariant;
   sequence: number;
+  isActive: boolean;
   values: ProductAttributeValueDto[];
 }
 
@@ -88,12 +96,18 @@ export interface UpdateTemplatePayload {
 
 export interface UpdateAttributePayload {
   name?: string;
+  displayType?: AttributeDisplayType;
+  createVariant?: AttributeCreateVariant;
   sequence?: number;
+  isActive?: boolean;
+  values?: Array<{ id?: string; name: string; code: string; isCustom?: boolean; htmlColor?: string | null; sequence?: number; priceExtra?: number }>;
 }
 
 export interface UpdateAttributeValuePayload {
   name?: string;
   code?: string;
+  isCustom?: boolean;
+  htmlColor?: string | null;
   sequence?: number;
   priceExtra?: number;
 }

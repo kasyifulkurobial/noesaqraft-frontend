@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/api-client';
 import type {
+  AvataxCategoryDto,
   ProductListItemDto,
   ProductDetailDto,
   ProductCategoryDto,
@@ -75,16 +76,24 @@ export const productsApiService = {
     return apiClient.get<ProductCategoryDto[]>('/product-categories');
   },
 
-  async createCategory(payload: { name: string; code?: string; parentId?: string; costingMethod?: CostingMethod; valuationMode?: ValuationMode }): Promise<ProductCategoryDto> {
+  async createCategory(payload: { name: string; code?: string; parentId?: string; avataxCategoryId?: string | null; costingMethod?: CostingMethod; valuationMode?: ValuationMode }): Promise<ProductCategoryDto> {
     return apiClient.post<ProductCategoryDto>('/product-categories', payload);
   },
 
-  async updateCategory(id: string, payload: { name?: string; code?: string | null; parentId?: string | null; costingMethod?: CostingMethod; valuationMode?: ValuationMode }): Promise<ProductCategoryDto> {
+  async updateCategory(id: string, payload: { name?: string; code?: string | null; parentId?: string | null; avataxCategoryId?: string | null; costingMethod?: CostingMethod; valuationMode?: ValuationMode; isActive?: boolean }): Promise<ProductCategoryDto> {
     return apiClient.patch<ProductCategoryDto>(`/product-categories/${id}`, payload);
   },
 
   async deleteCategory(id: string): Promise<{ success: boolean; message: string }> {
     return apiClient.delete(`/product-categories/${id}`);
+  },
+
+  async getAvataxCategories(): Promise<AvataxCategoryDto[]> {
+    return apiClient.get<AvataxCategoryDto[]>('/product-categories/avatax-categories');
+  },
+
+  async createAvataxCategory(payload: { code: string; description: string }): Promise<AvataxCategoryDto> {
+    return apiClient.post<AvataxCategoryDto>('/product-categories/avatax-categories', payload);
   },
 
   // UoM

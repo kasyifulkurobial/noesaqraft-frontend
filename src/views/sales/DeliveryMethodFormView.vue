@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import type {
-  CreateDeliveryCarrierInput,
-  DeliveryCarrierDto,
-  DeliveryRuleOperator,
-  DeliveryRuleVariable,
-  DeliveryType,
-  ProductListItemDto,
+import {
+  type CreateDeliveryCarrierInput,
+  type DeliveryCarrierDto,
+  type DeliveryRuleOperator,
+  type DeliveryRuleVariable,
+  type DeliveryType,
+  type ProductListItemDto,
+  type ProductTagDto,
 } from '@nusa-erp/core-manifest';
+import { COUNTRIES, getStatesForCountries } from '@/lib/geo';
 import { salesApiService } from '@/features/sales/api/sales.service';
 import { useAuthStore } from '@/stores/auth';
 import { useRecordForm } from '@/composables/useRecordForm';
@@ -75,6 +77,7 @@ const blankRule = (): EditableRule => ({
 
 const form = ref({
   name: '',
+  companyId: (auth.activeCompanyId ?? null) as string | null,
   sequence: 10 as number | null,
   isActive: true,
   deliveryType: 'FIXED' as DeliveryType,
@@ -88,7 +91,10 @@ const form = ref({
   amount: 0 as number | null,
   trackingUrl: '',
   countryCodes: [] as string[],
+  stateCodes: [] as string[],
   zipPrefixes: [] as string[],
+  mustHaveTagIds: [] as string[],
+  excludedTagIds: [] as string[],
   maxWeight: null as number | null,
   maxVolume: null as number | null,
   carrierDescription: '',
@@ -96,11 +102,39 @@ const form = ref({
 });
 
 const savedName = ref('');
-const companyName = ref(auth.activeCompany?.name ?? 'Active company');
+const productTags = ref<ProductTagDto[]>([]);
 const activeTab = ref<'pricing' | 'availability' | 'description'>('availability');
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 const showErrors = ref(false);
+
+const companyOptions = computed(() =>
+  auth.companies.map((c) => ({ id: c.companyId, name: c.companyName })),
+);
+
+const availableStates = computed(() => getStatesForCountries(form.value.countryCodes));
+
+watch(
+  () => form.value.countryCodes,
+  (codes) => {
+    const allowed = new Set(getStatesForCountries(codes).map((s) => s.code));
+    if (form.value.stateCodes.some((st) => !allowed.has(st))) {
+      form.value.stateCodes = form.value.stateCodes.filter((st) => allowed.has(st));
+    }
+  },
+  { deep: true },
+);
+
+watch(
+  () => form.value.deliveryType,
+  (next) => {
+    if (next === 'BASE_ON_RULE') {
+      activeTab.value = 'pricing';
+    } else if (activeTab.value === 'pricing') {
+      activeTab.value = 'availability';
+    }
+  },
+);
 
 const errors = computed(() => {
   const f = form.value;
@@ -115,17 +149,6 @@ const errors = computed(() => {
   };
 });
 const shown = (key: keyof typeof errors.value) => (showErrors.value ? errors.value[key] : '');
-
-watch(
-  () => form.value.deliveryType,
-  (next) => {
-    if (next === 'BASE_ON_RULE') {
-      activeTab.value = 'pricing';
-    } else if (activeTab.value === 'pricing') {
-      activeTab.value = 'availability';
-    }
-  },
-);
 
 const recordForm = useRecordForm(form, {
   listPath: LIST_PATH,
@@ -167,9 +190,9 @@ function applyProduct(product: ProductListItemDto | null) {
 
 function applyCarrier(carrier: DeliveryCarrierDto) {
   savedName.value = carrier.name;
-  companyName.value = carrier.companyName || auth.activeCompany?.name || 'Active company';
   form.value = {
     name: carrier.name,
+    companyId: carrier.companyId ?? null,
     sequence: carrier.sequence,
     isActive: carrier.isActive,
     deliveryType: carrier.deliveryType,
@@ -185,7 +208,10 @@ function applyCarrier(carrier: DeliveryCarrierDto) {
     amount: Math.round(Number(carrier.amount) || 0),
     trackingUrl: carrier.trackingUrl ?? '',
     countryCodes: [...(carrier.countryCodes ?? [])],
+    stateCodes: [...(carrier.stateCodes ?? [])],
     zipPrefixes: [...(carrier.zipPrefixes ?? [])],
+    mustHaveTagIds: [...(carrier.mustHaveTagIds ?? [])],
+    excludedTagIds: [...(carrier.excludedTagIds ?? [])],
     maxWeight: carrier.maxWeight !== null ? Number(carrier.maxWeight) : null,
     maxVolume: carrier.maxVolume !== null ? Number(carrier.maxVolume) : null,
     carrierDescription: carrier.carrierDescription ?? '',
@@ -204,8 +230,12 @@ function applyCarrier(carrier: DeliveryCarrierDto) {
 
 onMounted(async () => {
   try {
-    if (id.value) {
-      const carrier = await salesApiService.getDeliveryMethodById(id.value);
+    const [tags, carrier] = await Promise.all([
+      salesApiService.getProductTags().catch(() => [] as ProductTagDto[]),
+      id.value ? salesApiService.getDeliveryMethodById(id.value) : Promise.resolve(null),
+    ]);
+    productTags.value = tags;
+    if (carrier) {
       applyCarrier(carrier);
       recordForm.markClean();
     }
@@ -223,6 +253,7 @@ async function save() {
   const f = form.value;
   const payload: CreateDeliveryCarrierInput = {
     name: f.name.trim(),
+    companyId: f.companyId || null,
     sequence: f.sequence ?? 10,
     isActive: f.isActive,
     deliveryType: f.deliveryType,
@@ -235,7 +266,10 @@ async function save() {
     amount: f.deliveryType === 'FIXED' && f.freeOver ? Number(f.amount ?? 0) : 0,
     trackingUrl: f.trackingUrl.trim() || null,
     countryCodes: f.countryCodes,
+    stateCodes: f.stateCodes,
     zipPrefixes: f.zipPrefixes,
+    mustHaveTagIds: f.mustHaveTagIds,
+    excludedTagIds: f.excludedTagIds,
     maxWeight: f.maxWeight,
     maxVolume: f.maxVolume,
     carrierDescription: f.carrierDescription.trim() || null,
@@ -290,6 +324,7 @@ async function save() {
           <div class="pa-4 pa-md-6">
             <h2 class="wp-section-title">Carrier details</h2>
             <v-row>
+              <!-- Left column: Method identity, Provider, Company, Sequence, Active -->
               <v-col cols="12" md="6">
                 <v-row>
                   <v-col cols="12">
@@ -315,22 +350,17 @@ async function save() {
                     />
                   </v-col>
                   <v-col cols="12">
-                    <v-text-field
-                      :model-value="companyName"
+                    <v-select
+                      v-model="form.companyId"
+                      :items="companyOptions"
+                      item-title="name"
+                      item-value="id"
                       label="Company"
+                      placeholder="Visible to all"
+                      clearable
                       variant="outlined"
                       density="comfortable"
-                      readonly
-                      hide-details
-                    />
-                  </v-col>
-                  <v-col cols="12" class="py-1">
-                    <v-checkbox
-                      v-model="form.allowCashOnDelivery"
-                      label="Cash on Delivery"
-                      color="primary"
-                      density="compact"
-                      hide-details
+                      hide-details="auto"
                     />
                   </v-col>
                   <v-col cols="12">
@@ -353,6 +383,7 @@ async function save() {
                 </v-row>
               </v-col>
 
+              <!-- Right column: Rates, Delivery product, Tracking link, Checkboxes cleanly grouped below -->
               <v-col cols="12" md="6">
                 <v-row>
                   <template v-if="form.deliveryType === 'FIXED'">
@@ -365,30 +396,10 @@ async function save() {
                         hide-details="auto"
                       />
                     </v-col>
-                    <v-col cols="12">
-                      <div class="d-flex align-center flex-wrap ga-3">
-                        <v-checkbox
-                          v-model="form.freeOver"
-                          label="Free if order amount is above"
-                          color="primary"
-                          density="compact"
-                          hide-details
-                        />
-                        <div v-if="form.freeOver" style="width: 190px">
-                          <MoneyField
-                            v-model="form.amount"
-                            label="Threshold amount"
-                            variant="outlined"
-                            density="compact"
-                            hide-details="auto"
-                          />
-                        </div>
-                      </div>
-                    </v-col>
                   </template>
 
                   <template v-else>
-                    <v-col cols="12">
+                    <v-col cols="12" sm="6">
                       <NumberField
                         v-model="form.margin"
                         label="Margin on rate"
@@ -403,7 +414,7 @@ async function save() {
                         :error-messages="shown('margin')"
                       />
                     </v-col>
-                    <v-col cols="12">
+                    <v-col cols="12" sm="6">
                       <MoneyField
                         v-model="form.fixedMargin"
                         label="Additional margin"
@@ -438,6 +449,37 @@ async function save() {
                       :hint="recordForm.readonly.value ? undefined : 'Use <shipmenttrackingnumber> as placeholder for tracking URL'"
                       hide-details="auto"
                     />
+                  </v-col>
+
+                  <v-col cols="12" class="py-1">
+                    <v-checkbox
+                      v-model="form.allowCashOnDelivery"
+                      label="Cash on Delivery"
+                      color="primary"
+                      density="compact"
+                      hide-details
+                    />
+                  </v-col>
+
+                  <v-col v-if="form.deliveryType === 'FIXED'" cols="12" class="py-1">
+                    <div class="d-flex align-center flex-wrap ga-3">
+                      <v-checkbox
+                        v-model="form.freeOver"
+                        label="Free if order amount is above"
+                        color="primary"
+                        density="compact"
+                        hide-details
+                      />
+                      <div v-if="form.freeOver" style="width: 190px">
+                        <MoneyField
+                          v-model="form.amount"
+                          label="Threshold amount"
+                          variant="outlined"
+                          density="compact"
+                          hide-details="auto"
+                        />
+                      </div>
+                    </div>
                   </v-col>
                 </v-row>
               </v-col>
@@ -519,17 +561,37 @@ async function save() {
 
             <v-window-item value="availability">
               <p class="wp-muted mb-4">
-                Leave empty for universal availability, or restrict this method by destination and package size.
+                Filling this form allows you to make the shipping method available according to the content of the order or its destination.
               </p>
               <v-row>
                 <v-col cols="12" md="6">
                   <h3 class="wp-section-title">Destination</h3>
                   <v-row>
                     <v-col cols="12">
-                      <v-combobox
+                      <v-autocomplete
                         v-model="form.countryCodes"
-                        label="Countries (codes)"
-                        placeholder="Type country code e.g. ID, SG and press Enter"
+                        :items="COUNTRIES"
+                        item-title="name"
+                        item-value="code"
+                        label="Countries"
+                        placeholder="Select countries..."
+                        multiple
+                        chips
+                        closable-chips
+                        variant="outlined"
+                        density="comfortable"
+                        hide-details="auto"
+                      />
+                    </v-col>
+                    <v-col cols="12">
+                      <v-autocomplete
+                        v-model="form.stateCodes"
+                        :items="availableStates"
+                        item-title="name"
+                        item-value="code"
+                        label="States"
+                        :placeholder="form.countryCodes.length ? 'Select states/provinces...' : 'Please select a country first'"
+                        :disabled="form.countryCodes.length === 0"
                         multiple
                         chips
                         closable-chips
@@ -543,6 +605,7 @@ async function save() {
                         v-model="form.zipPrefixes"
                         label="Zip prefixes"
                         placeholder="Type postal prefix e.g. 10, 40 and press Enter"
+                        :disabled="form.countryCodes.length === 0"
                         multiple
                         chips
                         closable-chips
@@ -555,7 +618,7 @@ async function save() {
                 </v-col>
 
                 <v-col cols="12" md="6">
-                  <h3 class="wp-section-title">Content limits</h3>
+                  <h3 class="wp-section-title">Content</h3>
                   <v-row>
                     <v-col cols="12">
                       <NumberField
@@ -578,6 +641,38 @@ async function save() {
                         nullable
                         :min="0"
                         :decimals="3"
+                        variant="outlined"
+                        density="comfortable"
+                        hide-details="auto"
+                      />
+                    </v-col>
+                    <v-col cols="12">
+                      <v-autocomplete
+                        v-model="form.mustHaveTagIds"
+                        :items="productTags"
+                        item-title="name"
+                        item-value="id"
+                        label="Must have tags"
+                        placeholder="Select required product tags..."
+                        multiple
+                        chips
+                        closable-chips
+                        variant="outlined"
+                        density="comfortable"
+                        hide-details="auto"
+                      />
+                    </v-col>
+                    <v-col cols="12">
+                      <v-autocomplete
+                        v-model="form.excludedTagIds"
+                        :items="productTags"
+                        item-title="name"
+                        item-value="id"
+                        label="Excluded tags"
+                        placeholder="Select excluded product tags..."
+                        multiple
+                        chips
+                        closable-chips
                         variant="outlined"
                         density="comfortable"
                         hide-details="auto"
