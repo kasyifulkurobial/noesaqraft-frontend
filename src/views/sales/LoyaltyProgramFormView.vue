@@ -201,7 +201,7 @@ async function save() {
                 />
               </v-col>
               <v-col cols="12" md="6">
-                <v-select v-model="form.programType" :items="typeItems" label="Program type *" variant="outlined" density="comfortable" hide-details="auto" />
+                <v-autocomplete v-model="form.programType" :items="typeItems" label="Program type *" variant="outlined" density="comfortable" hide-details="auto" />
               </v-col>
               <v-col v-if="form.programType !== 'LOYALTY_CARD'" cols="12" md="6">
                 <v-text-field
@@ -234,7 +234,7 @@ async function save() {
             <v-window-item value="reward">
               <v-row dense class="form-grid">
                 <v-col cols="12" md="4">
-                  <v-select v-model="form.rewardType" :items="rewardItems" label="Reward type *" variant="outlined" density="comfortable" />
+                  <v-autocomplete v-model="form.rewardType" :items="rewardItems" label="Reward type *" variant="outlined" density="comfortable" />
                 </v-col>
                 <v-col cols="12" md="4">
                   <MoneyField

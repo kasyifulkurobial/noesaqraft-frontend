@@ -62,8 +62,8 @@ const openItem = (x: RetailCatalogItemDto) => open(`/products/${x.productId}`, x
     <section class="wp-card mb-4" aria-label="Catalog filters">
       <div class="wp-toolbar">
         <div class="wp-grow"><SearchField v-model="search" placeholder="Search name/SKU, or scan a barcode and press Enter" @submit="onScan" /></div>
-        <v-select v-model="templateId" :items="templates.map((t) => ({ value: t.id, title: t.name }))" label="Template" clearable density="compact" variant="outlined" hide-details />
-        <v-select v-model="registerId" :items="registers.map((r) => ({ value: r.id, title: r.name }))" label="Prices for register" clearable density="compact" variant="outlined" hide-details />
+        <v-autocomplete v-model="templateId" :items="templates.map((t) => ({ value: t.id, title: t.name }))" label="Template" clearable density="compact" variant="outlined" hide-details />
+        <v-autocomplete v-model="registerId" :items="registers.map((r) => ({ value: r.id, title: r.name }))" label="Prices for register" clearable density="compact" variant="outlined" hide-details />
       </div>
       <p v-if="scanError" class="wp-negative mt-2 mb-0">{{ scanError }}</p>
     </section>

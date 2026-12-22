@@ -61,6 +61,14 @@ export interface CreateProductPayload {
   useTimeDays?: number | null;
   removalTimeDays?: number | null;
   alertTimeDays?: number | null;
+  avataxCategoryId?: string | null;
+  invoiceMailTemplateId?: string | null;
+  isFavorite?: boolean;
+  quotationDescription?: string | null;
+  saleWarning?: string | null;
+  optionalProductIds?: string[];
+  comboIds?: string[];
+  tagIds?: string[];
 }
 
 export interface UpdateProductPayload {
@@ -93,6 +101,14 @@ export interface UpdateProductPayload {
   useTimeDays?: number | null;
   removalTimeDays?: number | null;
   alertTimeDays?: number | null;
+  avataxCategoryId?: string | null;
+  invoiceMailTemplateId?: string | null;
+  isFavorite?: boolean;
+  quotationDescription?: string | null;
+  saleWarning?: string | null;
+  optionalProductIds?: string[];
+  comboIds?: string[];
+  tagIds?: string[];
 }
 
 export const useProductsStore = defineStore('products', () => {

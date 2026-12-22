@@ -206,7 +206,7 @@ async function eraseUom() {
                   />
                 </v-col>
                 <v-col cols="12">
-                  <v-select
+                  <v-autocomplete
                     v-model="form.categoryId"
                     :items="categoryOptions"
                     item-title="title"

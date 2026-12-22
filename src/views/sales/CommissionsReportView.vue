@@ -127,7 +127,7 @@ function exportSelected() {
     </v-row>
 
     <div class="d-flex flex-wrap align-center justify-end gap-3 mb-4">
-      <v-select
+      <v-autocomplete
         v-model="planFilter"
         :items="planItems"
         item-title="name"

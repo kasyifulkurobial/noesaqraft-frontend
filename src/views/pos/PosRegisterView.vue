@@ -33,7 +33,7 @@ interface CartLine {
   productId: string;
   name: string;
   sku: string | null;
-  productType: 'GOODS' | 'SERVICE';
+  productType: 'GOODS' | 'SERVICE' | 'COMBO';
   uomName: string;
   unitPrice: string;
   available: string | null;

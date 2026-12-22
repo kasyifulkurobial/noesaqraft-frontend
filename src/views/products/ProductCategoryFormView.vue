@@ -276,7 +276,7 @@ async function eraseCategory() {
               <v-window-item value="valuation">
                 <v-row>
                   <v-col cols="12" md="6">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.costingMethod"
                       :items="costingMethodOptions"
                       item-title="title"
@@ -288,7 +288,7 @@ async function eraseCategory() {
                     />
                   </v-col>
                   <v-col cols="12" md="6">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.valuationMode"
                       :items="valuationModeOptions"
                       item-title="title"

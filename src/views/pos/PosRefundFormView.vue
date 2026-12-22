@@ -16,7 +16,7 @@ import { formatIdr, formatQty } from '@/features/pos/pos.meta';
 interface ReturnLine {
   orderLineId: string;
   name: string;
-  productType: 'GOODS' | 'SERVICE';
+  productType: 'GOODS' | 'SERVICE' | 'COMBO';
   uomName: string;
   remaining: number;
   /** Paid per unit (untaxed + PPN, after discount), for the preview only. */

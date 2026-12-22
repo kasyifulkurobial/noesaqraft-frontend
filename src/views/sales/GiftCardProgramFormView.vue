@@ -342,7 +342,7 @@ const cardColumns: DataTableColumn[] = [
                     />
                   </v-col>
                   <v-col cols="12">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.mailTemplateId"
                       :items="mailTemplates"
                       item-title="name"

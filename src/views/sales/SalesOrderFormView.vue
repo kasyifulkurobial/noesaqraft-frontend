@@ -1027,7 +1027,7 @@ function openCustomerContact(id: string | null) {
                   density="comfortable"
                   hide-details="auto"
                 />
-                <v-select
+                <v-autocomplete
                   v-model="tagIds"
                   :items="availableTags"
                   item-title="name"
@@ -1051,7 +1051,7 @@ function openCustomerContact(id: string | null) {
                       {{ item.raw.name }}
                     </v-chip>
                   </template>
-                </v-select>
+                </v-autocomplete>
               </div>
             </section>
 

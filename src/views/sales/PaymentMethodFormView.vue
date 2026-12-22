@@ -264,7 +264,7 @@ async function save() {
               <v-col cols="12" md="6">
                 <v-row>
                   <v-col cols="12">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.primaryMethodId"
                       :items="primaryCandidates"
                       item-title="name"
@@ -447,7 +447,7 @@ async function save() {
                   <h3 class="wp-section-title">Transaction operations</h3>
                   <v-row>
                     <v-col cols="12">
-                      <v-select
+                      <v-autocomplete
                         v-model="form.supportManualCapture"
                         :items="MANUAL_CAPTURE_OPTIONS"
                         label="Manual capture supported"
@@ -457,7 +457,7 @@ async function save() {
                       />
                     </v-col>
                     <v-col cols="12">
-                      <v-select
+                      <v-autocomplete
                         v-model="form.supportRefund"
                         :items="REFUND_OPTIONS"
                         label="Refund supported"

@@ -273,7 +273,7 @@ async function save() {
               />
             </v-col>
             <v-col cols="12" md="3">
-              <v-select
+              <v-autocomplete
                 v-model="form.resModel"
                 :items="MODEL_OPTIONS"
                 label="Model"
@@ -304,7 +304,7 @@ async function save() {
               <h2 class="wp-section-title">Activity settings</h2>
               <v-row>
                 <v-col cols="12">
-                  <v-select
+                  <v-autocomplete
                     v-model="form.category"
                     :items="ACTION_OPTIONS"
                     label="Action"
@@ -314,7 +314,7 @@ async function save() {
                   />
                 </v-col>
                 <v-col cols="12">
-                  <v-select
+                  <v-autocomplete
                     v-model="form.defaultUserId"
                     :items="users"
                     item-title="fullName"
@@ -338,7 +338,7 @@ async function save() {
                   />
                 </v-col>
                 <v-col cols="12" md="6">
-                  <v-select
+                  <v-autocomplete
                     v-model="form.decorationType"
                     :items="DECORATION_OPTIONS"
                     label="Decoration Type"
@@ -366,7 +366,7 @@ async function save() {
                       />
                     </div>
                     <div style="width: 120px">
-                      <v-select
+                      <v-autocomplete
                         v-model="form.delayUnit"
                         :items="DELAY_UNIT_OPTIONS"
                         variant="outlined"
@@ -375,7 +375,7 @@ async function save() {
                       />
                     </div>
                     <div class="flex-grow-1" style="min-width: 210px">
-                      <v-select
+                      <v-autocomplete
                         v-model="form.delayFrom"
                         :items="DELAY_FROM_OPTIONS"
                         variant="outlined"
@@ -392,7 +392,7 @@ async function save() {
               <h2 class="wp-section-title">Next activity &amp; details</h2>
               <v-row>
                 <v-col cols="12">
-                  <v-select
+                  <v-autocomplete
                     v-model="form.chainingType"
                     :items="CHAINING_OPTIONS"
                     label="Chaining Type"
@@ -418,7 +418,7 @@ async function save() {
                   />
                 </v-col>
                 <v-col v-else cols="12">
-                  <v-select
+                  <v-autocomplete
                     v-model="form.nextActivityTypeId"
                     :items="nextTypeChoices"
                     item-title="name"

@@ -340,7 +340,7 @@ async function save() {
                     />
                   </v-col>
                   <v-col v-if="form.userType === 'TEAM'" cols="12">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.teamId"
                       :items="teams"
                       item-title="name"
@@ -378,7 +378,7 @@ async function save() {
                     <AppDatePicker v-model="form.dateTo" label="Effective To *" />
                   </v-col>
                   <v-col cols="12" sm="6">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.periodicity"
                       :items="periodicityOptions"
                       item-title="title"
@@ -498,7 +498,7 @@ async function save() {
                 <tbody>
                   <tr v-for="(ach, idx) in form.achievements" :key="idx">
                     <td>
-                      <v-select
+                      <v-autocomplete
                         v-model="ach.achievementType"
                         :items="achievementTypeOptions"
                         item-title="title"
@@ -522,7 +522,7 @@ async function save() {
                       />
                     </td>
                     <td>
-                      <v-select
+                      <v-autocomplete
                         v-model="ach.productCategoryId"
                         :items="categories"
                         item-title="name"
@@ -563,7 +563,7 @@ async function save() {
                 <tbody>
                   <tr v-for="(u, idx) in form.users" :key="idx">
                     <td>
-                      <v-select
+                      <v-autocomplete
                         v-model="u.userId"
                         :items="users"
                         item-title="fullName"

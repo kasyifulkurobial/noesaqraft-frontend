@@ -10,10 +10,12 @@ const props = withDefaults(
     productId: string;
     baseUomSymbol?: string;
     readonly?: boolean;
+    compact?: boolean;
   }>(),
   {
     baseUomSymbol: 'pcs',
     readonly: false,
+    compact: false,
   },
 );
 
@@ -150,26 +152,47 @@ watch(() => props.productId, loadPackagings);
 </script>
 
 <template>
-  <section class="wp-doc-section">
-    <div class="d-flex align-center justify-space-between mb-3">
-      <div>
-        <h2 class="wp-doc-section-title mb-0">Product Packagings</h2>
-        <div class="text-caption text-medium-emphasis">
-          Define packaging tiers (Box, Pack, Carton, Pallet) and packaging barcodes for fast scanning.
-        </div>
+  <section :class="compact ? 'mb-4' : 'wp-doc-section'">
+    <template v-if="compact">
+      <div class="d-flex align-center justify-space-between mb-2">
+        <span class="text-body-2 font-weight-medium text-medium-emphasis">Packagings</span>
+        <v-btn
+          v-if="!readonly"
+          size="x-small"
+          color="primary"
+          variant="text"
+          class="text-none"
+          prepend-icon="mdi-plus"
+          @click="openAddModal"
+        >
+          Add packaging
+        </v-btn>
       </div>
-      <v-btn
-        v-if="!readonly"
-        size="small"
-        color="primary"
-        variant="tonal"
-        class="text-none"
-        prepend-icon="mdi-package-variant-plus"
-        @click="openAddModal"
-      >
-        Add packaging
-      </v-btn>
-    </div>
+      <div v-if="!loading && packagings.length === 0" class="text-body-2 text-medium-emphasis py-1">
+        None ({{ baseUomSymbol }})
+      </div>
+    </template>
+    <template v-else>
+      <div class="d-flex align-center justify-space-between mb-3">
+        <div>
+          <h2 class="wp-doc-section-title mb-0">Product Packagings</h2>
+          <div class="text-caption text-medium-emphasis">
+            Define packaging tiers (Box, Pack, Carton, Pallet) and packaging barcodes for fast scanning.
+          </div>
+        </div>
+        <v-btn
+          v-if="!readonly"
+          size="small"
+          color="primary"
+          variant="tonal"
+          class="text-none"
+          prepend-icon="mdi-package-variant-plus"
+          @click="openAddModal"
+        >
+          Add packaging
+        </v-btn>
+      </div>
+    </template>
 
     <v-alert
       v-if="error"
@@ -184,7 +207,7 @@ watch(() => props.productId, loadPackagings);
     </v-alert>
 
     <div
-      v-if="!loading && packagings.length === 0"
+      v-if="!compact && !loading && packagings.length === 0"
       class="empty-packaging pa-6 text-center text-medium-emphasis"
     >
       <v-icon icon="mdi-package-variant-closed" size="36" class="mb-2" />

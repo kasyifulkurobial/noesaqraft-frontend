@@ -187,7 +187,7 @@ async function save() {
                     />
                   </v-col>
                   <v-col cols="12">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.documentType"
                       :items="TYPE_OPTIONS"
                       label="Document type *"
@@ -250,7 +250,7 @@ async function save() {
                     />
                   </v-col>
                   <v-col cols="12">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.companyId"
                       :items="companyOptions"
                       item-title="name"

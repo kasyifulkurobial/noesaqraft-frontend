@@ -728,7 +728,7 @@ function setText(index: number, text: string) {
 
               <td class="col-uom">
                 <span v-if="readonly">{{ line.uomNameSnapshot || '—' }}</span>
-                <v-select
+                <v-autocomplete
                   v-else
                   :model-value="line.uomId || null"
                   :items="uomOptions"
@@ -743,7 +743,7 @@ function setText(index: number, text: string) {
                   <template #item="{ props: itemProps, item }">
                     <v-list-item v-bind="itemProps" :title="item.raw.name" :subtitle="item.raw.symbol" />
                   </template>
-                </v-select>
+                </v-autocomplete>
               </td>
 
               <td class="col-price">

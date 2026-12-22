@@ -169,7 +169,7 @@ async function save() {
                     />
                   </v-col>
                   <v-col cols="6">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.billingPeriodUnit"
                       label="Billing unit *"
                       :items="unitOptions"

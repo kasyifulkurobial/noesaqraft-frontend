@@ -763,6 +763,24 @@ const router = createRouter({
       component: () => import('@/views/activities/ActivityTypeFormView.vue'),
       meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-activity-type-detail', title: 'Activity Type', icon: 'mdi-format-list-checks' } },
     },
+    {
+      path: '/sales/price-lists',
+      name: 'sales-price-lists',
+      component: PriceListsView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-price-lists', title: 'Pricelists', icon: 'mdi-tag-multiple-outline' } },
+    },
+    {
+      path: '/sales/price-lists/new',
+      name: 'sales-price-list-new',
+      component: PriceListFormView,
+      meta: { moduleId: 'sales', permission: 'sales.manage', tab: { viewId: 'sales-price-list-new', title: 'New Pricelist', icon: 'mdi-plus-box-outline' } },
+    },
+    {
+      path: '/sales/price-lists/:id',
+      name: 'sales-price-list',
+      component: PriceListFormView,
+      meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-price-list', title: 'Pricelist', icon: 'mdi-tag-multiple-outline' } },
+    },
     // Inventory Module Routes (Phase 10). `meta.tab` drives the generic workspace-tab branch in afterEach.
     { path: '/inventory', redirect: '/inventory/overview' },
     { path: '/inventory/stock', redirect: '/inventory/products' },

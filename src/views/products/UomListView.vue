@@ -264,7 +264,7 @@ onMounted(async () => {
       <p class="text-body-2 text-medium-emphasis mb-4">Calculated with the same decimal engine the server uses for documents.</p>
       <v-row>
         <v-col cols="12" sm="6" md="3">
-          <v-select
+          <v-autocomplete
             v-model="calcCategoryId"
             :items="calcCategories"
             item-title="title"
@@ -290,7 +290,7 @@ onMounted(async () => {
           />
         </v-col>
         <v-col cols="12" sm="6" md="3">
-          <v-select
+          <v-autocomplete
             v-model="calcFromUomId"
             :items="calculatorUoms"
             item-title="title"
@@ -302,7 +302,7 @@ onMounted(async () => {
           />
         </v-col>
         <v-col cols="12" sm="6" md="3">
-          <v-select
+          <v-autocomplete
             v-model="calcToUomId"
             :items="calculatorUoms"
             item-title="title"

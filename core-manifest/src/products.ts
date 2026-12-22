@@ -3,7 +3,7 @@
  * Shared between backend API core and frontend applications.
  */
 
-export type ProductType = 'GOODS' | 'SERVICE';
+export type ProductType = 'GOODS' | 'SERVICE' | 'COMBO';
 export type CostingMethod = 'AVCO' | 'FIFO' | 'STANDARD';
 export type ValuationMode = 'AUTOMATED' | 'MANUAL';
 export type PurchaseBillingPolicy = 'ORDERED' | 'RECEIVED';
@@ -117,6 +117,16 @@ export interface ProductListItemDto {
   /** Default PPN codes for new document lines (Phase 17.2) */
   saleTaxCodeId: string | null;
   purchaseTaxCodeId: string | null;
+  avataxCategoryId?: string | null;
+  invoiceMailTemplateId?: string | null;
+  templateId?: string | null;
+  isFavorite?: boolean;
+  quotationDescription?: string | null;
+  saleWarning?: string | null;
+  optionalProductIds?: string[];
+  comboIds?: string[];
+  tagIds?: string[];
+  tags?: Array<{ id: string; name: string; color: string }>;
   currencyCode: string;
   canBeSold: boolean;
   canBePurchased: boolean;
@@ -128,10 +138,13 @@ export interface ProductListItemDto {
 export interface ProductDetailDto extends ProductListItemDto {
   category?: ProductCategoryDto | null;
   categoryBreadcrumb?: string | null;
+  avataxCategory?: AvataxCategoryDto | null;
+  invoiceMailTemplateName?: string | null;
   baseUom?: UomDto | null;
   purchaseUom?: UomDto | null;
   saleTaxCodeName?: string | null;
   purchaseTaxCodeName?: string | null;
+  variantValues?: Array<{ attributeId: string; attributeName: string; valueId: string; valueName: string; htmlColor?: string | null }>;
   createdById: string | null;
   updatedById: string | null;
 }

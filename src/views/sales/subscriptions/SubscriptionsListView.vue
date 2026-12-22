@@ -442,7 +442,7 @@ onMounted(loadData);
           </p>
 
           <v-alert v-if="closeError" type="error" variant="tonal" density="compact" class="mb-3">{{ closeError }}</v-alert>
-          <v-select
+          <v-autocomplete
             v-model="selectedCloseReasonId"
             label="Close Reason *"
             :items="closeReasons"

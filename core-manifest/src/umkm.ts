@@ -30,6 +30,7 @@ export interface ProductAttributeDto {
   sequence: number;
   isActive: boolean;
   values: ProductAttributeValueDto[];
+  selectedValueIds?: string[];
 }
 
 export interface VariantDto {
@@ -39,7 +40,7 @@ export interface VariantDto {
   barcode: string | null;
   isActive: boolean;
   salePrice: string;
-  values: Array<{ attributeId: string; attributeName: string; valueId: string; valueName: string }>;
+  values: Array<{ attributeId: string; attributeName: string; valueId: string; valueName: string; htmlColor?: string | null }>;
   /** Base-unit on-hand across internal locations; null when Inventory is not installed or for services. */
   onHand: string | null;
 }
@@ -48,7 +49,7 @@ export interface ProductTemplateListItemDto {
   id: string;
   name: string;
   skuPrefix: string;
-  productType: 'GOODS' | 'SERVICE';
+  productType: 'GOODS' | 'SERVICE' | 'COMBO';
   categoryName: string | null;
   salePrice: string;
   isActive: boolean;
@@ -64,6 +65,24 @@ export interface ProductTemplateDetailDto extends ProductTemplateListItemDto {
   purchasePolicy?: 'ORDERED' | 'RECEIVED';
   salesInvoicePolicy?: 'ORDERED' | 'DELIVERED';
   trackingMethod?: 'NONE' | 'LOT' | 'SERIAL';
+  description?: string | null;
+  quotationDescription?: string | null;
+  saleWarning?: string | null;
+  optionalProductIds?: string[];
+  comboIds?: string[];
+  variantSelection?: 'CONFIGURATOR' | 'GRID';
+  isFavorite?: boolean;
+  canBeSold?: boolean;
+  canBePurchased?: boolean;
+  weight?: string;
+  volume?: string;
+  saleTaxCodeId?: string | null;
+  purchaseTaxCodeId?: string | null;
+  avataxCategoryId?: string | null;
+  invoiceMailTemplateId?: string | null;
+  invoiceMailTemplateName?: string | null;
+  tagIds?: string[];
+  tags?: Array<{ id: string; name: string; color: string }>;
   attributes: ProductAttributeDto[];
   variants: VariantDto[];
 }
@@ -71,7 +90,7 @@ export interface ProductTemplateDetailDto extends ProductTemplateListItemDto {
 export interface CreateTemplatePayload {
   name: string;
   skuPrefix: string;
-  productType: 'GOODS' | 'SERVICE';
+  productType: 'GOODS' | 'SERVICE' | 'COMBO';
   categoryId?: string | null;
   baseUomId: string;
   salePrice: number;
@@ -79,6 +98,22 @@ export interface CreateTemplatePayload {
   purchasePolicy?: 'ORDERED' | 'RECEIVED';
   salesInvoicePolicy?: 'ORDERED' | 'DELIVERED';
   trackingMethod?: 'NONE' | 'LOT' | 'SERIAL';
+  description?: string | null;
+  quotationDescription?: string | null;
+  saleWarning?: string | null;
+  optionalProductIds?: string[];
+  comboIds?: string[];
+  variantSelection?: 'CONFIGURATOR' | 'GRID';
+  isFavorite?: boolean;
+  canBeSold?: boolean;
+  canBePurchased?: boolean;
+  weight?: number;
+  volume?: number;
+  saleTaxCodeId?: string | null;
+  purchaseTaxCodeId?: string | null;
+  avataxCategoryId?: string | null;
+  invoiceMailTemplateId?: string | null;
+  tagIds?: string[];
   attributeIds: string[];
 }
 
@@ -91,6 +126,22 @@ export interface UpdateTemplatePayload {
   purchasePolicy?: 'ORDERED' | 'RECEIVED';
   salesInvoicePolicy?: 'ORDERED' | 'DELIVERED';
   trackingMethod?: 'NONE' | 'LOT' | 'SERIAL';
+  description?: string | null;
+  quotationDescription?: string | null;
+  saleWarning?: string | null;
+  optionalProductIds?: string[];
+  comboIds?: string[];
+  variantSelection?: 'CONFIGURATOR' | 'GRID';
+  isFavorite?: boolean;
+  canBeSold?: boolean;
+  canBePurchased?: boolean;
+  weight?: number;
+  volume?: number;
+  saleTaxCodeId?: string | null;
+  purchaseTaxCodeId?: string | null;
+  avataxCategoryId?: string | null;
+  invoiceMailTemplateId?: string | null;
+  tagIds?: string[];
   isActive?: boolean;
 }
 
@@ -135,21 +186,40 @@ export interface ProductVariantInfoDto {
 // RETAIL
 // -------------------------------------------------------------
 
+export type PriceListApplyOn = 'ALL' | 'CATEGORY' | 'TEMPLATE' | 'PRODUCT';
+export type PriceListComputePrice = 'FIXED' | 'DISCOUNT' | 'FORMULA';
+export type PriceListBase = 'LIST_PRICE' | 'STANDARD_PRICE';
+
 export interface PriceListItemDto {
   id: string;
+  applyOn?: PriceListApplyOn;
   productId: string | null;
   productName: string | null;
   templateId: string | null;
   templateName: string | null;
+  categoryId?: string | null;
+  categoryName?: string | null;
+  computePrice?: PriceListComputePrice;
+  base?: PriceListBase;
   minQuantity?: number | string | null;
   fixedPrice: string | null;
   discountPercent: string | null;
+  priceSurcharge?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
+export interface PriceListRuleWithParentDto extends PriceListItemDto {
+  priceListId: string;
+  priceListName: string;
+  currencyCode: string;
 }
 
 export interface PriceListDto {
   id: string;
   name: string;
   currencyCode: string;
+  countryCodes?: string[];
   registerId: string | null;
   registerName: string | null;
   priority: number;
@@ -163,13 +233,28 @@ export interface PriceListDto {
 
 export interface PriceListPayload {
   name: string;
+  currencyCode?: string;
+  countryCodes?: string[];
   registerId?: string | null;
   priority: number;
   startDate?: string | null;
   endDate?: string | null;
   isActive: boolean;
   version?: number;
-  items: Array<{ productId?: string | null; templateId?: string | null; minQuantity?: number | null; fixedPrice?: number | null; discountPercent?: number | null }>;
+  items: Array<{
+    applyOn?: PriceListApplyOn;
+    productId?: string | null;
+    templateId?: string | null;
+    categoryId?: string | null;
+    computePrice?: PriceListComputePrice;
+    base?: PriceListBase;
+    minQuantity?: number | null;
+    fixedPrice?: number | null;
+    discountPercent?: number | null;
+    priceSurcharge?: number | null;
+    startDate?: string | null;
+    endDate?: string | null;
+  }>;
 }
 
 export interface ResolvedPriceDto {
@@ -178,7 +263,7 @@ export interface ResolvedPriceDto {
   price: string;
   priceListId: string | null;
   priceListName: string | null;
-  rule: 'MASTER' | 'PRODUCT_FIXED' | 'PRODUCT_DISCOUNT' | 'TEMPLATE_FIXED' | 'TEMPLATE_DISCOUNT';
+  rule: 'MASTER' | 'PRODUCT_FIXED' | 'PRODUCT_DISCOUNT' | 'TEMPLATE_FIXED' | 'TEMPLATE_DISCOUNT' | 'CATEGORY_FIXED' | 'CATEGORY_DISCOUNT' | 'ALL_FIXED' | 'ALL_DISCOUNT';
 }
 
 export interface RetailCatalogItemDto {
@@ -226,7 +311,7 @@ export interface RestaurantOrderLineDto {
   id: string;
   productId: string;
   productName: string;
-  productType: 'GOODS' | 'SERVICE';
+  productType: 'GOODS' | 'SERVICE' | 'COMBO';
   unitPrice: string;
   quantity: string;
   sentQuantity: string;

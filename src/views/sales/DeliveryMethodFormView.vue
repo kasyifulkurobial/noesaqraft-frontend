@@ -340,7 +340,7 @@ async function save() {
                     />
                   </v-col>
                   <v-col cols="12">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.deliveryType"
                       :items="PROVIDER_OPTIONS"
                       label="Provider *"
@@ -350,7 +350,7 @@ async function save() {
                     />
                   </v-col>
                   <v-col cols="12">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.companyId"
                       :items="companyOptions"
                       item-title="name"
@@ -522,10 +522,10 @@ async function save() {
                         </div>
                       </td>
                       <td>
-                        <v-select v-model="rule.variable" :items="VARIABLE_OPTIONS" variant="outlined" density="compact" hide-details />
+                        <v-autocomplete v-model="rule.variable" :items="VARIABLE_OPTIONS" variant="outlined" density="compact" hide-details />
                       </td>
                       <td>
-                        <v-select v-model="rule.operator" :items="OPERATOR_OPTIONS" variant="outlined" density="compact" hide-details />
+                        <v-autocomplete v-model="rule.operator" :items="OPERATOR_OPTIONS" variant="outlined" density="compact" hide-details />
                       </td>
                       <td>
                         <NumberField v-model="rule.maxValue" nullable :min="0" :decimals="3" density="compact" hide-details />
@@ -537,7 +537,7 @@ async function save() {
                         <NumberField v-model="rule.listPrice" nullable :min="0" :max="AMOUNT_MAX" density="compact" hide-details />
                       </td>
                       <td>
-                        <v-select v-model="rule.variableFactor" :items="VARIABLE_OPTIONS" variant="outlined" density="compact" hide-details />
+                        <v-autocomplete v-model="rule.variableFactor" :items="VARIABLE_OPTIONS" variant="outlined" density="compact" hide-details />
                       </td>
                       <td v-if="!recordForm.readonly.value">
                         <v-btn icon="mdi-close" size="small" variant="text" aria-label="Remove rule" @click="removeRule(idx)" />

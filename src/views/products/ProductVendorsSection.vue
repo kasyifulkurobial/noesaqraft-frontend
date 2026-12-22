@@ -376,7 +376,7 @@ watch(() => props.productId, loadVendors);
             </v-col>
 
             <v-col cols="12" sm="6">
-              <v-select
+              <v-autocomplete
                 v-model="form.uomId"
                 :items="uomOptions"
                 item-title="title"

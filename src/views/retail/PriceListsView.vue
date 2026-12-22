@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import type { PriceListDto } from '@nusa-erp/core-manifest';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
@@ -17,10 +18,17 @@ import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import { retailApi } from '@/features/retail/retail.service';
 import { formatDate } from '@/features/invoicing/invoicing.meta';
 
+const route = useRoute();
 const auth = useAuthStore();
 // Registers belong to Point of Sale; without it a price list simply applies to every quotation and order
 const posInstalled = computed(() => useModuleRegistryStore().isModuleInstalled('pos'));
-const open = useTabNavigation('retail');
+const hostModule = computed(() => (route.path.startsWith('/sales') ? 'sales' : 'retail'));
+const basePath = computed(() => (hostModule.value === 'sales' ? '/sales/price-lists' : '/retail/price-lists'));
+const canManage = computed(() => auth.hasPermission('retail.pricelists.manage') || auth.hasPermission('sales.manage'));
+const openSales = useTabNavigation('sales');
+const openRetail = useTabNavigation('retail');
+const openTab = (path: string, title: string, icon: string, viewId: string, recordId?: string) =>
+  (hostModule.value === 'sales' ? openSales : openRetail)(path, title, icon, viewId, recordId);
 const list = useRequest(() => retailApi.getPriceLists());
 onMounted(() => list.run());
 
@@ -69,20 +77,20 @@ const columns = computed<DataTableColumn[]>(() => [
 ]);
 const periodText = (l: PriceListDto) =>
   l.startDate || l.endDate ? `${formatDate(l.startDate)} – ${formatDate(l.endDate)}` : 'No time limit';
-const openList = (l: PriceListDto) => open(`/retail/price-lists/${l.id}`, l.name, 'mdi-tag-multiple-outline', 'price-list', l.id);
+const openList = (l: PriceListDto) => openTab(`${basePath.value}/${l.id}`, l.name, 'mdi-tag-multiple-outline', `${hostModule.value === 'sales' ? 'sales-' : ''}price-list`, l.id);
 </script>
 
 <template>
   <div class="wp-page wp-list-page">
     <PageHeader title="Price Lists" :subtitle="posInstalled ? 'Applied automatically by quotations, sales orders and Point of Sale. Order: register-specific lists first, then the highest priority; within a list, product lines win over template lines. Without a match, the master price applies.' : 'Applied automatically to quotations and sales orders. The highest priority wins; within a list, product lines win over template lines. Without a match, the master price applies.'">
       <template #actions>
-        <v-btn v-if="auth.hasPermission('retail.pricelists.manage')" color="primary" variant="flat" class="text-none" prepend-icon="mdi-plus" @click="open('/retail/price-lists/new', 'New price list', 'mdi-plus-box-outline', 'price-list-new')">New price list</v-btn>
+        <v-btn v-if="canManage" color="primary" variant="flat" class="text-none" prepend-icon="mdi-plus" @click="openTab(`${basePath}/new`, 'New price list', 'mdi-plus-box-outline', `${hostModule === 'sales' ? 'sales-' : ''}price-list-new`)">New price list</v-btn>
       </template>
     </PageHeader>
 
     <FilterToolbar v-model="activePreset" :options="filterOptions" class="mb-4">
       <template #append>
-        <v-select
+        <v-autocomplete
           v-if="posInstalled"
           v-model="selectedRegister"
           :items="registerItems"

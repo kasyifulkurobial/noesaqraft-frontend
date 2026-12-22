@@ -276,7 +276,7 @@ async function bulkDelete() {
       <v-card>
         <v-card-title>{{ editingId ? 'Edit Adjustment' : 'Create an adjustment' }}</v-card-title>
         <v-card-text class="pt-3">
-          <v-select
+          <v-autocomplete
             v-model="form.addKey"
             :items="planUserOptions"
             item-title="label"
@@ -287,7 +287,7 @@ async function bulkDelete() {
             density="compact"
             class="mb-3"
           />
-          <v-select
+          <v-autocomplete
             v-model="form.reduceKey"
             :items="planUserOptions"
             item-title="label"

@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import type { ProductDetailDto } from '@nusa-erp/core-manifest';
+import type {
+  ProductDetailDto,
+  ProductListItemDto,
+  ProductComboDto,
+  ProductTemplateDetailDto,
+} from '@nusa-erp/core-manifest';
 import { useProductsStore } from '@/stores/products';
 import { useAuthStore } from '@/stores/auth';
 import { useWorkspaceStore } from '@/stores/workspace';
@@ -9,6 +14,8 @@ import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import ProductArchiveModal from './ProductArchiveModal.vue';
 import ProductPackagingSection from './ProductPackagingSection.vue';
 import ProductVendorsSection from './ProductVendorsSection.vue';
+import ProductPricesSection from './ProductPricesSection.vue';
+import ProductAttributesSection from './ProductAttributesSection.vue';
 import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -21,6 +28,8 @@ import { useRelatedButtons } from '@/composables/useRelatedButtons';
 import { variantsApi } from '@/features/products/variants.service';
 import { purchaseApiService } from '@/features/purchase/api/purchase.service';
 import { inventoryApi } from '@/features/inventory/api/inventory.service';
+import { productsApiService } from '@/features/products/products.service';
+import { salesApiService } from '@/features/sales/api/sales.service';
 
 const route = useRoute();
 const productsStore = useProductsStore();
@@ -29,22 +38,35 @@ const workspaceStore = useWorkspaceStore();
 const registry = useModuleRegistryStore();
 const open = useTabNavigation('products');
 const openInventory = useTabNavigation('inventory');
+const openPurchase = useTabNavigation('purchase');
+
+const productId = computed(() => route.params.id as string);
+const product = ref<ProductDetailDto | null>(null);
+const templateDetail = ref<ProductTemplateDetailDto | null>(null);
+const optionalProducts = ref<ProductListItemDto[]>([]);
+const comboChoices = ref<ProductComboDto[]>([]);
 
 const hasInventory = computed(() => registry.isModuleInstalled('inventory'));
 const hasPurchase = computed(() => registry.isModuleInstalled('purchase'));
 const hasAccounting = computed(() => registry.isModuleInstalled('accounting'));
+const hasInvoicing = computed(() => registry.isModuleInstalled('invoicing'));
+const hasSales = computed(() => registry.isModuleInstalled('sales'));
 const hasValuation = computed(() => hasInventory.value && hasAccounting.value);
-const activeTab = ref<'general' | 'purchase' | 'inventory'>('general');
+const hasPriceLists = computed(() => hasSales.value || registry.isModuleInstalled('retail') || registry.isModuleInstalled('pos'));
 
-watch([hasPurchase, hasInventory, () => product.value?.productType], () => {
+type ProductTab = 'general' | 'attributes' | 'sales' | 'prices' | 'purchase' | 'inventory' | 'accounting';
+const activeTab = ref<ProductTab>('general');
+
+const isChildVariant = computed(() => Boolean(product.value?.variantValues && product.value.variantValues.length > 0));
+
+watch([hasPurchase, hasInventory, hasPriceLists, hasAccounting, hasInvoicing, () => product.value?.productType, isChildVariant], () => {
   if (activeTab.value === 'purchase' && !hasPurchase.value) activeTab.value = 'general';
   if (activeTab.value === 'inventory' && (!hasInventory.value || product.value?.productType !== 'GOODS')) activeTab.value = 'general';
+  if (activeTab.value === 'prices' && !hasPriceLists.value) activeTab.value = 'general';
+  if (activeTab.value === 'attributes' && isChildVariant.value) activeTab.value = 'general';
+  if (activeTab.value === 'accounting' && !hasInvoicing.value && !hasAccounting.value) activeTab.value = 'general';
 });
 
-const productId = computed(() => route.params.id as string);
-const product = ref<ProductDetailDto | null>(null);
-
-// Modal & action states
 const isArchiveModalOpen = ref(false);
 const isDeleteModalOpen = ref(false);
 const actionError = ref<string | null>(null);
@@ -53,12 +75,10 @@ const canCreate = computed(() => authStore.hasPermission('products.create'));
 const canUpdate = computed(() => authStore.hasPermission('products.update'));
 const canArchive = computed(() => authStore.hasPermission('products.archive'));
 
-// On Hand / Stock Movements from the Inventory module (GOODS only; inert when Inventory is not installed)
 const stockButtons = useProductStockButtons(
   computed(() => product.value?.id),
   computed(() => product.value?.productType === 'GOODS'),
 );
-// POS orders containing this product (inert when POS is not installed)
 const posButtons = usePosOrdersButton('product', computed(() => product.value?.id));
 const variantButtons = useRelatedButtons('products', 'products.read', computed(() => product.value?.id), (id) => variantsApi.getVariantInfo(id), (d, id) =>
   d?.templateId
@@ -74,8 +94,6 @@ const variantButtons = useRelatedButtons('products', 'products.read', computed((
       ]
     : [],
 );
-// Vendor prices of a purchasable product, opened as the price list filtered to this product
-const openPurchase = useTabNavigation('purchase');
 const pricelistButtons = useRelatedButtons(
   'purchase',
   'purchase.pricelists.manage',
@@ -91,9 +109,6 @@ const pricelistButtons = useRelatedButtons(
     },
   ],
 );
-
-
-// Reordering & Putaway Rules Smart Buttons (GOODS only; inert when Inventory is not installed)
 const reorderingButtons = useRelatedButtons(
   'inventory',
   'inventory.read',
@@ -150,7 +165,6 @@ const smartButtons = computed<SmartButtonItem[]>(() => {
 const ACTIVE_TONE = { label: 'Active', color: 'var(--erp-status-success)', bg: 'var(--erp-status-success-bg)' };
 const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', bg: 'var(--erp-disabled-bg)' };
 
-// avoid-ai-design-ignore-file: K7 (the page has no own controls; RecordHeader renders and styles the buttons)
 const actions = computed<RecordAction[]>(() => {
   const p = product.value;
   if (!p) return [];
@@ -196,11 +210,28 @@ async function loadProduct() {
   const res = await productsStore.fetchProductById(productId.value);
   if (res) {
     product.value = res;
-    // Update active tab title in workspace
-    workspaceStore.updateTabTitle(
-      `products:product-detail:${res.id}`,
-      res.name,
-    );
+    workspaceStore.updateTabTitle(`products:product-detail:${res.id}`, res.name);
+    if (res.templateId) {
+      variantsApi.getTemplate(res.templateId).then((tpl) => (templateDetail.value = tpl)).catch(() => (templateDetail.value = null));
+    } else {
+      templateDetail.value = null;
+    }
+    if (res.optionalProductIds?.length) {
+      productsApiService.getProducts({ limit: 100 }).then((list) => {
+        const set = new Set(res.optionalProductIds);
+        optionalProducts.value = list.data.filter((p) => set.has(p.id));
+      }).catch(() => {});
+    } else {
+      optionalProducts.value = [];
+    }
+    if (res.comboIds?.length && hasSales.value) {
+      salesApiService.getComboChoices().then((all) => {
+        const set = new Set(res.comboIds);
+        comboChoices.value = all.filter((c) => set.has(c.id));
+      }).catch(() => {});
+    } else {
+      comboChoices.value = [];
+    }
   }
 }
 
@@ -221,7 +252,8 @@ const formatDateTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { 
 const headerSubtitle = computed(() => {
   const p = product.value;
   if (!p) return '';
-  return [p.internalReference, p.productType === 'GOODS' ? 'Goods' : 'Service', p.categoryBreadcrumb || p.category?.name || p.categoryName]
+  const typeLabel = p.productType === 'COMBO' ? 'Combo' : p.productType === 'SERVICE' ? 'Service' : 'Goods';
+  return [p.internalReference, typeLabel, p.categoryBreadcrumb || p.category?.name || p.categoryName]
     .filter(Boolean)
     .join(' · ');
 });
@@ -232,6 +264,13 @@ const categoryLabel = computed(() => {
   const base = p.categoryBreadcrumb || p.category?.name || p.categoryName;
   if (!base) return 'No category';
   return p.category?.code ? `${base} (${p.category.code})` : base;
+});
+
+const avataxLabel = computed(() => {
+  const p = product.value;
+  if (!p) return '—';
+  const av = p.avataxCategory || p.category?.avataxCategory;
+  return av ? `[${av.code}] ${av.description}` : '—';
 });
 
 const costingLabel = computed(() => {
@@ -246,7 +285,6 @@ const valuationLabel = computed(() => {
   return v === 'MANUAL' ? 'Manual (Periodic)' : 'Automated (Perpetual)';
 });
 
-/** How many base units one purchase unit holds (both factors are relative to the category's base unit). */
 const purchaseRatio = computed(() => {
   const p = product.value;
   if (!p?.purchaseUom || p.purchaseUom.id === p.baseUomId) return null;
@@ -286,69 +324,107 @@ onMounted(() => {
       </v-alert>
 
       <article class="wp-card">
-        <v-tabs v-model="activeTab" density="compact" color="primary" class="mb-4">
+        <!-- Read-Only Odoo Header Band (Click Edit to modify) -->
+        <div class="odoo-product-head mb-4">
+          <div class="d-flex align-center ga-2 mb-1">
+            <v-icon
+              :icon="product.isFavorite ? 'mdi-star' : 'mdi-star-outline'"
+              :color="product.isFavorite ? 'amber-darken-2' : 'grey'"
+              size="22"
+            />
+            <span class="text-h6 font-weight-semibold">{{ product.name }}</span>
+          </div>
+
+          <div v-if="product.variantValues?.length" class="d-flex flex-wrap ga-1 mb-2 pl-8">
+            <v-chip
+              v-for="vv in product.variantValues"
+              :key="vv.valueId"
+              size="small"
+              variant="tonal"
+              color="primary"
+            >
+              {{ vv.attributeName }}: {{ vv.valueName }}
+            </v-chip>
+          </div>
+
+          <div class="d-flex flex-wrap ga-4 pl-8 text-body-2">
+            <div class="d-flex align-center ga-1">
+              <v-icon :icon="product.canBeSold ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'" size="18" :color="product.canBeSold ? 'primary' : 'grey'" />
+              <span>Sales</span>
+            </div>
+            <div v-if="hasPurchase" class="d-flex align-center ga-1">
+              <v-icon :icon="product.canBePurchased ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'" size="18" :color="product.canBePurchased ? 'primary' : 'grey'" />
+              <span>Purchase</span>
+            </div>
+          </div>
+        </div>
+
+        <v-tabs v-model="activeTab" density="compact" color="primary" class="odoo-tabs">
           <v-tab value="general" prepend-icon="mdi-information-outline">General Information</v-tab>
+          <v-tab v-if="!isChildVariant" value="attributes" prepend-icon="mdi-shape-plus-outline">Attributes &amp; Variants</v-tab>
+          <v-tab value="sales" prepend-icon="mdi-cart-outline">Sales</v-tab>
+          <v-tab v-if="hasPriceLists" value="prices" prepend-icon="mdi-tag-multiple-outline">Prices</v-tab>
           <v-tab v-if="hasPurchase" value="purchase" prepend-icon="mdi-store-outline">Purchase</v-tab>
           <v-tab v-if="hasInventory && product.productType === 'GOODS'" value="inventory" prepend-icon="mdi-warehouse">Inventory</v-tab>
+          <v-tab v-if="hasInvoicing || hasAccounting" value="accounting" prepend-icon="mdi-receipt-text-outline">Accounting</v-tab>
         </v-tabs>
 
-        <v-window v-model="activeTab">
-          <v-window-item value="general">
+        <div class="odoo-tab-panel">
+          <v-window v-model="activeTab">
+          <!-- General Information -->
+          <v-window-item value="general" class="pt-3">
             <section class="wp-doc-section">
-              <h2 class="wp-doc-section-title">Identity</h2>
-              <dl class="wp-facts">
-                <div><dt>Product name</dt><dd>{{ product.name }}</dd></div>
-                <div><dt>Type</dt><dd>{{ product.productType === 'GOODS' ? 'Goods (stocked)' : 'Service' }}</dd></div>
-                <div><dt>SKU / internal reference</dt><dd>{{ product.internalReference || '—' }}</dd></div>
-                <div><dt>Barcode / EAN</dt><dd>{{ product.barcode || '—' }}</dd></div>
-                <div><dt>Category</dt><dd>{{ categoryLabel }}</dd></div>
-              </dl>
-            </section>
-
-            <section class="wp-doc-section">
-              <h2 class="wp-doc-section-title">Prices and use</h2>
               <dl class="wp-facts">
                 <div>
-                  <dt>Reference sales price</dt>
+                  <dt>Product Type</dt>
+                  <dd>{{ product.productType === 'COMBO' ? 'Combo' : product.productType === 'SERVICE' ? 'Service' : 'Goods' }}</dd>
+                </div>
+                <div>
+                  <dt>Sales Price</dt>
                   <dd>{{ productsStore.formatIDR(product.salePrice) }} <span class="wp-muted">per {{ product.baseUomSymbol }}</span></dd>
                 </div>
+                <div v-if="product.canBeSold">
+                  <dt>Invoicing Policy</dt>
+                  <dd>{{ product.salesInvoicePolicy === 'DELIVERED' ? 'Delivered quantities' : 'Ordered quantities' }}</dd>
+                </div>
                 <div>
-                  <dt>Reference purchase price</dt>
+                  <dt>Sales Taxes</dt>
+                  <dd>{{ product.saleTaxCodeName || '—' }}</dd>
+                </div>
+                <div>
+                  <dt>Avatax Category</dt>
+                  <dd>{{ avataxLabel }}</dd>
+                </div>
+                <div>
+                  <dt>Cost</dt>
                   <dd>{{ product.purchasePrice === null ? '—' : productsStore.formatIDR(product.purchasePrice) }} <span v-if="product.purchasePrice !== null" class="wp-muted">per {{ hasPurchase ? (product.purchaseUomSymbol || product.baseUomSymbol) : product.baseUomSymbol }}</span></dd>
                 </div>
-                <div><dt>Currency</dt><dd>{{ product.currencyCode }}</dd></div>
-                <div><dt>Sales</dt><dd>{{ product.canBeSold ? 'Can be sold' : 'Not sold' }}</dd></div>
-                <div v-if="hasPurchase"><dt>Purchase</dt><dd>{{ product.canBePurchased ? 'Can be purchased' : 'Not purchased' }}</dd></div>
-                <div v-if="product.saleTaxCodeName">
-                  <dt>Default sales tax</dt>
-                  <dd>{{ product.saleTaxCodeName }}</dd>
+                <div><dt>Internal Reference</dt><dd>{{ product.internalReference || '—' }}</dd></div>
+                <div><dt>Barcode</dt><dd>{{ product.barcode || '—' }}</dd></div>
+                <div v-if="hasPurchase">
+                  <dt>Purchase Taxes</dt>
+                  <dd>{{ product.purchaseTaxCodeName || '—' }}</dd>
                 </div>
-                <div v-if="hasInventory && product.canBeSold && product.productType === 'GOODS'">
-                  <dt>Sales invoicing policy</dt>
-                  <dd>{{ product.salesInvoicePolicy === 'DELIVERED' ? 'On delivered quantities' : 'On ordered quantities' }}</dd>
-                </div>
+                <div><dt>Category</dt><dd>{{ categoryLabel }}</dd></div>
+                <div><dt>Base Unit</dt><dd>{{ product.baseUomName }} ({{ product.baseUomSymbol }})</dd></div>
+                <div><dt>Company</dt><dd>{{ authStore.activeCompany?.name || 'Visible to all' }}</dd></div>
               </dl>
             </section>
 
-            <section class="wp-doc-section">
-              <h2 class="wp-doc-section-title">Units</h2>
-              <dl class="wp-facts">
-                <div><dt>Base unit</dt><dd>{{ product.baseUomName }} ({{ product.baseUomSymbol }})</dd></div>
-                <div><dt>Unit category</dt><dd>{{ product.baseUom?.categoryName || '—' }}</dd></div>
-              </dl>
+            <section v-if="product.productType === 'COMBO'" class="wp-doc-section">
+              <h2 class="wp-doc-section-title">Combo Choices</h2>
+              <div v-if="comboChoices.length" class="d-flex flex-wrap ga-2">
+                <v-chip v-for="c in comboChoices" :key="c.id" size="small" color="primary" variant="tonal">
+                  {{ c.name }} ({{ c.items?.length ?? 0 }} items)
+                </v-chip>
+              </div>
+              <p v-else class="wp-hint">No combo choices linked yet. Click Edit to assign combo choices.</p>
             </section>
 
-            <ProductPackagingSection
-              v-if="product.productType === 'GOODS'"
-              :product-id="product.id"
-              :base-uom-symbol="product.baseUomSymbol"
-              :readonly="!canUpdate"
-            />
-
             <section class="wp-doc-section">
-              <h2 class="wp-doc-section-title">Description</h2>
+              <h2 class="wp-doc-section-title">INTERNAL NOTES</h2>
               <p v-if="product.description" class="description">{{ product.description }}</p>
-              <p v-else class="wp-hint">No description or specification yet.</p>
+              <p v-else class="wp-hint">This note is only for internal purposes.</p>
             </section>
 
             <section class="wp-doc-section">
@@ -360,7 +436,105 @@ onMounted(() => {
             </section>
           </v-window-item>
 
-          <v-window-item v-if="hasPurchase" value="purchase">
+          <!-- Attributes & Variants (Read-only) -->
+          <v-window-item v-if="!isChildVariant" value="attributes" class="pt-1">
+            <ProductAttributesSection
+              :product-id="product.id"
+              :template-detail="templateDetail"
+              :all-attributes="templateDetail?.attributes ?? []"
+              :variant-selection="templateDetail?.variantSelection ?? 'CONFIGURATOR'"
+              :readonly="true"
+            />
+          </v-window-item>
+
+          <!-- Sales (Strict Read-only, balanced 2x2 grid) -->
+          <v-window-item value="sales" class="pt-1">
+            <v-row>
+              <v-col cols="12" md="6">
+                <section class="wp-doc-section">
+                  <h2 class="wp-doc-section-title">UPSELL &amp; CROSS-SELL</h2>
+                  <ProductPackagingSection
+                    v-if="product.productType === 'GOODS'"
+                    :product-id="product.id"
+                    :base-uom-symbol="product.baseUomSymbol"
+                    :readonly="true"
+                    :compact="true"
+                    class="mb-3"
+                  />
+                  <dl class="wp-facts">
+                    <div>
+                      <dt>Optional Products</dt>
+                      <dd>
+                        <div v-if="optionalProducts.length" class="d-flex flex-wrap ga-1">
+                          <v-chip v-for="op in optionalProducts" :key="op.id" size="small" variant="tonal" color="primary">
+                            {{ op.name }}
+                          </v-chip>
+                        </div>
+                        <span v-else class="wp-muted">None</span>
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+              </v-col>
+
+              <v-col cols="12" md="6">
+                <section class="wp-doc-section">
+                  <h2 class="wp-doc-section-title">EXTRA INFO</h2>
+                  <dl class="wp-facts">
+                    <div>
+                      <dt>Tags</dt>
+                      <dd>
+                        <div v-if="product.tags?.length" class="d-flex flex-wrap ga-1">
+                          <v-chip
+                            v-for="tag in product.tags"
+                            :key="tag.id"
+                            size="small"
+                            :style="{ backgroundColor: tag.color || '#1664C0', color: '#fff' }"
+                          >
+                            {{ tag.name }}
+                          </v-chip>
+                        </div>
+                        <span v-else class="wp-muted">None</span>
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+              </v-col>
+            </v-row>
+
+            <v-row class="mt-2">
+              <v-col cols="12" md="6">
+                <section class="wp-doc-section">
+                  <h2 class="wp-doc-section-title">QUOTATION DESCRIPTION</h2>
+                  <p v-if="product.quotationDescription" class="description">{{ product.quotationDescription }}</p>
+                  <p v-else class="wp-hint">No quotation description set.</p>
+                </section>
+              </v-col>
+
+              <v-col cols="12" md="6">
+                <section class="wp-doc-section">
+                  <h2 class="wp-doc-section-title">WARNING ON SALES ORDERS</h2>
+                  <p v-if="product.saleWarning" class="description">{{ product.saleWarning }}</p>
+                  <p v-else class="wp-hint">e.g. This product is defective.</p>
+                </section>
+              </v-col>
+            </v-row>
+          </v-window-item>
+
+          <!-- Prices (Strict Read-only) -->
+          <v-window-item v-if="hasPriceLists" value="prices" class="pt-1">
+            <ProductPricesSection
+              :product-id="product.id"
+              :template-id="templateDetail?.id"
+              :product-name="product.name"
+              :base-uom-symbol="product.baseUomSymbol"
+              :variants="templateDetail?.variants ?? []"
+              :readonly="true"
+            />
+          </v-window-item>
+
+          <!-- Purchase (Strict Read-only) -->
+          <v-window-item v-if="hasPurchase" value="purchase" class="pt-3">
             <section class="wp-doc-section">
               <h2 class="wp-doc-section-title">Purchase Settings</h2>
               <dl class="wp-facts">
@@ -393,13 +567,14 @@ onMounted(() => {
               :product-id="product.id"
               :default-uom-id="product.purchaseUomId || product.baseUomId"
               :can-be-purchased="product.canBePurchased"
-              :readonly="!canUpdate"
+              :readonly="true"
             />
           </v-window-item>
 
-          <v-window-item v-if="hasInventory && product.productType === 'GOODS'" value="inventory">
+          <!-- Inventory -->
+          <v-window-item v-if="hasInventory && product.productType === 'GOODS'" value="inventory" class="pt-3">
             <section class="wp-doc-section">
-              <h2 class="wp-doc-section-title">Logistics & Valuation</h2>
+              <h2 class="wp-doc-section-title">LOGISTICS &amp; VALUATION</h2>
               <dl class="wp-facts">
                 <div v-if="hasValuation"><dt>Costing / Valuation</dt><dd>{{ costingLabel }} · {{ valuationLabel }}</dd></div>
                 <div>
@@ -407,14 +582,18 @@ onMounted(() => {
                   <dd>{{ product.averageCost === null ? '—' : productsStore.formatIDR(product.averageCost ?? 0) }} <span v-if="product.averageCost !== null" class="wp-muted">per {{ product.baseUomSymbol }}</span></dd>
                 </div>
                 <div>
-                  <dt>Weight / volume</dt>
-                  <dd>{{ Number(product.weight || 0) }} / {{ Number(product.volume || 0) }} <span class="wp-muted">per {{ product.baseUomSymbol }}</span></dd>
+                  <dt>Weight</dt>
+                  <dd>{{ Number(product.weight || 0) }} kg</dd>
+                </div>
+                <div>
+                  <dt>Volume</dt>
+                  <dd>{{ Number(product.volume || 0) }} m³</dd>
                 </div>
               </dl>
             </section>
 
             <section class="wp-doc-section">
-              <h2 class="wp-doc-section-title">Inventory Tracking & Shelf-Life</h2>
+              <h2 class="wp-doc-section-title">INVENTORY TRACKING &amp; SHELF-LIFE</h2>
               <dl class="wp-facts">
                 <div>
                   <dt>Tracking method</dt>
@@ -453,7 +632,21 @@ onMounted(() => {
               </dl>
             </section>
           </v-window-item>
+
+          <!-- Accounting -->
+          <v-window-item v-if="hasInvoicing || hasAccounting" value="accounting" class="pt-3">
+            <section class="wp-doc-section">
+              <h2 class="wp-doc-section-title">AUTOMATIC EMAIL AT INVOICE</h2>
+              <dl class="wp-facts">
+                <div>
+                  <dt>Email Template</dt>
+                  <dd>{{ product.invoiceMailTemplateName || '—' }}</dd>
+                </div>
+              </dl>
+            </section>
+          </v-window-item>
         </v-window>
+        </div>
       </article>
     </template>
 
@@ -487,6 +680,16 @@ onMounted(() => {
   width: 100%;
 }
 
+.odoo-product-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--erp-divider);
+}
+
+.attr-table {
+  border: 1px solid rgba(var(--v-border-color), 0.12);
+  border-radius: 8px;
+}
+
 .description {
   margin: 0;
   font-size: var(--erp-fs-body);
@@ -495,10 +698,7 @@ onMounted(() => {
   white-space: pre-line;
 }
 
-/* IDs users may copy: allowed to break instead of overflowing narrow screens */
-.system-id {
-  font-size: var(--erp-fs-meta) !important;
-  font-weight: 400 !important;
-  word-break: break-all;
+:deep(.v-window) {
+  overflow: visible;
 }
 </style>

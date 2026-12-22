@@ -1193,7 +1193,7 @@ const actions = computed<RecordAction[]>(() => {
             Closing this subscription marks the contract as ended and cancels future automated cycle invoices.
           </p>
           <v-alert v-if="subCloseError" type="error" variant="tonal" density="compact" class="mb-3">{{ subCloseError }}</v-alert>
-          <v-select
+          <v-autocomplete
             v-model="subCloseReasonId"
             label="Close Reason *"
             :items="subCloseReasons"

@@ -273,7 +273,7 @@ async function save() {
                     </div>
                   </v-col>
                   <v-col cols="12">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.leaderId"
                       :items="users"
                       item-title="fullName"
@@ -298,7 +298,7 @@ async function save() {
                     />
                   </v-col>
                   <v-col cols="12">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.acceptEmailsFrom"
                       :items="ACCEPT_EMAILS_OPTIONS"
                       item-title="title"

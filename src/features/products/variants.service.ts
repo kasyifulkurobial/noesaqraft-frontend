@@ -52,5 +52,13 @@ export const variantsApi = {
     apiClient.delete<{ success: boolean; message: string }>(`/product-variants/templates/${id}`),
   generateVariants: (id: string, payload: GenerateVariantsPayload) =>
     apiClient.post<GenerateVariantsResult>(`/product-variants/templates/${id}/variants`, payload),
+  attachTemplateAttribute: (id: string, attributeId: string, valueIds?: string[]) =>
+    apiClient.post<ProductTemplateDetailDto>(`/product-variants/templates/${id}/attributes`, { attributeId, valueIds }),
+  updateTemplateAttributeValues: (id: string, attributeId: string, valueIds: string[]) =>
+    apiClient.patch<ProductTemplateDetailDto>(`/product-variants/templates/${id}/attributes/${attributeId}`, { valueIds }),
+  detachTemplateAttribute: (id: string, attributeId: string) =>
+    apiClient.delete<ProductTemplateDetailDto>(`/product-variants/templates/${id}/attributes/${attributeId}`),
+  promoteFromProduct: (productId: string, attributeId: string, variantSelection: 'CONFIGURATOR' | 'GRID' = 'CONFIGURATOR', valueIds?: string[]) =>
+    apiClient.post<ProductTemplateDetailDto>(`/product-variants/from-product/${productId}`, { attributeId, variantSelection, valueIds }),
   getVariantInfo: (productId: string) => apiClient.get<ProductVariantInfoDto>(`/product-variants/products/${productId}`),
 };

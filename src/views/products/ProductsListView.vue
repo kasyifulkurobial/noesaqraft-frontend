@@ -185,7 +185,7 @@ onMounted(() => {
 
     <FilterToolbar v-model="activePreset" :options="filterOptions" class="mb-4">
       <template #append>
-        <v-select
+        <v-autocomplete
           v-model="selectedCategoryId"
           :items="categoryItems"
           item-title="title"

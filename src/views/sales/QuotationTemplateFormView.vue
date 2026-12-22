@@ -442,7 +442,7 @@ async function save() {
                     />
                   </v-col>
                   <v-col v-if="salesJournals.length > 0 || form.journalId" cols="12">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.journalId"
                       :items="salesJournals"
                       item-title="name"
@@ -461,7 +461,7 @@ async function save() {
               <v-col cols="12" md="6">
                 <v-row>
                   <v-col cols="12">
-                    <v-select
+                    <v-autocomplete
                       v-model="form.subscriptionPlanId"
                       :items="subscriptionPlans"
                       item-title="name"
@@ -572,7 +572,7 @@ async function save() {
                         </div>
                       </td>
                       <td>
-                        <v-select
+                        <v-autocomplete
                           v-model="line.lineType"
                           :items="lineTypeOptions"
                           variant="outlined"
@@ -598,7 +598,7 @@ async function save() {
                         <td><v-text-field v-model="line.name" variant="outlined" density="compact" hide-details aria-label="Description" /></td>
                         <td><NumberField v-model="line.quantity" nullable :min="0.0001" :max="QUANTITY_MAX" :decimals="QUANTITY_DECIMALS" density="compact" hide-details aria-label="Quantity" /></td>
                         <td>
-                          <v-select v-model="line.uomId" :items="uomOptions" item-title="displayName" item-value="id" variant="outlined" density="compact" hide-details aria-label="Unit of measure" />
+                          <v-autocomplete v-model="line.uomId" :items="uomOptions" item-title="displayName" item-value="id" variant="outlined" density="compact" hide-details aria-label="Unit of measure" />
                         </td>
                         <td><NumberField v-model="line.unitPrice" nullable :min="0" :max="AMOUNT_MAX" density="compact" hide-details aria-label="Unit price" /></td>
                         <td><NumberField v-model="line.discountPercent" nullable :min="0" :max="100" density="compact" hide-details aria-label="Discount percent" /></td>
@@ -677,7 +677,7 @@ async function save() {
                       <td><v-text-field v-model="line.name" variant="outlined" density="compact" hide-details aria-label="Description" /></td>
                       <td><NumberField v-model="line.quantity" nullable :min="0.0001" :max="QUANTITY_MAX" :decimals="QUANTITY_DECIMALS" density="compact" hide-details aria-label="Quantity" /></td>
                       <td>
-                        <v-select v-model="line.uomId" :items="uomOptions" item-title="displayName" item-value="id" variant="outlined" density="compact" hide-details aria-label="Unit of measure" />
+                        <v-autocomplete v-model="line.uomId" :items="uomOptions" item-title="displayName" item-value="id" variant="outlined" density="compact" hide-details aria-label="Unit of measure" />
                       </td>
                       <td><NumberField v-model="line.unitPrice" nullable :min="0" :max="AMOUNT_MAX" density="compact" hide-details aria-label="Unit price" /></td>
                       <td><NumberField v-model="line.discountPercent" nullable :min="0" :max="100" density="compact" hide-details aria-label="Discount percent" /></td>

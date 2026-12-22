@@ -29,15 +29,20 @@ function onFocusIn(event: FocusEvent) {
 <style>
 /* Read-only record: values cannot be clicked, focused or opened until Edit is pressed */
 .record-form-body.is-readonly .v-input,
-.record-form-body.is-readonly .v-selection-control {
+.record-form-body.is-readonly .v-selection-control,
+.record-form-body.is-readonly .v-window .v-btn {
   pointer-events: none;
+}
+.record-form-body.is-readonly .v-window {
+  overflow: visible;
 }
 .record-form-body.is-readonly .v-field {
   --v-field-border-opacity: 0.22;
   background: transparent;
 }
 .record-form-body.is-readonly .v-field__clearable,
-.record-form-body.is-readonly .v-select__menu-icon {
+.record-form-body.is-readonly .v-select__menu-icon,
+.record-form-body.is-readonly .v-autocomplete__menu-icon {
   display: none;
 }
 .record-form-body.is-readonly .v-field__input,

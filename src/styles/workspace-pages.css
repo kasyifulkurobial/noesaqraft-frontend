@@ -571,3 +571,64 @@ table.wp-table .wp-indent {
   border: 1px solid var(--erp-border);
   box-shadow: var(--erp-shadow-sm);
 }
+
+/* Clean underline-style Odoo tabs with crisp bottom border between tabs and content (matching Quotation tabs) */
+.odoo-tabs {
+  --v-tabs-height: 42px;
+  height: 42px;
+  border-bottom: 1.5px solid #cbd5e1;
+  margin-bottom: 0 !important;
+}
+
+.odoo-tabs .v-tab {
+  height: 42px !important;
+  min-height: 42px !important;
+  border-radius: 0 !important;
+  color: var(--erp-text-secondary);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.odoo-tabs .v-tab:hover:not(.v-tab--selected) {
+  color: var(--erp-text-primary);
+  background-color: rgba(22, 100, 192, 0.04);
+}
+
+.odoo-tabs .v-tab.v-tab--selected {
+  color: var(--erp-primary) !important;
+  font-weight: 600;
+}
+
+.odoo-tabs .v-tab__slider {
+  opacity: 0;
+  background-color: var(--erp-primary) !important;
+  height: 3px !important;
+}
+
+.odoo-tabs .v-tab.v-tab--selected .v-tab__slider {
+  opacity: 1 !important;
+}
+
+.odoo-tab-panel {
+  padding-top: 18px;
+}
+
+.odoo-tab-panel .v-window {
+  overflow: visible;
+}
+
+/* Visual affordance for draggable Odoo-style dialogs and wizards */
+.v-overlay.v-dialog:not(.v-dialog--fullscreen) .v-overlay__content .v-card > .v-card-title,
+.v-overlay.v-dialog:not(.v-dialog--fullscreen) .v-overlay__content .v-card > .v-card-item,
+.v-overlay.v-dialog:not(.v-dialog--fullscreen) .v-overlay__content .v-toolbar {
+  cursor: grab;
+  user-select: none;
+}
+
+.v-overlay.v-dialog:not(.v-dialog--fullscreen) .v-overlay__content.erp-dialog-dragging .v-card > .v-card-title,
+.v-overlay.v-dialog:not(.v-dialog--fullscreen) .v-overlay__content.erp-dialog-dragging .v-card > .v-card-item,
+.v-overlay.v-dialog:not(.v-dialog--fullscreen) .v-overlay__content.erp-dialog-dragging .v-toolbar {
+  cursor: grabbing;
+}

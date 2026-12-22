@@ -241,7 +241,7 @@ onMounted(() => {
 
       <div class="filter-controls-row">
         <!-- Document Type Dropdown -->
-        <v-select
+        <v-autocomplete
           v-model="selectedDocType"
           :items="DOC_TYPES"
           item-title="title"

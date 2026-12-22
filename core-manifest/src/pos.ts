@@ -112,7 +112,7 @@ export interface PosCatalogItemDto {
   name: string;
   sku: string | null;
   barcode: string | null;
-  productType: 'GOODS' | 'SERVICE';
+  productType: 'GOODS' | 'SERVICE' | 'COMBO';
   /** Lot or serial tracking: the cashier may choose the lot of a tracked product (else the earliest-expiring lots are sold) */
   trackingMethod: 'NONE' | 'LOT' | 'SERIAL';
   categoryId: string | null;
@@ -177,7 +177,7 @@ export interface PosOrderLineDto extends TaxedLineFields {
   productId: string;
   productName: string;
   productSku: string | null;
-  productType: 'GOODS' | 'SERVICE';
+  productType: 'GOODS' | 'SERVICE' | 'COMBO';
   uomName: string;
   quantity: string;
   unitPrice: string;

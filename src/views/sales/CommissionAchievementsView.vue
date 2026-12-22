@@ -104,7 +104,7 @@ function exportSelected() {
 
     <FilterToolbar v-model="preset" :options="filterOptions" class="mb-4">
       <template #append>
-        <v-select
+        <v-autocomplete
           v-model="planFilter"
           :items="planItems"
           item-title="name"

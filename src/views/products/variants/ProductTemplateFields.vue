@@ -7,7 +7,7 @@ import MoneyField from '@/components/common/MoneyField.vue';
 export interface TemplateForm {
   name: string;
   skuPrefix: string;
-  productType: 'GOODS' | 'SERVICE';
+  productType: 'GOODS' | 'SERVICE' | 'COMBO';
   baseUomId: string | null;
   categoryId: string | null;
   salePrice: number | null;
@@ -15,6 +15,22 @@ export interface TemplateForm {
   salesInvoicePolicy: 'ORDERED' | 'DELIVERED';
   purchasePolicy: 'ORDERED' | 'RECEIVED';
   trackingMethod: 'NONE' | 'LOT' | 'SERIAL';
+  description?: string | null;
+  quotationDescription?: string | null;
+  saleWarning?: string | null;
+  optionalProductIds?: string[];
+  comboIds?: string[];
+  variantSelection?: 'CONFIGURATOR' | 'GRID';
+  isFavorite?: boolean;
+  canBeSold?: boolean;
+  canBePurchased?: boolean;
+  weight?: number | null;
+  volume?: number | null;
+  saleTaxCodeId?: string | null;
+  purchaseTaxCodeId?: string | null;
+  avataxCategoryId?: string | null;
+  invoiceMailTemplateId?: string | null;
+  tagIds?: string[];
 }
 
 /** The template fields shared by the create page and the record page; the type and the base unit are fixed once the template exists. */
@@ -46,27 +62,31 @@ const isGoods = computed(() => form.value.productType === 'GOODS');
       variant="outlined"
       maxlength="20"
     />
-    <v-select
+    <v-autocomplete
       v-model="form.productType"
-      :items="[{ value: 'GOODS', title: 'Goods (stocked)' }, { value: 'SERVICE', title: 'Service' }]"
+      :items="[
+        { value: 'GOODS', title: 'Goods (stocked)' },
+        { value: 'SERVICE', title: 'Service' },
+        { value: 'COMBO', title: 'Combo' },
+      ]"
       label="Type *"
       density="comfortable"
       variant="outlined"
       :readonly="existing"
     />
-    <v-select v-model="form.baseUomId" :items="uomItems" label="Base unit *" density="comfortable" variant="outlined" :readonly="existing" />
-    <v-select v-model="form.categoryId" :items="categoryItems" label="Category" clearable density="comfortable" variant="outlined" />
-    <MoneyField v-model="form.salePrice" label="Base sales price" density="comfortable" variant="outlined" />
-    <MoneyField v-model="form.purchasePrice" label="Base purchase price" density="comfortable" variant="outlined" />
-    <v-select
-      v-if="isGoods && hasInventory"
+    <v-autocomplete v-model="form.baseUomId" :items="uomItems" label="Base unit *" density="comfortable" variant="outlined" :readonly="existing" />
+    <v-autocomplete v-model="form.categoryId" :items="categoryItems" label="Category" clearable density="comfortable" variant="outlined" />
+    <MoneyField v-model="form.salePrice" label="Sales Price" density="comfortable" variant="outlined" />
+    <MoneyField v-model="form.purchasePrice" label="Cost" density="comfortable" variant="outlined" />
+    <v-autocomplete
+      v-if="form.canBeSold !== false"
       v-model="form.salesInvoicePolicy"
       :items="[{ value: 'ORDERED', title: 'Ordered quantities' }, { value: 'DELIVERED', title: 'Delivered quantities' }]"
-      label="Sales invoicing policy"
+      label="Invoicing policy"
       density="comfortable"
       variant="outlined"
     />
-    <v-select
+    <v-autocomplete
       v-if="isGoods && hasPurchase"
       v-model="form.purchasePolicy"
       :items="[{ value: 'ORDERED', title: 'Ordered quantities' }, { value: 'RECEIVED', title: 'Received quantities' }]"
@@ -74,7 +94,7 @@ const isGoods = computed(() => form.value.productType === 'GOODS');
       density="comfortable"
       variant="outlined"
     />
-    <v-select
+    <v-autocomplete
       v-if="isGoods && hasInventory"
       v-model="form.trackingMethod"
       :items="[{ value: 'NONE', title: 'No tracking' }, { value: 'LOT', title: 'By unique lots' }, { value: 'SERIAL', title: 'By unique serial number' }]"
