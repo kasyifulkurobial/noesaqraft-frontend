@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { UomDto } from '@nusa-erp/core-manifest';
+import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import MoneyField from '@/components/common/MoneyField.vue';
 
 export interface TemplateForm {
@@ -23,6 +24,9 @@ const props = defineProps<{
   existing?: boolean;
 }>();
 const form = defineModel<TemplateForm>({ required: true });
+const registry = useModuleRegistryStore();
+const hasInventory = computed(() => registry.isModuleInstalled('inventory'));
+const hasPurchase = computed(() => registry.isModuleInstalled('purchase'));
 
 const uomItems = computed(() => props.uoms.filter((u) => u.isActive || u.id === form.value.baseUomId).map((u) => ({ value: u.id, title: `${u.name} (${u.symbol})` })));
 const categoryItems = computed(() => props.categories.map((c) => ({ value: c.id, title: c.completeName || c.name })));
@@ -55,7 +59,7 @@ const isGoods = computed(() => form.value.productType === 'GOODS');
     <MoneyField v-model="form.salePrice" label="Base sales price" density="comfortable" variant="outlined" />
     <MoneyField v-model="form.purchasePrice" label="Base purchase price" density="comfortable" variant="outlined" />
     <v-select
-      v-if="isGoods"
+      v-if="isGoods && hasInventory"
       v-model="form.salesInvoicePolicy"
       :items="[{ value: 'ORDERED', title: 'Ordered quantities' }, { value: 'DELIVERED', title: 'Delivered quantities' }]"
       label="Sales invoicing policy"
@@ -63,7 +67,7 @@ const isGoods = computed(() => form.value.productType === 'GOODS');
       variant="outlined"
     />
     <v-select
-      v-if="isGoods"
+      v-if="isGoods && hasPurchase"
       v-model="form.purchasePolicy"
       :items="[{ value: 'ORDERED', title: 'Ordered quantities' }, { value: 'RECEIVED', title: 'Received quantities' }]"
       label="Purchase billing policy"
@@ -71,7 +75,7 @@ const isGoods = computed(() => form.value.productType === 'GOODS');
       variant="outlined"
     />
     <v-select
-      v-if="isGoods"
+      v-if="isGoods && hasInventory"
       v-model="form.trackingMethod"
       :items="[{ value: 'NONE', title: 'No tracking' }, { value: 'LOT', title: 'By unique lots' }, { value: 'SERIAL', title: 'By unique serial number' }]"
       :label="existing ? 'Inventory tracking (for new variants)' : 'Inventory tracking'"

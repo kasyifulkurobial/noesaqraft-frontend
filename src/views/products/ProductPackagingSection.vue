@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import type { ProductPackagingDto } from '@nusa-erp/core-manifest';
 import { productsApiService } from '@/features/products/products.service';
+import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 
 const props = withDefaults(
@@ -17,6 +18,8 @@ const props = withDefaults(
 );
 
 const packagings = ref<ProductPackagingDto[]>([]);
+const registry = useModuleRegistryStore();
+const hasPurchase = computed(() => registry.isModuleInstalled('purchase'));
 const loading = ref(false);
 const error = ref<string | null>(null);
 
@@ -228,8 +231,8 @@ watch(() => props.productId, loadPackagings);
           <td class="text-left">
             <div class="d-flex gap-1">
               <v-chip v-if="pkg.isDefaultSales" size="x-small" variant="flat" color="info">Sales</v-chip>
-              <v-chip v-if="pkg.isDefaultPurchase" size="x-small" variant="flat" color="secondary">Purchase</v-chip>
-              <span v-if="!pkg.isDefaultSales && !pkg.isDefaultPurchase" class="text-caption text-medium-emphasis">—</span>
+              <v-chip v-if="hasPurchase && pkg.isDefaultPurchase" size="x-small" variant="flat" color="secondary">Purchase</v-chip>
+              <span v-if="!pkg.isDefaultSales && !(hasPurchase && pkg.isDefaultPurchase)" class="text-caption text-medium-emphasis">—</span>
             </div>
           </td>
           <td v-if="!readonly" class="text-left">
@@ -324,7 +327,7 @@ watch(() => props.productId, loadPackagings);
               />
             </v-col>
 
-            <v-col cols="12" sm="6">
+            <v-col v-if="hasPurchase" cols="12" sm="6">
               <v-checkbox
                 v-model="form.isDefaultPurchase"
                 label="Default for Purchase"

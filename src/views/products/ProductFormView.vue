@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import type { ProductType, PurchaseBillingPolicy, SalesInvoicePolicy, TrackingMethod } from '@nusa-erp/core-manifest';
 import { useProductsStore, type CreateProductPayload, type UpdateProductPayload } from '@/stores/products';
 import { useWorkspaceStore } from '@/stores/workspace';
+import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import { useLeaveGuard } from '@/composables/useLeaveGuard';
 import { useTabBack, useTabNavigation } from '@/composables/useTabNavigation';
 import { useCompanyTaxes } from '@/features/taxes/useCompanyTaxes';
@@ -14,7 +15,10 @@ import LoadingState from '@/components/common/LoadingState.vue';
 const route = useRoute();
 const productsStore = useProductsStore();
 const workspaceStore = useWorkspaceStore();
+const registry = useModuleRegistryStore();
 const open = useTabNavigation('products');
+const hasInventory = computed(() => registry.isModuleInstalled('inventory'));
+const hasPurchase = computed(() => registry.isModuleInstalled('purchase'));
 
 const isEditMode = computed(() => !!route.params.id && route.params.id !== 'new');
 const productId = computed(() => (isEditMode.value ? (route.params.id as string) : ''));
@@ -72,7 +76,10 @@ const isDiscardConfirmOpen = ref(false);
 const leaveGuard = useLeaveGuard(isDirty, isDiscardConfirmOpen);
 
 onMounted(async () => {
-  await Promise.all([saleTaxes.load('SALE'), purchaseTaxes.load('PURCHASE')]);
+  await Promise.all([
+    saleTaxes.load('SALE'),
+    ...(hasPurchase.value ? [purchaseTaxes.load('PURCHASE')] : []),
+  ]);
   isLoading.value = true;
   if (productsStore.categories.length === 0) {
     await productsStore.fetchCategories();
@@ -83,6 +90,7 @@ onMounted(async () => {
 
   // Set default base unit if creating (active units only)
   if (!isEditMode.value) {
+    canBePurchased.value = hasPurchase.value;
     const activeUoms = productsStore.uoms.filter((u) => u.isActive);
     const defaultUom = activeUoms.find((u) => u.isBaseUnit) || activeUoms[0];
     if (defaultUom) {
@@ -365,7 +373,7 @@ async function handleSave() {
         <v-textarea v-model="description" label="Description and specification" rows="3" auto-grow class="mt-1" />
         <div class="usage-row">
           <v-checkbox v-model="canBeSold" label="Can be sold" color="primary" hide-details density="compact" />
-          <v-checkbox v-model="canBePurchased" label="Can be purchased" color="primary" hide-details density="compact" />
+          <v-checkbox v-if="hasPurchase" v-model="canBePurchased" label="Can be purchased" color="primary" hide-details density="compact" />
         </div>
       </section>
 
@@ -381,6 +389,7 @@ async function handleSave() {
             :error-messages="formErrors.baseUomId"
           />
           <v-select
+            v-if="hasPurchase"
             v-model="purchaseUomId"
             :items="compatiblePurchaseUoms"
             item-title="name"
@@ -394,7 +403,7 @@ async function handleSave() {
       </section>
 
 
-      <section v-if="productType === 'GOODS'" class="wp-doc-section">
+      <section v-if="hasInventory && productType === 'GOODS'" class="wp-doc-section">
         <h2 class="wp-doc-section-title">Inventory Tracking & Expiry</h2>
         <div class="wp-form-grid">
           <v-select
@@ -474,7 +483,7 @@ async function handleSave() {
             :error-messages="formErrors.purchasePrice"
           />
           <v-select
-            v-if="canBeSold && productType === 'GOODS'"
+            v-if="hasInventory && canBeSold && productType === 'GOODS'"
             v-model="salesInvoicePolicy"
             :items="[
               { value: 'ORDERED', title: 'Ordered quantities' },
@@ -485,7 +494,7 @@ async function handleSave() {
             persistent-hint
           />
           <v-select
-            v-if="canBePurchased && productType === 'GOODS'"
+            v-if="hasPurchase && canBePurchased && productType === 'GOODS'"
             v-model="purchasePolicy"
             :items="[
               { value: 'ORDERED', title: 'Ordered quantities' },
@@ -496,7 +505,7 @@ async function handleSave() {
             persistent-hint
           />
           <v-checkbox
-            v-if="productType === 'SERVICE' && canBePurchased"
+            v-if="hasInventory && hasPurchase && productType === 'SERVICE' && canBePurchased"
             v-model="landedCostOk"
             label="Is a landed cost"
             hint="Freight, insurance or duty: bill lines of this product can be spread over received goods"
@@ -505,7 +514,7 @@ async function handleSave() {
             color="primary"
           />
           <v-select
-            v-if="productType === 'SERVICE' && canBePurchased && landedCostOk"
+            v-if="hasInventory && hasPurchase && productType === 'SERVICE' && canBePurchased && landedCostOk"
             v-model="landedCostSplitMethod"
             :items="splitMethodItems"
             label="Default split method"
@@ -513,7 +522,7 @@ async function handleSave() {
             persistent-hint
           />
           <v-text-field
-            v-if="productType === 'GOODS'"
+            v-if="hasInventory && productType === 'GOODS'"
             v-model.number="weight"
             type="number"
             min="0"
@@ -523,7 +532,7 @@ async function handleSave() {
             persistent-hint
           />
           <v-text-field
-            v-if="productType === 'GOODS'"
+            v-if="hasInventory && productType === 'GOODS'"
             v-model.number="volume"
             type="number"
             min="0"
@@ -548,6 +557,7 @@ async function handleSave() {
             persistent-hint
           />
           <v-select
+            v-if="hasPurchase"
             v-model="purchaseTaxCodeId"
             :items="taxItems(purchaseTaxes.codes.value, purchaseTaxCodeId)"
             label="Purchase tax"

@@ -11,6 +11,7 @@ import { useAuthStore } from '@/stores/auth';
 import { contactsApiService } from '@/features/contacts/contacts.service';
 import { useCrmStore } from '@/stores/crm';
 import { useWorkspaceStore } from '@/stores/workspace';
+import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import SalesOrderLines, { type EditableOrderLine } from './SalesOrderLines.vue';
 import { useCompanyTaxes } from '@/features/taxes/useCompanyTaxes';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -51,6 +52,8 @@ const contactsStore = useContactsStore();
 const authStore = useAuthStore();
 const crmStore = useCrmStore();
 const workspaceStore = useWorkspaceStore();
+const registry = useModuleRegistryStore();
+const hasInventory = computed(() => registry.isModuleInstalled('inventory'));
 
 const isEditMode = computed(() => !!route.params.id);
 const orderId = computed(() => route.params.id as string);
@@ -208,7 +211,7 @@ onMounted(async () => {
       commercialApi.listSalesTeams(),
       commercialApi.listTags(),
       paymentTermsApi.list(),
-      inventoryApi.getWarehouses(),
+      hasInventory.value ? inventoryApi.getWarehouses() : Promise.resolve([] as WarehouseDto[]),
       commercialApi.listCampaigns(),
       commercialApi.listMediums(),
       commercialApi.listSources(),
@@ -1105,6 +1108,7 @@ function openCustomerContact(id: string | null) {
                   clearable
                 />
                 <v-autocomplete
+                  v-if="hasInventory"
                   v-model="warehouseId"
                   :disabled="isConfirmedOrder"
                   :items="warehouses"

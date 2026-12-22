@@ -5,8 +5,10 @@ import type { ProductDetailDto } from '@nusa-erp/core-manifest';
 import { useProductsStore } from '@/stores/products';
 import { useAuthStore } from '@/stores/auth';
 import { useWorkspaceStore } from '@/stores/workspace';
+import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import ProductArchiveModal from './ProductArchiveModal.vue';
 import ProductPackagingSection from './ProductPackagingSection.vue';
+import ProductVendorsSection from './ProductVendorsSection.vue';
 import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -24,8 +26,20 @@ const route = useRoute();
 const productsStore = useProductsStore();
 const authStore = useAuthStore();
 const workspaceStore = useWorkspaceStore();
+const registry = useModuleRegistryStore();
 const open = useTabNavigation('products');
 const openInventory = useTabNavigation('inventory');
+
+const hasInventory = computed(() => registry.isModuleInstalled('inventory'));
+const hasPurchase = computed(() => registry.isModuleInstalled('purchase'));
+const hasAccounting = computed(() => registry.isModuleInstalled('accounting'));
+const hasValuation = computed(() => hasInventory.value && hasAccounting.value);
+const activeTab = ref<'general' | 'purchase' | 'inventory'>('general');
+
+watch([hasPurchase, hasInventory, () => product.value?.productType], () => {
+  if (activeTab.value === 'purchase' && !hasPurchase.value) activeTab.value = 'general';
+  if (activeTab.value === 'inventory' && (!hasInventory.value || product.value?.productType !== 'GOODS')) activeTab.value = 'general';
+});
 
 const productId = computed(() => route.params.id as string);
 const product = ref<ProductDetailDto | null>(null);
@@ -272,140 +286,174 @@ onMounted(() => {
       </v-alert>
 
       <article class="wp-card">
-        <section class="wp-doc-section">
-          <h2 class="wp-doc-section-title">Identity</h2>
-          <dl class="wp-facts">
-            <div><dt>Product name</dt><dd>{{ product.name }}</dd></div>
-            <div><dt>Type</dt><dd>{{ product.productType === 'GOODS' ? 'Goods (stocked)' : 'Service' }}</dd></div>
-            <div><dt>SKU / internal reference</dt><dd>{{ product.internalReference || '—' }}</dd></div>
-            <div><dt>Barcode / EAN</dt><dd>{{ product.barcode || '—' }}</dd></div>
-            <div><dt>Category</dt><dd>{{ categoryLabel }}</dd></div>
-            <div v-if="product.productType === 'GOODS'"><dt>Costing / Valuation</dt><dd>{{ costingLabel }} · {{ valuationLabel }}</dd></div>
-          </dl>
-        </section>
+        <v-tabs v-model="activeTab" density="compact" color="primary" class="mb-4">
+          <v-tab value="general" prepend-icon="mdi-information-outline">General Information</v-tab>
+          <v-tab v-if="hasPurchase" value="purchase" prepend-icon="mdi-store-outline">Purchase</v-tab>
+          <v-tab v-if="hasInventory && product.productType === 'GOODS'" value="inventory" prepend-icon="mdi-warehouse">Inventory</v-tab>
+        </v-tabs>
 
-        <section class="wp-doc-section">
-          <h2 class="wp-doc-section-title">Prices and use</h2>
-          <dl class="wp-facts">
-            <div>
-              <dt>Reference sales price</dt>
-              <dd>{{ productsStore.formatIDR(product.salePrice) }} <span class="wp-muted">per {{ product.baseUomSymbol }}</span></dd>
-            </div>
-            <div>
-              <dt>Reference purchase price</dt>
-              <dd>{{ product.purchasePrice === null ? '—' : productsStore.formatIDR(product.purchasePrice) }} <span v-if="product.purchasePrice !== null" class="wp-muted">per {{ product.purchaseUomSymbol || product.baseUomSymbol }}</span></dd>
-            </div>
-            <div v-if="product.productType === 'GOODS'">
-              <dt>Average cost (AVCO)</dt>
-              <dd>{{ product.averageCost === null ? '—' : productsStore.formatIDR(product.averageCost ?? 0) }} <span v-if="product.averageCost !== null" class="wp-muted">per {{ product.baseUomSymbol }}</span></dd>
-            </div>
-            <div><dt>Currency</dt><dd>{{ product.currencyCode }}</dd></div>
-            <div><dt>Sales</dt><dd>{{ product.canBeSold ? 'Can be sold' : 'Not sold' }}</dd></div>
-            <div><dt>Purchase</dt><dd>{{ product.canBePurchased ? 'Can be purchased' : 'Not purchased' }}</dd></div>
-            <div v-if="product.saleTaxCodeName">
-              <dt>Default sales tax</dt>
-              <dd>{{ product.saleTaxCodeName }}</dd>
-            </div>
-            <div v-if="product.purchaseTaxCodeName">
-              <dt>Default purchase tax</dt>
-              <dd>{{ product.purchaseTaxCodeName }}</dd>
-            </div>
-            <div v-if="product.canBeSold && product.productType === 'GOODS'">
-              <dt>Sales invoicing policy</dt>
-              <dd>{{ product.salesInvoicePolicy === 'DELIVERED' ? 'On delivered quantities' : 'On ordered quantities' }}</dd>
-            </div>
-            <div v-if="product.canBePurchased && product.productType === 'GOODS'">
-              <dt>Purchase billing policy</dt>
-              <dd>{{ product.purchasePolicy === 'RECEIVED' ? 'On received quantities' : 'On ordered quantities' }}</dd>
-            </div>
-            <div v-if="product.landedCostOk">
-              <dt>Landed cost</dt>
-              <dd>Yes, split {{ ({ EQUAL: 'equally', BY_QUANTITY: 'by quantity', BY_CURRENT_COST: 'by current cost', BY_WEIGHT: 'by weight', BY_VOLUME: 'by volume' } as Record<string, string>)[product.landedCostSplitMethod ?? 'EQUAL'] }}</dd>
-            </div>
-            <div v-if="product.productType === 'GOODS' && (Number(product.weight) > 0 || Number(product.volume) > 0)">
-              <dt>Weight / volume</dt>
-              <dd>{{ Number(product.weight) }} / {{ Number(product.volume) }} <span class="wp-muted">per {{ product.baseUomSymbol }}</span></dd>
-            </div>
-          </dl>
-        </section>
+        <v-window v-model="activeTab">
+          <v-window-item value="general">
+            <section class="wp-doc-section">
+              <h2 class="wp-doc-section-title">Identity</h2>
+              <dl class="wp-facts">
+                <div><dt>Product name</dt><dd>{{ product.name }}</dd></div>
+                <div><dt>Type</dt><dd>{{ product.productType === 'GOODS' ? 'Goods (stocked)' : 'Service' }}</dd></div>
+                <div><dt>SKU / internal reference</dt><dd>{{ product.internalReference || '—' }}</dd></div>
+                <div><dt>Barcode / EAN</dt><dd>{{ product.barcode || '—' }}</dd></div>
+                <div><dt>Category</dt><dd>{{ categoryLabel }}</dd></div>
+              </dl>
+            </section>
 
+            <section class="wp-doc-section">
+              <h2 class="wp-doc-section-title">Prices and use</h2>
+              <dl class="wp-facts">
+                <div>
+                  <dt>Reference sales price</dt>
+                  <dd>{{ productsStore.formatIDR(product.salePrice) }} <span class="wp-muted">per {{ product.baseUomSymbol }}</span></dd>
+                </div>
+                <div>
+                  <dt>Reference purchase price</dt>
+                  <dd>{{ product.purchasePrice === null ? '—' : productsStore.formatIDR(product.purchasePrice) }} <span v-if="product.purchasePrice !== null" class="wp-muted">per {{ hasPurchase ? (product.purchaseUomSymbol || product.baseUomSymbol) : product.baseUomSymbol }}</span></dd>
+                </div>
+                <div><dt>Currency</dt><dd>{{ product.currencyCode }}</dd></div>
+                <div><dt>Sales</dt><dd>{{ product.canBeSold ? 'Can be sold' : 'Not sold' }}</dd></div>
+                <div v-if="hasPurchase"><dt>Purchase</dt><dd>{{ product.canBePurchased ? 'Can be purchased' : 'Not purchased' }}</dd></div>
+                <div v-if="product.saleTaxCodeName">
+                  <dt>Default sales tax</dt>
+                  <dd>{{ product.saleTaxCodeName }}</dd>
+                </div>
+                <div v-if="hasInventory && product.canBeSold && product.productType === 'GOODS'">
+                  <dt>Sales invoicing policy</dt>
+                  <dd>{{ product.salesInvoicePolicy === 'DELIVERED' ? 'On delivered quantities' : 'On ordered quantities' }}</dd>
+                </div>
+              </dl>
+            </section>
 
-        <section v-if="product.productType === 'GOODS'" class="wp-doc-section">
-          <h2 class="wp-doc-section-title">Inventory Tracking & Shelf-Life</h2>
-          <dl class="wp-facts">
-            <div>
-              <dt>Tracking method</dt>
-              <dd>
-                {{
-                  product.trackingMethod === 'SERIAL'
-                    ? 'By Unique Serial Number'
-                    : product.trackingMethod === 'LOT'
-                    ? 'By Unique Lots'
-                    : 'No Tracking'
-                }}
-              </dd>
-            </div>
-            <template v-if="product.trackingMethod && product.trackingMethod !== 'NONE'">
-              <div>
-                <dt>Expiration tracking</dt>
-                <dd>{{ product.useExpirationDate ? 'Enabled' : 'Disabled' }}</dd>
-              </div>
-              <div v-if="product.useExpirationDate">
-                <dt>Expiration time</dt>
-                <dd>{{ product.expirationTimeDays ? `${product.expirationTimeDays} days` : '—' }}</dd>
-              </div>
-              <div v-if="product.useExpirationDate">
-                <dt>Best before time</dt>
-                <dd>{{ product.useTimeDays ? `${product.useTimeDays} days` : '—' }}</dd>
-              </div>
-              <div v-if="product.useExpirationDate">
-                <dt>Removal time</dt>
-                <dd>{{ product.removalTimeDays ? `${product.removalTimeDays} days` : '—' }}</dd>
-              </div>
-              <div v-if="product.useExpirationDate">
-                <dt>Alert time</dt>
-                <dd>{{ product.alertTimeDays ? `${product.alertTimeDays} days` : '—' }}</dd>
-              </div>
-            </template>
-          </dl>
-        </section>
-        <section class="wp-doc-section">
-          <h2 class="wp-doc-section-title">Units</h2>
-          <dl class="wp-facts">
-            <div><dt>Base unit</dt><dd>{{ product.baseUomName }} ({{ product.baseUomSymbol }})</dd></div>
-            <div><dt>Unit category</dt><dd>{{ product.baseUom?.categoryName || '—' }}</dd></div>
-            <div>
-              <dt>Purchase unit</dt>
-              <dd v-if="product.purchaseUom">{{ product.purchaseUom.name }} ({{ product.purchaseUom.symbol }})</dd>
-              <dd v-else>Same as the base unit ({{ product.baseUomSymbol }})</dd>
-            </div>
-            <div v-if="purchaseRatio !== null && product.purchaseUom">
-              <dt>Conversion ratio</dt>
-              <dd>1 {{ product.purchaseUom.symbol }} = {{ purchaseRatio }} {{ product.baseUomSymbol }}</dd>
-            </div>
-          </dl>
-        </section>
+            <section class="wp-doc-section">
+              <h2 class="wp-doc-section-title">Units</h2>
+              <dl class="wp-facts">
+                <div><dt>Base unit</dt><dd>{{ product.baseUomName }} ({{ product.baseUomSymbol }})</dd></div>
+                <div><dt>Unit category</dt><dd>{{ product.baseUom?.categoryName || '—' }}</dd></div>
+              </dl>
+            </section>
 
-        <ProductPackagingSection
-          v-if="product.productType === 'GOODS'"
-          :product-id="product.id"
-          :base-uom-symbol="product.baseUomSymbol"
-          :readonly="!canUpdate"
-        />
+            <ProductPackagingSection
+              v-if="product.productType === 'GOODS'"
+              :product-id="product.id"
+              :base-uom-symbol="product.baseUomSymbol"
+              :readonly="!canUpdate"
+            />
 
-        <section class="wp-doc-section">
-          <h2 class="wp-doc-section-title">Description</h2>
-          <p v-if="product.description" class="description">{{ product.description }}</p>
-          <p v-else class="wp-hint">No description or specification yet.</p>
-        </section>
+            <section class="wp-doc-section">
+              <h2 class="wp-doc-section-title">Description</h2>
+              <p v-if="product.description" class="description">{{ product.description }}</p>
+              <p v-else class="wp-hint">No description or specification yet.</p>
+            </section>
 
-        <section class="wp-doc-section">
-          <h2 class="wp-doc-section-title">System information</h2>
-          <dl class="wp-facts">
-            <div><dt>Created</dt><dd>{{ formatDateTime(product.createdAt) }}</dd></div>
-            <div><dt>Last updated</dt><dd>{{ formatDateTime(product.updatedAt) }}</dd></div>
-          </dl>
-        </section>
+            <section class="wp-doc-section">
+              <h2 class="wp-doc-section-title">System information</h2>
+              <dl class="wp-facts">
+                <div><dt>Created</dt><dd>{{ formatDateTime(product.createdAt) }}</dd></div>
+                <div><dt>Last updated</dt><dd>{{ formatDateTime(product.updatedAt) }}</dd></div>
+              </dl>
+            </section>
+          </v-window-item>
+
+          <v-window-item v-if="hasPurchase" value="purchase">
+            <section class="wp-doc-section">
+              <h2 class="wp-doc-section-title">Purchase Settings</h2>
+              <dl class="wp-facts">
+                <div><dt>Purchase</dt><dd>{{ product.canBePurchased ? 'Can be purchased' : 'Not purchased' }}</dd></div>
+                <div>
+                  <dt>Purchase unit</dt>
+                  <dd v-if="product.purchaseUom">{{ product.purchaseUom.name }} ({{ product.purchaseUom.symbol }})</dd>
+                  <dd v-else>Same as the base unit ({{ product.baseUomSymbol }})</dd>
+                </div>
+                <div v-if="purchaseRatio !== null && product.purchaseUom">
+                  <dt>Conversion ratio</dt>
+                  <dd>1 {{ product.purchaseUom.symbol }} = {{ purchaseRatio }} {{ product.baseUomSymbol }}</dd>
+                </div>
+                <div v-if="product.purchaseTaxCodeName">
+                  <dt>Default purchase tax</dt>
+                  <dd>{{ product.purchaseTaxCodeName }}</dd>
+                </div>
+                <div v-if="product.canBePurchased && product.productType === 'GOODS'">
+                  <dt>Purchase billing policy</dt>
+                  <dd>{{ product.purchasePolicy === 'RECEIVED' ? 'On received quantities' : 'On ordered quantities' }}</dd>
+                </div>
+                <div v-if="hasInventory && product.landedCostOk">
+                  <dt>Landed cost</dt>
+                  <dd>Yes, split {{ ({ EQUAL: 'equally', BY_QUANTITY: 'by quantity', BY_CURRENT_COST: 'by current cost', BY_WEIGHT: 'by weight', BY_VOLUME: 'by volume' } as Record<string, string>)[product.landedCostSplitMethod ?? 'EQUAL'] }}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <ProductVendorsSection
+              :product-id="product.id"
+              :default-uom-id="product.purchaseUomId || product.baseUomId"
+              :can-be-purchased="product.canBePurchased"
+              :readonly="!canUpdate"
+            />
+          </v-window-item>
+
+          <v-window-item v-if="hasInventory && product.productType === 'GOODS'" value="inventory">
+            <section class="wp-doc-section">
+              <h2 class="wp-doc-section-title">Logistics & Valuation</h2>
+              <dl class="wp-facts">
+                <div v-if="hasValuation"><dt>Costing / Valuation</dt><dd>{{ costingLabel }} · {{ valuationLabel }}</dd></div>
+                <div>
+                  <dt>Average cost (AVCO)</dt>
+                  <dd>{{ product.averageCost === null ? '—' : productsStore.formatIDR(product.averageCost ?? 0) }} <span v-if="product.averageCost !== null" class="wp-muted">per {{ product.baseUomSymbol }}</span></dd>
+                </div>
+                <div>
+                  <dt>Weight / volume</dt>
+                  <dd>{{ Number(product.weight || 0) }} / {{ Number(product.volume || 0) }} <span class="wp-muted">per {{ product.baseUomSymbol }}</span></dd>
+                </div>
+              </dl>
+            </section>
+
+            <section class="wp-doc-section">
+              <h2 class="wp-doc-section-title">Inventory Tracking & Shelf-Life</h2>
+              <dl class="wp-facts">
+                <div>
+                  <dt>Tracking method</dt>
+                  <dd>
+                    {{
+                      product.trackingMethod === 'SERIAL'
+                        ? 'By Unique Serial Number'
+                        : product.trackingMethod === 'LOT'
+                        ? 'By Unique Lots'
+                        : 'No Tracking'
+                    }}
+                  </dd>
+                </div>
+                <template v-if="product.trackingMethod && product.trackingMethod !== 'NONE'">
+                  <div>
+                    <dt>Expiration tracking</dt>
+                    <dd>{{ product.useExpirationDate ? 'Enabled' : 'Disabled' }}</dd>
+                  </div>
+                  <div v-if="product.useExpirationDate">
+                    <dt>Expiration time</dt>
+                    <dd>{{ product.expirationTimeDays ? `${product.expirationTimeDays} days` : '—' }}</dd>
+                  </div>
+                  <div v-if="product.useExpirationDate">
+                    <dt>Best before time</dt>
+                    <dd>{{ product.useTimeDays ? `${product.useTimeDays} days` : '—' }}</dd>
+                  </div>
+                  <div v-if="product.useExpirationDate">
+                    <dt>Removal time</dt>
+                    <dd>{{ product.removalTimeDays ? `${product.removalTimeDays} days` : '—' }}</dd>
+                  </div>
+                  <div v-if="product.useExpirationDate">
+                    <dt>Alert time</dt>
+                    <dd>{{ product.alertTimeDays ? `${product.alertTimeDays} days` : '—' }}</dd>
+                  </div>
+                </template>
+              </dl>
+            </section>
+          </v-window-item>
+        </v-window>
       </article>
     </template>
 

@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router';
 import type { SalesOrderDetailDto } from '@nusa-erp/core-manifest';
 import { useSalesStore } from '@/stores/sales';
 import { useAuthStore } from '@/stores/auth';
+import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import SalesOrderLines, { type EditableOrderLine } from './SalesOrderLines.vue';
 import PromotionsDialog from './PromotionsDialog.vue';
 import CancelOrderModal from './CancelOrderModal.vue';
@@ -32,6 +33,8 @@ const route = useRoute();
 const router = useRouter();
 const salesStore = useSalesStore();
 const authStore = useAuthStore();
+const registry = useModuleRegistryStore();
+const hasInventory = computed(() => registry.isModuleInstalled('inventory'));
 
 const orderId = computed(() => route.params.id as string);
 const order = computed(() => salesStore.currentOrder);
@@ -767,7 +770,7 @@ const actions = computed<RecordAction[]>(() => {
                 <span v-else class="text-caption text-muted">Nothing to invoice</span>
               </dd>
             </div>
-            <div v-if="order.status === 'CONFIRMED' && order.deliveryStatus">
+            <div v-if="hasInventory && order.status === 'CONFIRMED' && order.deliveryStatus">
               <dt>Delivery status</dt>
               <dd><ErpStatusChip v-bind="deliveryStatusChip(order.deliveryStatus)" /></dd>
             </div>
@@ -905,7 +908,7 @@ const actions = computed<RecordAction[]>(() => {
                     <dt>Pricelist</dt>
                     <dd>{{ order.priceList?.name || order.priceListName || 'Standard catalog' }}</dd>
                   </div>
-                  <div>
+                  <div v-if="hasInventory">
                     <dt>Warehouse</dt>
                     <dd>{{ order.warehouse?.name || order.warehouseName || '—' }}</dd>
                   </div>

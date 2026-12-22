@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue';
 import type { ProductListItemDto } from '@nusa-erp/core-manifest';
 import { useProductsStore, type ProductsQueryParams } from '@/stores/products';
 import { useAuthStore } from '@/stores/auth';
+import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import { useTabNavigation } from '@/composables/useTabNavigation';
 import PageHeader from '@/components/common/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
@@ -16,21 +17,23 @@ import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
 
 const productsStore = useProductsStore();
 const authStore = useAuthStore();
+const registry = useModuleRegistryStore();
 const open = useTabNavigation('products');
+const hasPurchase = computed(() => registry.isModuleInstalled('purchase'));
 
 const currentViewMode = ref<ViewMode>('list');
 
 // Filter presets
 type FilterPreset = 'all' | 'goods' | 'service' | 'can_sell' | 'can_purchase' | 'archived';
 const activePreset = ref<FilterPreset>('all');
-const filterOptions: FilterOption[] = [
+const filterOptions = computed<FilterOption[]>(() => [
   { id: 'all', label: 'All' },
   { id: 'goods', label: 'Goods' },
   { id: 'service', label: 'Services' },
   { id: 'can_sell', label: 'Can be sold' },
-  { id: 'can_purchase', label: 'Can be purchased' },
+  ...(hasPurchase.value ? [{ id: 'can_purchase', label: 'Can be purchased' }] : []),
   { id: 'archived', label: 'Archived' },
-];
+]);
 
 const searchQuery = ref('');
 const selectedCategoryId = ref<string>('');
