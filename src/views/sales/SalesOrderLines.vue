@@ -167,9 +167,7 @@ function openProductMaster(productId: string | null, productName?: string) {
 }
 
 onMounted(async () => {
-  if (productsStore.products.length === 0) {
-    await productsStore.fetchProducts({ canBeSold: true, isActive: true, limit: 100 });
-  }
+  await productsStore.fetchProducts({ canBeSold: true, isActive: true, limit: 100 });
   if (productsStore.uoms.length === 0) {
     await productsStore.fetchUoms();
   }

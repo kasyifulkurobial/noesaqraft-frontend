@@ -118,17 +118,38 @@ export function calculateMrr(amount: number, billingPeriodValue: number, billing
   }
 }
 
+function addMonthsUtcClamped(d: Date, months: number): Date {
+  const targetYear = d.getUTCFullYear();
+  const targetMonth = d.getUTCMonth() + months;
+  const origDay = d.getUTCDate();
+  const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  return new Date(
+    Date.UTC(
+      targetYear,
+      targetMonth,
+      Math.min(origDay, lastDay),
+      d.getUTCHours(),
+      d.getUTCMinutes(),
+      d.getUTCSeconds(),
+      d.getUTCMilliseconds(),
+    ),
+  );
+}
+
 /**
- * Computes next recurring invoice date from a given base date.
+ * Computes next recurring invoice date from a given base date in UTC without month-end overflow.
  */
 export function computeNextInvoiceDate(fromDate: Date, value: number, unit: BillingPeriodUnit): Date {
   const d = new Date(fromDate);
   if (unit === 'WEEK') {
-    d.setDate(d.getDate() + value * 7);
-  } else if (unit === 'MONTH') {
-    d.setMonth(d.getMonth() + value);
-  } else if (unit === 'YEAR') {
-    d.setFullYear(d.getFullYear() + value);
+    d.setUTCDate(d.getUTCDate() + value * 7);
+    return d;
+  }
+  if (unit === 'MONTH') {
+    return addMonthsUtcClamped(d, value);
+  }
+  if (unit === 'YEAR') {
+    return addMonthsUtcClamped(d, value * 12);
   }
   return d;
 }

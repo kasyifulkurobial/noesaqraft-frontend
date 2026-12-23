@@ -30,13 +30,14 @@ const openContacts = useTabNavigation('contacts');
 const canCreateContact = computed(() => authStore.hasPermission('contacts.create'));
 
 const loading = ref(false);
+const loadError = ref<string | null>(null);
 const customers = ref<SalesCustomerItem[]>([]);
 const search = ref('');
 const activeFilter = ref<'with_orders' | 'all'>('with_orders');
 const currentPage = ref(1);
 const totalPages = ref(1);
 const totalRecords = ref(0);
-const pageSize = 20;
+const pageSize = ref(20);
 
 const filterOptions: FilterOption[] = [
   { id: 'with_orders', label: 'With Orders / Quotations' },
@@ -64,18 +65,19 @@ function formatDate(dateStr: string | null): string {
 
 async function loadData() {
   loading.value = true;
+  loadError.value = null;
   try {
     const res = await salesApiService.getSalesCustomers({
       page: currentPage.value,
-      limit: pageSize,
+      limit: pageSize.value,
       search: search.value.trim() || undefined,
       hasOrdersOnly: activeFilter.value === 'with_orders',
     });
     customers.value = res.data;
     totalRecords.value = res.meta.total;
     totalPages.value = res.meta.totalPages;
-  } catch (err) {
-    console.error('Failed to load sales customers:', err);
+  } catch (err: any) {
+    loadError.value = err?.message || 'Customers could not be loaded.';
   } finally {
     loading.value = false;
   }
@@ -95,6 +97,12 @@ function handleFilterChange(val: string) {
 
 function handlePageChange(page: number) {
   currentPage.value = page;
+  loadData();
+}
+
+function handleLimitChange(nextLimit: number) {
+  pageSize.value = nextLimit;
+  currentPage.value = 1;
   loadData();
 }
 
@@ -145,6 +153,10 @@ onMounted(loadData);
       </template>
     </PageHeader>
 
+    <v-alert v-if="loadError" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="loadError = null">
+      {{ loadError }}
+    </v-alert>
+
     <div class="d-flex flex-wrap align-center justify-space-between gap-3 mb-4">
       <div class="d-flex align-center gap-3">
         <FilterToolbar
@@ -155,7 +167,7 @@ onMounted(loadData);
         <SearchField
           :model-value="search"
           placeholder="Search name, email or phone"
-          @update:model-value="handleSearch"
+          @search="handleSearch"
         />
       </div>
     </div>
@@ -171,6 +183,7 @@ onMounted(loadData);
       empty-title="No Customers Found"
       empty-description="No customers found matching the selected filter criteria."
       @update:page="handlePageChange"
+      @update:limit="handleLimitChange"
       @row-click="openCustomer"
     >
       <template #cell:name="{ item }">

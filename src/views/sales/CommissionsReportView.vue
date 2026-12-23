@@ -39,7 +39,7 @@ watch(planFilter, () => {
 
 onMounted(async () => {
   await list.run();
-  plans.value = await salesApiService.getCommissionPlans();
+  plans.value = await salesApiService.getCommissionPlans().catch(() => []);
 });
 
 const planItems = computed(() => [{ id: '', name: 'All plans' }, ...plans.value]);
@@ -105,6 +105,10 @@ function exportSelected() {
       subtitle="Period-by-period sales target completion and earned commission payouts."
     />
 
+    <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="list.error.value = null">
+      {{ list.error.value }}
+    </v-alert>
+
     <v-row class="mb-4">
       <v-col cols="12" sm="4">
         <v-card variant="outlined" class="pa-4">
@@ -132,6 +136,8 @@ function exportSelected() {
         :items="planItems"
         item-title="name"
         item-value="id"
+        label="Commission plan"
+        aria-label="Filter by commission plan"
         density="compact"
         variant="outlined"
         bg-color="surface"

@@ -46,6 +46,9 @@ function onFocusIn(event: FocusEvent) {
   border-bottom: 1px solid rgba(var(--v-border-color), 0.1);
   border-radius: 0;
 }
+.record-form-body.is-readonly .v-field--variant-underlined {
+  --v-field-border-opacity: 0.12;
+}
 .record-form-body.is-readonly .v-field__outline__start,
 .record-form-body.is-readonly .v-field__outline__end,
 .record-form-body.is-readonly .v-field__outline__notch::before,
@@ -58,7 +61,7 @@ function onFocusIn(event: FocusEvent) {
 .record-form-body.is-readonly .v-chip__close {
   display: none;
 }
-.record-form-body.is-readonly .v-field:not(.v-field--active) .v-label.v-field-label:not(.v-field-label--floating) {
+.record-form-body.is-readonly .v-field:not(.v-field--active):not(.v-field--variant-underlined) .v-label.v-field-label:not(.v-field-label--floating) {
   visibility: hidden;
 }
 .record-form-body.is-readonly .v-field:not(.v-field--active) .v-label.v-field-label--floating {
@@ -70,12 +73,27 @@ function onFocusIn(event: FocusEvent) {
   color: transparent !important;
   opacity: 0 !important;
 }
-.record-form-body.is-readonly .v-field:not(.v-field--active):not(:has(.v-chip)) .v-field__input::before {
+.record-form-body.is-readonly .v-field:not(.v-field--active):not(:has(.v-chip)):not(:has(.v-select__selection)):not(:has(.v-autocomplete__selection)) .v-field__field {
+  position: relative;
+}
+.record-form-body.is-readonly .v-field:not(.v-field--active):not(:has(.v-chip)):not(:has(.v-select__selection)):not(:has(.v-autocomplete__selection)) .v-field__field::before {
   content: '—';
+  position: absolute;
+  left: var(--v-field-padding-start, 16px);
+  top: 50%;
+  transform: translateY(-42%);
   color: var(--erp-text-muted, #94a3b8);
   font-weight: 400;
-  line-height: inherit;
+  line-height: 1;
   pointer-events: none;
+}
+.record-form-body.is-readonly .v-field--variant-underlined:not(.v-field--active) .v-field__field::before {
+  left: 0;
+  transform: translateY(-20%);
+}
+.record-form-body.is-readonly .v-field--app-date-empty .v-field__field::before,
+.record-form-body.is-readonly input[type='date']:not(:valid)::-webkit-datetime-edit {
+  color: transparent;
 }
 .record-form-body.is-readonly .v-field__prepend-inner .v-icon,
 .record-form-body.is-readonly .v-field__append-inner .v-icon {

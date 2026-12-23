@@ -187,12 +187,22 @@ async function save() {
                     v-for="hex in COLOR_PALETTE"
                     :key="hex"
                     type="button"
-                    class="color-swatch"
+                    class="color-swatch d-inline-flex align-center justify-center"
                     :class="{ 'is-selected': form.color.toLowerCase() === hex.toLowerCase() }"
                     :style="{ backgroundColor: hex }"
+                    :aria-label="`Select color ${hex}`"
+                    :aria-pressed="form.color.toLowerCase() === hex.toLowerCase()"
+                    :title="hex"
                     :disabled="recordForm.readonly.value"
                     @click="form.color = hex"
-                  />
+                  >
+                    <v-icon
+                      v-if="form.color.toLowerCase() === hex.toLowerCase()"
+                      icon="mdi-check"
+                      size="14"
+                      color="white"
+                    />
+                  </button>
                 </div>
                 <div class="d-flex align-center ga-3">
                   <span class="tag-pill" :style="{ backgroundColor: form.color }">{{ form.name.trim() || 'Tag preview' }}</span>

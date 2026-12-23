@@ -10,6 +10,7 @@ import SearchField from '@/components/fragments/SearchField.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import { useMasterDataNavigation } from '@/composables/useMasterDataNavigation';
 import { useModuleRegistryStore } from '@/stores/moduleRegistry';
+import { useWorkspaceStore } from '@/stores/workspace';
 import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvoicingNavigation';
 
 function formatCurrency(amount: string | number | undefined | null): string {
@@ -25,6 +26,7 @@ function formatDate(dateStr: string | undefined | null): string {
 const router = useRouter();
 const route = useRoute();
 const registry = useModuleRegistryStore();
+const workspaceStore = useWorkspaceStore();
 const invoicingNav = useInvoicingNavigation();
 const { openContact } = useMasterDataNavigation();
 
@@ -38,12 +40,13 @@ const pageSubtitle = computed(() =>
 );
 
 const loading = ref(false);
+const loadError = ref<string | null>(null);
 const orders = ref<SalesOrderListItemDto[]>([]);
 const search = ref('');
 const currentPage = ref(1);
 const totalPages = ref(1);
 const totalRecords = ref(0);
-const pageSize = 20;
+const pageSize = ref(20);
 
 // Multi-selection state
 const selectedIds = ref<string[]>([]);
@@ -102,10 +105,11 @@ const columns: DataTableColumn[] = [
 
 async function loadData() {
   loading.value = true;
+  loadError.value = null;
   try {
     const params: SalesQueryParams = {
       page: currentPage.value,
-      limit: pageSize,
+      limit: pageSize.value,
       search: search.value || undefined,
     };
     const res = isUpsellMode.value
@@ -118,7 +122,7 @@ async function loadData() {
     // Remove IDs from selected that are no longer in orders
     selectedIds.value = selectedIds.value.filter((id) => orders.value.some((o) => o.id === id));
   } catch (err: any) {
-    console.error('Failed to load orders:', err);
+    loadError.value = err?.message || 'Orders could not be loaded.';
   } finally {
     loading.value = false;
   }
@@ -135,7 +139,24 @@ function handlePageChange(page: number) {
   loadData();
 }
 
-function viewDetail(id: string) {
+function handleLimitChange(nextLimit: number) {
+  pageSize.value = nextLimit;
+  currentPage.value = 1;
+  loadData();
+}
+
+function viewDetail(row: SalesOrderListItemDto | string) {
+  const id = typeof row === 'string' ? row : row.id;
+  const title = typeof row === 'string' ? 'Order Detail' : row.documentNumber;
+  workspaceStore.openTab({
+    moduleId: 'sales',
+    viewId: 'order-detail',
+    recordId: id,
+    title,
+    icon: 'mdi-file-document-outline',
+    path: `/sales/orders/${id}`,
+    closable: true,
+  });
   router.push(`/sales/orders/${id}`);
 }
 
@@ -189,6 +210,10 @@ onMounted(loadData);
       :title="pageTitle"
       :subtitle="pageSubtitle"
     />
+
+    <v-alert v-if="loadError" type="error" variant="tonal" density="compact" class="mb-3" closable @click:close="loadError = null">
+      {{ loadError }}
+    </v-alert>
 
     <v-alert
       v-if="batchResult"
@@ -249,7 +274,7 @@ onMounted(loadData);
       <SearchField
         :model-value="search"
         placeholder="Search number or customer…"
-        @update:model-value="handleSearch"
+        @search="handleSearch"
       />
     </div>
 
@@ -263,12 +288,14 @@ onMounted(loadData);
       :empty-icon="isUpsellMode ? 'mdi-trending-up' : 'mdi-check-all'"
       :empty-title="isUpsellMode ? 'No Upsell Orders' : 'All caught up!'"
       :empty-description="isUpsellMode ? 'There are currently no orders with upselling quantities.' : 'There are currently no confirmed sales orders waiting to be invoiced.'"
-      row-clickable
+      clickable-rows
       @update:page="handlePageChange"
-      @row-click="(row) => viewDetail(row.id)"
+      @update:limit="handleLimitChange"
+      @row-click="viewDetail"
     >
       <template #header:select>
         <v-checkbox-btn
+          aria-label="Select all orders"
           :model-value="isAllSelected"
           :indeterminate="isSomeSelected"
           density="compact"
@@ -279,6 +306,7 @@ onMounted(loadData);
 
       <template #cell:select="{ item }">
         <v-checkbox-btn
+          :aria-label="`Select order ${item.documentNumber}`"
           :model-value="selectedIds.includes(item.id)"
           density="compact"
           hide-details

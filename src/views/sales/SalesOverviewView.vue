@@ -14,8 +14,12 @@ const salesStore = useSalesStore();
 const workspaceStore = useWorkspaceStore();
 const authStore = useAuthStore();
 
+const canReadReports = computed(() => authStore.hasPermission('sales.reports.read'));
+
 onMounted(async () => {
-  await salesStore.fetchDashboardMetrics();
+  if (canReadReports.value) {
+    await salesStore.fetchDashboardMetrics();
+  }
 });
 
 const metrics = computed(() => salesStore.dashboardMetrics);

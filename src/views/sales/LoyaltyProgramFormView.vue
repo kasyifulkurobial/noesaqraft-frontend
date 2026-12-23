@@ -48,7 +48,11 @@ const isEdit = computed(() => Boolean(id.value));
 const posOnly = ref(false);
 const isGiftCardOrEwallet = computed(() => form.value.programType === 'GIFT_CARD' || form.value.programType === 'EWALLET');
 const activeTab = ref<'rules_rewards' | 'limits'>('rules_rewards');
-const canManage = computed(() => auth.hasPermission('sales.manage') && auth.hasPermission('pos.config.manage') && !posOnly.value);
+const canManage = computed(
+  () => (auth.hasPermission('sales.manage') || auth.hasPermission('pos.config.manage')) && !posOnly.value,
+);
+const canManagePosChannel = computed(() => auth.hasPermission('pos.config.manage'));
+const canManageSalesChannel = computed(() => auth.hasPermission('sales.manage'));
 
 const products = ref<Array<{ id: string; name: string; internalReference: string | null }>>([]);
 const categories = ref<Array<{ id: string; name: string }>>([]);
@@ -69,8 +73,8 @@ const form = ref({
   limitUsage: false,
   usageLimit: null as number | null,
   perCustomerLimit: null as number | null,
-  availableOnSales: true,
-  availableOnPos: true,
+  availableOnSales: auth.hasPermission('sales.manage'),
+  availableOnPos: auth.hasPermission('pos.config.manage'),
   isActive: true,
   rules: [] as LoyaltyRuleItem[],
   rewards: [] as LoyaltyRewardItem[],
@@ -724,8 +728,22 @@ async function save() {
 
               <div class="d-flex align-center flex-wrap ga-4">
                 <span class="text-body-2 font-weight-medium wp-muted">Available On</span>
-                <v-checkbox v-model="form.availableOnSales" label="Sales" color="primary" density="compact" hide-details />
-                <v-checkbox v-model="form.availableOnPos" label="Point of Sale" color="primary" density="compact" hide-details />
+                <v-checkbox
+                  v-model="form.availableOnSales"
+                  label="Sales"
+                  color="primary"
+                  density="compact"
+                  :disabled="!canManageSalesChannel"
+                  hide-details
+                />
+                <v-checkbox
+                  v-model="form.availableOnPos"
+                  label="Point of Sale"
+                  color="primary"
+                  density="compact"
+                  :disabled="!canManagePosChannel"
+                  hide-details
+                />
               </div>
             </div>
           </div>
@@ -751,7 +769,10 @@ async function save() {
                           :key="rule.id"
                           class="loyalty-box-card"
                           :class="{ clickable: !recordForm.readonly.value && canManage }"
-                          @click="openRuleWizard(rule)"
+                          :role="!recordForm.readonly.value && canManage ? 'button' : undefined"
+                          :tabindex="!recordForm.readonly.value && canManage ? 0 : undefined"
+                          @click="!recordForm.readonly.value && canManage && openRuleWizard(rule)"
+                          @keydown.enter.prevent="!recordForm.readonly.value && canManage && openRuleWizard(rule)"
                         >
                           <div class="d-flex align-start justify-space-between ga-2">
                             <div>
@@ -797,7 +818,10 @@ async function save() {
                           :key="rw.id"
                           class="loyalty-box-card"
                           :class="{ clickable: !recordForm.readonly.value && canManage }"
-                          @click="openRewardWizard(rw)"
+                          :role="!recordForm.readonly.value && canManage ? 'button' : undefined"
+                          :tabindex="!recordForm.readonly.value && canManage ? 0 : undefined"
+                          @click="!recordForm.readonly.value && canManage && openRewardWizard(rw)"
+                          @keydown.enter.prevent="!recordForm.readonly.value && canManage && openRewardWizard(rw)"
                         >
                           <div class="d-flex align-start justify-space-between ga-2">
                             <div>

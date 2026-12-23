@@ -382,6 +382,7 @@ async function save() {
                     <v-text-field
                       v-model="form.credentials.serverKey"
                       label="Server Key"
+                      type="password"
                       placeholder="SB-Mid-server-..."
                       variant="outlined"
                       density="comfortable"
@@ -392,6 +393,7 @@ async function save() {
                     <v-text-field
                       v-model="form.credentials.webhookSecret"
                       label="Webhook Signature Key"
+                      type="password"
                       variant="outlined"
                       density="comfortable"
                       hide-details="auto"
@@ -415,6 +417,7 @@ async function save() {
                     <v-text-field
                       v-model="form.credentials.apiKey"
                       :label="form.code === 'stripe' ? 'Secret Key' : 'Secret API Key'"
+                      type="password"
                       variant="outlined"
                       density="comfortable"
                       hide-details="auto"
@@ -424,6 +427,7 @@ async function save() {
                     <v-text-field
                       v-model="form.credentials.webhookSecret"
                       :label="form.code === 'xendit' ? 'Callback Verification Token' : 'Webhook Signing Secret'"
+                      type="password"
                       variant="outlined"
                       density="comfortable"
                       hide-details="auto"

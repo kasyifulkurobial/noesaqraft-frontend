@@ -111,7 +111,7 @@ const fieldErrors = computed(() => {
   const days = form.value.validityDays;
   const prepay = form.value.prepaymentPercent;
   return {
-    name: !name ? 'Enter the template name' : name.length > 200 ? 'The name can have at most 200 characters' : '',
+    name: !name ? 'Enter the template name' : name.length > 150 ? 'The name can have at most 150 characters' : '',
     validityDays:
       days !== null && Number.isInteger(days) && days >= 1 && days <= MAX_VALIDITY_DAYS
         ? ''
@@ -381,7 +381,7 @@ async function save() {
                       placeholder="e.g. Standard service package"
                       variant="outlined"
                       density="comfortable"
-                      maxlength="200"
+                      maxlength="150"
                       hide-details="auto"
                       :error-messages="showErrors ? fieldErrors.name : ''"
                     />
@@ -567,8 +567,8 @@ async function save() {
                     <tr v-for="({ line, idx }, pos) in standardLines" :key="line.key" :class="{ 'is-section': line.lineType === 'SECTION' }">
                       <td v-if="!recordForm.readonly.value">
                         <div class="d-flex align-center">
-                          <v-btn icon="mdi-arrow-up" size="x-small" variant="text" :disabled="pos === 0" @click="moveLineWithinBucket(idx, -1, false)" />
-                          <v-btn icon="mdi-arrow-down" size="x-small" variant="text" :disabled="pos === standardLines.length - 1" @click="moveLineWithinBucket(idx, 1, false)" />
+                          <v-btn icon="mdi-arrow-up" size="x-small" variant="text" aria-label="Move line up" :disabled="pos === 0" @click="moveLineWithinBucket(idx, -1, false)" />
+                          <v-btn icon="mdi-arrow-down" size="x-small" variant="text" aria-label="Move line down" :disabled="pos === standardLines.length - 1" @click="moveLineWithinBucket(idx, 1, false)" />
                         </div>
                       </td>
                       <td>

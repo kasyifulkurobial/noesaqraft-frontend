@@ -21,7 +21,7 @@ const plans = ref<CommissionPlanDto[]>([]);
 
 onMounted(async () => {
   await list.run();
-  plans.value = await salesApiService.getCommissionPlans();
+  plans.value = await salesApiService.getCommissionPlans().catch(() => []);
 });
 
 interface PlanUserOption {
@@ -60,6 +60,7 @@ const bulk = useListBulkActions();
 const dialog = ref(false);
 const editingId = ref<string | null>(null);
 const saving = ref(false);
+const dialogError = ref<string | null>(null);
 const form = ref({
   addKey: null as string | null,
   reduceKey: null as string | null,
@@ -106,6 +107,7 @@ function labelFor(row: CommissionAdjustmentDto) {
 
 function openCreate() {
   editingId.value = null;
+  dialogError.value = null;
   form.value = {
     addKey: planUserOptions.value[0]?.key ?? null,
     reduceKey: null,
@@ -119,6 +121,7 @@ function openCreate() {
 function openEdit(row: CommissionAdjustmentDto) {
   if (!canManage.value) return;
   editingId.value = row.id;
+  dialogError.value = null;
   const key = `${row.planId}::${row.userId}`;
   form.value = {
     addKey: row.achieved >= 0 ? key : null,
@@ -138,11 +141,19 @@ function parseKey(key: string | null) {
 }
 
 async function saveAdjustment() {
+  dialogError.value = null;
   const addTarget = parseKey(form.value.addKey);
   const reduceTarget = parseKey(form.value.reduceKey);
-  if (!addTarget && !reduceTarget) return;
+  if (!addTarget && !reduceTarget) {
+    dialogError.value = 'Select a salesperson in "Add to" or "Reduce From".';
+    return;
+  }
 
   const mag = Math.abs(Number(form.value.achieved || 0));
+  if (!Number.isFinite(mag) || mag <= 0) {
+    dialogError.value = 'Enter an achieved amount greater than 0.';
+    return;
+  }
   saving.value = true;
   try {
     if (editingId.value) {
@@ -177,6 +188,8 @@ async function saveAdjustment() {
     }
     dialog.value = false;
     await list.run();
+  } catch (err) {
+    dialogError.value = err instanceof Error ? err.message : 'Adjustment could not be saved.';
   } finally {
     saving.value = false;
   }
@@ -223,6 +236,10 @@ async function bulkDelete() {
         </v-btn>
       </template>
     </PageHeader>
+
+    <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="list.error.value = null">
+      {{ list.error.value }}
+    </v-alert>
 
     <FilterToolbar v-model="preset" :options="filterOptions" class="mb-4">
       <template #append>
@@ -276,6 +293,7 @@ async function bulkDelete() {
       <v-card>
         <v-card-title>{{ editingId ? 'Edit Adjustment' : 'Create an adjustment' }}</v-card-title>
         <v-card-text class="pt-3">
+          <v-alert v-if="dialogError" type="error" variant="tonal" density="compact" class="mb-3">{{ dialogError }}</v-alert>
           <v-autocomplete
             v-model="form.addKey"
             :items="planUserOptions"
@@ -286,6 +304,7 @@ async function bulkDelete() {
             variant="outlined"
             density="compact"
             class="mb-3"
+            @update:model-value="editingId && $event && (form.reduceKey = null)"
           />
           <v-autocomplete
             v-model="form.reduceKey"
@@ -297,6 +316,7 @@ async function bulkDelete() {
             variant="outlined"
             density="compact"
             class="mb-3"
+            @update:model-value="editingId && $event && (form.addKey = null)"
           />
           <AppDatePicker v-model="form.date" label="Date" class="mb-3" />
           <v-text-field

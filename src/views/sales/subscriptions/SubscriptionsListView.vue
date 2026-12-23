@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import type { SubscriptionListItemDto, SubscriptionSummaryKpiDto, SubscriptionPlanDto, SubscriptionCloseReasonDto } from '@nusa-erp/core-manifest';
 import { salesApiService } from '@/features/sales/api/sales.service';
 import { useWorkspaceStore } from '@/stores/workspace';
+import { useAuthStore } from '@/stores/auth';
 import PageHeader from '@/components/common/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import KanbanBoard from '@/components/common/KanbanBoard.vue';
@@ -18,9 +19,13 @@ import { subscriptionStateChip } from '@/features/sales/subscription-state';
 
 const router = useRouter();
 const workspaceStore = useWorkspaceStore();
+const authStore = useAuthStore();
+const canCreateSubscription = computed(() => authStore.hasPermission('sales.create'));
+const canManageSubscriptions = computed(() => authStore.hasPermission('sales.manage') || authStore.hasPermission('invoicing.manage'));
 
 const currentViewMode = ref<ViewMode>('list');
 const isLoading = ref(false);
+const loadError = ref<string | null>(null);
 const subscriptions = ref<SubscriptionListItemDto[]>([]);
 const totalCount = ref(0);
 const currentPage = ref(1);
@@ -113,8 +118,9 @@ async function loadData() {
     totalCount.value = listRes.meta?.total || 0;
     kpis.value = kpiRes;
     closeReasons.value = reasonsRes.filter((r) => r.isActive);
-  } catch (error) {
-    console.error('Failed to load subscription data:', error);
+    loadError.value = null;
+  } catch (error: any) {
+    loadError.value = error?.message || 'Subscriptions could not be loaded.';
   } finally {
     isLoading.value = false;
   }
@@ -223,12 +229,12 @@ onMounted(loadData);
 </script>
 
 <template>
-  <div class="subscriptions-page">
+  <div class="wp-page subscriptions-page">
     <PageHeader
       title="Sales Subscriptions"
       subtitle="Recurring contract lifecycle, automated recurring billing, MRR analytics and churn management."
     >
-      <template #actions>
+      <template v-if="canCreateSubscription" #actions>
         <v-btn
           color="primary"
           class="text-none action-btn"
@@ -241,6 +247,7 @@ onMounted(loadData);
       </template>
     </PageHeader>
 
+    <v-alert v-if="loadError" type="error" variant="tonal" density="compact" class="mb-2" closable @click:close="loadError = null">{{ loadError }}</v-alert>
     <v-alert v-if="confirm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="confirm.clearError">{{ confirm.error.value }}</v-alert>
 
     <!-- Top KPI Analytics Row -->
@@ -279,7 +286,7 @@ onMounted(loadData);
         <SearchField
           :model-value="searchQuery"
           placeholder="Search contracts or customers..."
-          @update:model-value="handleSearch"
+          @search="handleSearch"
         />
         <ViewSwitcher v-model="currentViewMode" :available-views="['list', 'kanban']" />
       </div>
@@ -296,6 +303,7 @@ onMounted(loadData);
         :limit="pageSize"
         @row-click="navigateToDetail"
         @update:page="(p: number) => { currentPage = p; loadData(); }"
+        @update:limit="(l: number) => { pageSize = l; currentPage = 1; loadData(); }"
       >
         <template #cell:documentNumber="{ item }">
           <span class="doc-number">{{ item.documentNumber }}</span>
@@ -327,7 +335,7 @@ onMounted(loadData);
           <span class="wp-num invoice-counter">{{ item.invoicesCount }} inv</span>
         </template>
 
-        <template #actions="{ item }">
+        <template v-if="canManageSubscriptions" #actions="{ item }">
           <div class="row-actions" @click.stop>
             <v-btn
               v-if="item.subscriptionState === 'IN_PROGRESS'"
@@ -383,6 +391,7 @@ onMounted(loadData);
     <!-- Kanban View Mode -->
     <div v-else-if="currentViewMode === 'kanban'" class="kanban-wrapper">
       <KanbanBoard
+        disabled
         :columns="kanbanColumns"
         :items="subscriptions"
         :column-of="columnOf"
@@ -404,7 +413,7 @@ onMounted(loadData);
             </div>
             <div class="card-footer" @click.stop>
               <span class="invoices-tag wp-num">{{ item.invoicesCount }} Invoices</span>
-              <div class="card-btns">
+              <div v-if="canManageSubscriptions" class="card-btns">
                 <v-btn
                   v-if="item.subscriptionState === 'IN_PROGRESS'"
                   size="x-small"
@@ -430,6 +439,16 @@ onMounted(loadData);
           </div>
         </template>
       </KanbanBoard>
+      <PaginationControl
+        v-if="totalCount > 0"
+        class="mt-4"
+        :total="totalCount"
+        :page="currentPage"
+        :limit="pageSize"
+        :disabled="isLoading"
+        @update:page="(p: number) => { currentPage = p; loadData(); }"
+        @update:limit="(l: number) => { pageSize = l; currentPage = 1; loadData(); }"
+      />
     </div>
 
     <!-- Close Subscription Dialog -->
@@ -508,6 +527,12 @@ onMounted(loadData);
 @media (max-width: 960px) {
   .kpi-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
   }
 }
 

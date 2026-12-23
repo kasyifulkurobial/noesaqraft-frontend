@@ -96,7 +96,11 @@ const productOptions = computed(() =>
 const errors = computed(() => ({
   name: form.value.name.trim() ? '' : 'Plan name is required',
   dateFrom: form.value.dateFrom ? '' : 'Start date is required',
-  dateTo: form.value.dateTo ? '' : 'End date is required',
+  dateTo: !form.value.dateTo
+    ? 'End date is required'
+    : form.value.dateFrom && form.value.dateTo < form.value.dateFrom
+      ? 'End date must be on or after Start date'
+      : '',
 }));
 
 function applyPlan(p: CommissionPlanDto) {
@@ -150,6 +154,7 @@ const statusBadge = computed(() => {
 async function runWorkflow(action: 'approve' | 'done' | 'cancel' | 'draft' | 'regenerate') {
   if (!id.value) return;
   actionBusy.value = true;
+  recordForm.error.value = null;
   try {
     const saved =
       action === 'approve'
@@ -163,13 +168,19 @@ async function runWorkflow(action: 'approve' | 'done' | 'cancel' | 'draft' | 're
               : await salesApiService.regenerateCommissionTargets(id.value);
     applyPlan(saved);
     recordForm.markClean();
+  } catch (err) {
+    recordForm.error.value = err instanceof Error ? err.message : 'Action failed';
   } finally {
     actionBusy.value = false;
   }
 }
 
 const headerActions = computed<RecordAction[]>(() => {
-  const list = [...recordForm.actions.value];
+  const list = [...recordForm.actions.value].map((a) =>
+    a.id === 'edit' && (form.value.state === 'DRAFT' || form.value.state === 'APPROVED')
+      ? { ...a, primary: false }
+      : a,
+  );
   if (!isEdit.value || !recordForm.readonly.value || !canManage.value) return list;
   const extra: RecordAction[] = [];
   if (form.value.state === 'DRAFT') {
@@ -192,13 +203,13 @@ useRecordTitle(() => savedName.value, true);
 onMounted(async () => {
   try {
     await Promise.all([
-      productsStore.fetchProducts({ isActive: true, limit: 100 }),
-      productsStore.fetchCategories(),
+      productsStore.fetchProducts({ isActive: true, limit: 100 }).catch(() => {}),
+      productsStore.fetchCategories().catch(() => {}),
     ]);
     categories.value = productsStore.categories ?? [];
     const [uList, tList] = await Promise.all([
-      commercialApi.getCompanyUsers(),
-      commercialApi.listSalesTeams(),
+      commercialApi.getCompanyUsers().catch(() => []),
+      commercialApi.listSalesTeams().catch(() => []),
     ]);
     users.value = uList;
     teams.value = tList;
@@ -422,26 +433,28 @@ async function save() {
                   Add level
                 </v-btn>
               </div>
-              <v-table density="compact">
-                <thead>
-                  <tr>
-                    <th>Target Completion (%)</th>
-                    <th>Payout Amount</th>
-                    <th>OTC (%)</th>
-                    <th v-if="!recordForm.readonly.value" width="60"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(lvl, idx) in form.levels" :key="idx">
-                    <td><v-text-field v-model.number="lvl.targetRate" type="number" variant="underlined" density="compact" hide-details suffix="%" /></td>
-                    <td><v-text-field v-model.number="lvl.amount" type="number" variant="underlined" density="compact" hide-details /></td>
-                    <td><v-text-field v-model.number="lvl.amountRate" type="number" variant="underlined" density="compact" hide-details suffix="%" /></td>
-                    <td v-if="!recordForm.readonly.value">
-                      <v-btn icon="mdi-delete-outline" size="x-small" variant="text" color="error" @click="form.levels.splice(idx, 1)" />
-                    </td>
-                  </tr>
-                </tbody>
-              </v-table>
+              <div class="wp-table-scroll">
+                <v-table density="compact">
+                  <thead>
+                    <tr>
+                      <th>Target Completion (%)</th>
+                      <th>Payout Amount</th>
+                      <th>OTC (%)</th>
+                      <th v-if="!recordForm.readonly.value" width="60"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(lvl, idx) in form.levels" :key="idx">
+                      <td><v-text-field v-model.number="lvl.targetRate" type="number" variant="outlined" density="compact" hide-details suffix="%" /></td>
+                      <td><v-text-field v-model.number="lvl.amount" type="number" variant="outlined" density="compact" hide-details /></td>
+                      <td><v-text-field v-model.number="lvl.amountRate" type="number" variant="outlined" density="compact" hide-details suffix="%" /></td>
+                      <td v-if="!recordForm.readonly.value">
+                        <v-btn icon="mdi-delete-outline" size="x-small" variant="text" color="error" aria-label="Remove level" @click="form.levels.splice(idx, 1)" />
+                      </td>
+                    </tr>
+                  </tbody>
+                </v-table>
+              </div>
             </div>
 
             <div v-else-if="activeTab === 'targets'">
@@ -450,33 +463,35 @@ async function save() {
                   Regenerate Periods
                 </v-btn>
               </div>
-              <v-table density="compact">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>From</th>
-                    <th>To</th>
-                    <th>Payment Date</th>
-                    <th>Target</th>
-                    <th>Settled</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(t, idx) in form.targets" :key="idx">
-                    <td><v-text-field v-model="t.name" variant="underlined" density="compact" hide-details /></td>
-                    <td>{{ t.dateFrom }}</td>
-                    <td>{{ t.dateTo }}</td>
-                    <td><v-text-field v-model="t.paymentDate" type="date" variant="underlined" density="compact" hide-details /></td>
-                    <td><v-text-field v-model.number="t.amount" type="number" variant="underlined" density="compact" hide-details /></td>
-                    <td><v-text-field v-model.number="t.paymentAmount" type="number" variant="underlined" density="compact" hide-details /></td>
-                  </tr>
-                  <tr v-if="form.targets.length === 0">
-                    <td colspan="6" class="text-center text-medium-emphasis py-4">
-                      Periods are automatically generated from the Effective Period and Periodicity when you save.
-                    </td>
-                  </tr>
-                </tbody>
-              </v-table>
+              <div class="wp-table-scroll">
+                <v-table density="compact">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>From</th>
+                      <th>To</th>
+                      <th>Payment Date</th>
+                      <th>Target</th>
+                      <th>Settled</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(t, idx) in form.targets" :key="idx">
+                      <td><v-text-field v-model="t.name" variant="outlined" density="compact" hide-details /></td>
+                      <td>{{ t.dateFrom }}</td>
+                      <td>{{ t.dateTo }}</td>
+                      <td><v-text-field v-model="t.paymentDate" type="date" variant="outlined" density="compact" hide-details /></td>
+                      <td><v-text-field v-model.number="t.amount" type="number" variant="outlined" density="compact" hide-details /></td>
+                      <td><v-text-field v-model.number="t.paymentAmount" type="number" variant="outlined" density="compact" hide-details /></td>
+                    </tr>
+                    <tr v-if="form.targets.length === 0">
+                      <td colspan="6" class="text-center text-medium-emphasis py-4">
+                        Periods are automatically generated from the Effective Period and Periodicity when you save.
+                      </td>
+                    </tr>
+                  </tbody>
+                </v-table>
+              </div>
             </div>
 
             <div v-else-if="activeTab === 'achievements'">
@@ -485,64 +500,66 @@ async function save() {
                   Add rule
                 </v-btn>
               </div>
-              <v-table density="compact">
-                <thead>
-                  <tr>
-                    <th>Type</th>
-                    <th>Product</th>
-                    <th>Category</th>
-                    <th>Rate (%)</th>
-                    <th v-if="!recordForm.readonly.value" width="60"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(ach, idx) in form.achievements" :key="idx">
-                    <td>
-                      <v-autocomplete
-                        v-model="ach.achievementType"
-                        :items="achievementTypeOptions"
-                        item-title="title"
-                        item-value="value"
-                        variant="underlined"
-                        density="compact"
-                        hide-details
-                      />
-                    </td>
-                    <td>
-                      <v-autocomplete
-                        v-model="ach.productId"
-                        :items="productOptions"
-                        item-title="name"
-                        item-value="id"
-                        clearable
-                        placeholder="All products"
-                        variant="underlined"
-                        density="compact"
-                        hide-details
-                      />
-                    </td>
-                    <td>
-                      <v-autocomplete
-                        v-model="ach.productCategoryId"
-                        :items="categories"
-                        item-title="name"
-                        item-value="id"
-                        clearable
-                        placeholder="All categories"
-                        variant="underlined"
-                        density="compact"
-                        hide-details
-                      />
-                    </td>
-                    <td>
-                      <v-text-field v-model.number="ach.rate" type="number" variant="underlined" density="compact" hide-details suffix="%" />
-                    </td>
-                    <td v-if="!recordForm.readonly.value">
-                      <v-btn icon="mdi-delete-outline" size="x-small" variant="text" color="error" @click="form.achievements.splice(idx, 1)" />
-                    </td>
-                  </tr>
-                </tbody>
-              </v-table>
+              <div class="wp-table-scroll">
+                <v-table density="compact">
+                  <thead>
+                    <tr>
+                      <th>Type</th>
+                      <th>Product</th>
+                      <th>Category</th>
+                      <th>Rate (%)</th>
+                      <th v-if="!recordForm.readonly.value" width="60"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(ach, idx) in form.achievements" :key="idx">
+                      <td>
+                        <v-autocomplete
+                          v-model="ach.achievementType"
+                          :items="achievementTypeOptions"
+                          item-title="title"
+                          item-value="value"
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </td>
+                      <td>
+                        <v-autocomplete
+                          v-model="ach.productId"
+                          :items="productOptions"
+                          item-title="name"
+                          item-value="id"
+                          clearable
+                          placeholder="All products"
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </td>
+                      <td>
+                        <v-autocomplete
+                          v-model="ach.productCategoryId"
+                          :items="categories"
+                          item-title="name"
+                          item-value="id"
+                          clearable
+                          placeholder="All categories"
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </td>
+                      <td>
+                        <v-text-field v-model.number="ach.rate" type="number" variant="outlined" density="compact" hide-details suffix="%" />
+                      </td>
+                      <td v-if="!recordForm.readonly.value">
+                        <v-btn icon="mdi-delete-outline" size="x-small" variant="text" color="error" aria-label="Remove rule" @click="form.achievements.splice(idx, 1)" />
+                      </td>
+                    </tr>
+                  </tbody>
+                </v-table>
+              </div>
             </div>
 
             <div v-else-if="activeTab === 'salespeople'">
@@ -551,39 +568,41 @@ async function save() {
                   Add salesperson
                 </v-btn>
               </div>
-              <v-table density="compact">
-                <thead>
-                  <tr>
-                    <th>Salesperson</th>
-                    <th>From (optional)</th>
-                    <th>To (optional)</th>
-                    <th v-if="!recordForm.readonly.value" width="60"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(u, idx) in form.users" :key="idx">
-                    <td>
-                      <v-autocomplete
-                        v-model="u.userId"
-                        :items="users"
-                        item-title="fullName"
-                        item-value="id"
-                        variant="underlined"
-                        density="compact"
-                        hide-details
-                      />
-                    </td>
-                    <td><v-text-field v-model="u.dateFrom" type="date" variant="underlined" density="compact" hide-details /></td>
-                    <td><v-text-field v-model="u.dateTo" type="date" variant="underlined" density="compact" hide-details /></td>
-                    <td v-if="!recordForm.readonly.value">
-                      <v-btn icon="mdi-delete-outline" size="x-small" variant="text" color="error" @click="form.users.splice(idx, 1)" />
-                    </td>
-                  </tr>
-                  <tr v-if="form.users.length === 0">
-                    <td colspan="4" class="text-center text-medium-emphasis py-4">No salespeople assigned yet.</td>
-                  </tr>
-                </tbody>
-              </v-table>
+              <div class="wp-table-scroll">
+                <v-table density="compact">
+                  <thead>
+                    <tr>
+                      <th>Salesperson</th>
+                      <th>From (optional)</th>
+                      <th>To (optional)</th>
+                      <th v-if="!recordForm.readonly.value" width="60"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(u, idx) in form.users" :key="idx">
+                      <td>
+                        <v-autocomplete
+                          v-model="u.userId"
+                          :items="users"
+                          item-title="fullName"
+                          item-value="id"
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </td>
+                      <td><v-text-field v-model="u.dateFrom" type="date" variant="outlined" density="compact" hide-details /></td>
+                      <td><v-text-field v-model="u.dateTo" type="date" variant="outlined" density="compact" hide-details /></td>
+                      <td v-if="!recordForm.readonly.value">
+                        <v-btn icon="mdi-delete-outline" size="x-small" variant="text" color="error" aria-label="Remove salesperson" @click="form.users.splice(idx, 1)" />
+                      </td>
+                    </tr>
+                    <tr v-if="form.users.length === 0">
+                      <td colspan="4" class="text-center text-medium-emphasis py-4">No salespeople assigned yet.</td>
+                    </tr>
+                  </tbody>
+                </v-table>
+              </div>
             </div>
           </div>
         </v-card>

@@ -378,6 +378,10 @@ watch(
     quotationDate,
     expirationDate,
     priceListId,
+    templateId,
+    isSubscription,
+    subscriptionPlanId,
+    currencyCode,
     salespersonId,
     teamId,
     customerReference,
@@ -665,9 +669,13 @@ async function handleSave(sendAfterSave = false, overrideCreditLimit = false) {
     }
 
     isDirty.value = false;
-    if (sendAfterSave && result?.id && !isConfirmedOrder.value) {
-      await salesStore.markAsSent(result.id);
-    }
+        if (sendAfterSave && result?.id && !isConfirmedOrder.value) {
+          try {
+            await salesStore.markAsSent(result.id);
+          } catch (sendErr: any) {
+            salesStore.pendingNotice = sendErr?.message || 'Document saved as Draft, but could not be marked as Sent.';
+          }
+        }
 
     // Open detail tab
     workspaceStore.openTab({
@@ -923,7 +931,7 @@ function openCustomerContact(id: string | null) {
       <v-window v-model="activeTab">
         <!-- Tab 1: Order Lines -->
         <v-window-item value="lines">
-          <section class="wp-doc-section" aria-labelledby="so-lines">
+          <section id="so-lines" class="wp-doc-section" aria-label="Order lines">
             <div v-if="showPromotions" class="promo-bar">
               <v-btn variant="tonal" color="primary" size="small" class="text-none" prepend-icon="mdi-ticket-percent-outline" :disabled="!canApplyPromotions" @click="isPromotionsOpen = true">
                 Promotions
@@ -1236,7 +1244,7 @@ function openCustomerContact(id: string | null) {
       message="Changes to this sales document are not saved and will be lost."
       confirm-text="Discard changes"
       cancel-text="Keep editing"
-      color="error"
+      color="warning"
       icon="mdi-alert-outline"
       @confirm="confirmDiscard"
     />

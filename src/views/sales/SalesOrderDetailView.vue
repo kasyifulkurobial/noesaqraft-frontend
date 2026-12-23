@@ -244,7 +244,7 @@ async function handleMarkAsSent() {
   try {
     await salesStore.markAsSent(order.value.id);
   } catch {
-    // The store keeps the message; it shows above the document
+    return;
   }
   await loadOrder();
 }
@@ -275,7 +275,8 @@ async function executeCancelOrder(reason: string) {
   try {
     await salesStore.cancelOrder(order.value.id, reason);
   } catch {
-    // The store keeps the message; the dialog closes so the message shows above the document
+    isCancelModalOpen.value = false;
+    return;
   }
   isCancelModalOpen.value = false;
   await loadOrder();
@@ -398,12 +399,12 @@ async function executeSetToQuotation() {
   isSettingToQuotation.value = true;
   try {
     await salesApiService.setToQuotation(order.value.id);
-    isSetToQuotationDialogOpen.value = false;
     await loadOrder();
   } catch (err: any) {
     console.error('Failed to set order to quotation:', err);
     salesStore.error = err.message || 'Failed to revert order to quotation';
   } finally {
+    isSetToQuotationDialogOpen.value = false;
     isSettingToQuotation.value = false;
   }
 }
@@ -489,6 +490,7 @@ function handleRenewSub() {
 
 // Duplicate and Delete (quotations and cancelled documents)
 const canCreate = computed(() => authStore.hasPermission('sales.create'));
+const canManageSubscriptions = computed(() => authStore.hasPermission('sales.manage') || authStore.hasPermission('invoicing.manage'));
 const isDeleteDialogOpen = ref(false);
 const isDeleting = ref(false);
 const deleteError = ref<string | null>(null);
@@ -548,7 +550,7 @@ const actions = computed<RecordAction[]>(() => {
   const list: RecordAction[] = [];
 
   // Odoo "Send": the primary action of a draft (emails the quotation, which then counts as sent)
-  if (o.status !== 'CANCELLED') {
+  if (canUpdate.value && o.status !== 'CANCELLED') {
     list.push({ id: 'email', label: 'Send', icon: 'mdi-email-outline', primary: o.status === 'DRAFT', onClick: openSendEmailDialog });
   }
 
@@ -598,7 +600,8 @@ const actions = computed<RecordAction[]>(() => {
 
   // Edit (only when not locked); a confirmed order can still change its lines, a subscription cannot
   if (canUpdate.value && (isQuotation.value || (o.status === 'CONFIRMED' && !o.isSubscription)) && !o.isLocked) {
-    list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', primary: true, onClick: navigateToEdit });
+    const hasWorkflowPrimary = list.some((a) => a.primary);
+    list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', primary: !hasWorkflowPrimary, onClick: navigateToEdit });
   }
 
   if (canCreate.value) list.push({ id: 'duplicate', label: 'Duplicate', icon: 'mdi-content-copy', secondary: true, onClick: handleDuplicate });
@@ -670,7 +673,7 @@ const actions = computed<RecordAction[]>(() => {
             </div>
           </div>
         </div>
-        <div class="sub-banner-actions">
+        <div v-if="canManageSubscriptions" class="sub-banner-actions">
           <v-btn
             v-if="order.subscriptionState === 'IN_PROGRESS'"
             size="small"
@@ -809,7 +812,7 @@ const actions = computed<RecordAction[]>(() => {
         <v-window v-model="activeTab">
           <!-- Tab 1: Order Lines -->
           <v-window-item value="lines">
-            <section class="wp-doc-section" aria-labelledby="so-lines">
+            <section id="so-lines" class="wp-doc-section" aria-label="Order lines">
               <div v-if="canUsePromotions" class="promo-bar">
                 <v-btn variant="tonal" color="primary" size="small" class="text-none" prepend-icon="mdi-ticket-percent-outline" @click="isPromotionsOpen = true">Promotions</v-btn>
               </div>
@@ -1024,8 +1027,9 @@ const actions = computed<RecordAction[]>(() => {
 
           <v-card-text class="pt-2">
             <div class="mb-3">
-              <label class="wp-label required">Recipient Email</label>
+              <label for="so-email-recipient" class="wp-label required">Recipient Email</label>
               <v-text-field
+                id="so-email-recipient"
                 v-model="emailRecipient"
                 placeholder="customer@example.com"
                 variant="outlined"
@@ -1034,8 +1038,9 @@ const actions = computed<RecordAction[]>(() => {
               />
             </div>
             <div class="mb-3">
-              <label class="wp-label">Recipient Name</label>
+              <label for="so-email-name" class="wp-label">Recipient Name</label>
               <v-text-field
+                id="so-email-name"
                 v-model="emailRecipientName"
                 placeholder="Customer Name"
                 variant="outlined"
@@ -1044,8 +1049,9 @@ const actions = computed<RecordAction[]>(() => {
               />
             </div>
             <div class="mb-3">
-              <label class="wp-label required">Subject</label>
+              <label for="so-email-subject" class="wp-label required">Subject</label>
               <v-text-field
+                id="so-email-subject"
                 v-model="emailSubject"
                 placeholder="Email Subject"
                 variant="outlined"
@@ -1054,8 +1060,9 @@ const actions = computed<RecordAction[]>(() => {
               />
             </div>
             <div class="mb-3">
-              <label class="wp-label">Message Body</label>
+              <label for="so-email-body" class="wp-label">Message Body</label>
               <v-textarea
+                id="so-email-body"
                 v-model="emailBody"
                 rows="6"
                 variant="outlined"
@@ -1111,8 +1118,9 @@ const actions = computed<RecordAction[]>(() => {
           <v-card-text class="pt-3">
             <v-alert v-if="waError" type="error" variant="tonal" density="compact" class="mb-3">{{ waError }}</v-alert>
             <div class="mb-3">
-              <label class="wp-label">Customer Phone</label>
+              <label for="so-wa-phone" class="wp-label">Customer Phone</label>
               <v-text-field
+                id="so-wa-phone"
                 v-model="waRecipientPhone"
                 placeholder="e.g. 08123456789"
                 variant="outlined"
@@ -1123,8 +1131,9 @@ const actions = computed<RecordAction[]>(() => {
             </div>
 
             <div class="mb-3">
-              <label class="wp-label">Message Preview</label>
+              <label for="so-wa-message" class="wp-label">Message Preview</label>
               <v-textarea
+                id="so-wa-message"
                 v-model="waMessage"
                 rows="7"
                 variant="outlined"
@@ -1177,7 +1186,7 @@ const actions = computed<RecordAction[]>(() => {
         title="Revert to Quotation?"
         :message="`Are you sure you want to revert order ${order.documentNumber} back to a Draft quotation? Any draft or pending delivery operations will be cancelled, and the order will become editable again.`"
         confirm-text="Revert to Quotation"
-        confirm-color="warning"
+        color="warning"
         icon="mdi-undo-variant"
         :loading="isSettingToQuotation"
         @confirm="executeSetToQuotation"
@@ -1321,6 +1330,32 @@ const actions = computed<RecordAction[]>(() => {
   font-weight: 600;
   color: var(--v-theme-on-surface);
   margin-bottom: 6px;
+}
+
+.close-dialog-card {
+  padding: 20px;
+}
+
+.dialog-title {
+  font-size: 16px;
+  font-weight: 600;
+  padding: 0 0 12px 0;
+}
+
+.dialog-body {
+  padding: 0 !important;
+}
+
+.dialog-desc {
+  font-size: 13px;
+  color: var(--erp-text-secondary);
+  margin-bottom: 16px;
+}
+
+.dialog-actions {
+  padding: 16px 0 0 0;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .wp-label.required::after {

@@ -16,6 +16,7 @@ import { useProductsStore } from '@/stores/products';
 import { useAuthStore } from '@/stores/auth';
 import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
+import { useClientPage } from '@/composables/useClientPage';
 import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
 import RecordFormBody from '@/components/common/RecordFormBody.vue';
@@ -59,6 +60,7 @@ const showErrors = ref(false);
 
 const generateDialog = ref(false);
 const generateBusy = ref(false);
+const generateError = ref<string | null>(null);
 const generateForm = ref({
   mode: 'ANONYMOUS' as 'ANONYMOUS' | 'SELECTED',
   quantity: 1 as number | null,
@@ -73,6 +75,7 @@ const selectedCard = ref<LoyaltyCardDto | null>(null);
 const adjustDelta = ref<number | null>(0);
 const adjustDesc = ref('');
 const adjustBusy = ref(false);
+const adjustError = ref<string | null>(null);
 
 const programTypeOptions: Array<{ title: string; value: SalesGiftCardProgramType }> = [
   { title: 'Gift Card', value: 'GIFT_CARD' },
@@ -141,10 +144,10 @@ useRecordTitle(() => savedName.value, true);
 
 onMounted(async () => {
   try {
-    await productsStore.fetchProducts({ isActive: true, limit: 100 });
+    await productsStore.fetchProducts({ isActive: true, limit: 100 }).catch(() => {});
     const [tpls, custRes] = await Promise.all([
-      salesApiService.getMailTemplates(),
-      contactsApiService.getContacts({ isCustomer: true, limit: 100 }),
+      salesApiService.getMailTemplates().catch(() => [] as MailTemplateDto[]),
+      contactsApiService.getContacts({ isCustomer: true, limit: 100 }).catch(() => ({ data: [] as ContactListItemDto[] })),
     ]);
     mailTemplates.value = tpls;
     customers.value = custRes.data ?? [];
@@ -184,6 +187,7 @@ async function save() {
 }
 
 function openGenerateDialog() {
+  generateError.value = null;
   generateForm.value = {
     mode: form.value.programType === 'EWALLET' ? 'SELECTED' : 'ANONYMOUS',
     quantity: 1,
@@ -197,38 +201,61 @@ function openGenerateDialog() {
 
 async function submitGenerateCards() {
   if (!id.value) return;
+  generateError.value = null;
+  if (generateForm.value.mode === 'SELECTED' && generateForm.value.partnerIds.length === 0) {
+    generateError.value = 'Select at least one customer.';
+    return;
+  }
+  const pts = Number(generateForm.value.points ?? 0);
+  if (!Number.isFinite(pts) || pts <= 0) {
+    generateError.value = 'Enter an initial balance greater than 0.';
+    return;
+  }
   generateBusy.value = true;
   try {
     await salesApiService.generateGiftCards(id.value, {
       mode: generateForm.value.mode,
       quantity: generateForm.value.quantity ?? 1,
       partnerIds: generateForm.value.partnerIds,
-      points: generateForm.value.points ?? 0,
+      points: pts,
       expirationDate: generateForm.value.expirationDate || null,
       description: generateForm.value.description.trim() || null,
     });
     const refreshed = await salesApiService.getGiftCardProgram(id.value);
     applyProgram(refreshed);
     generateDialog.value = false;
+  } catch (err) {
+    generateError.value = err instanceof Error ? err.message : 'Could not generate cards.';
   } finally {
     generateBusy.value = false;
   }
 }
 
 async function openCardDetail(card: LoyaltyCardDto) {
-  selectedCard.value = await salesApiService.getLoyaltyCard(card.id);
-  adjustDelta.value = 0;
-  adjustDesc.value = '';
-  cardDialog.value = true;
+  adjustError.value = null;
+  try {
+    selectedCard.value = await salesApiService.getLoyaltyCard(card.id);
+    adjustDelta.value = 0;
+    adjustDesc.value = '';
+    cardDialog.value = true;
+  } catch (err) {
+    recordForm.error.value = err instanceof Error ? err.message : 'Could not load card details.';
+  }
 }
 
 async function submitCardAdjust() {
-  if (!selectedCard.value || !adjustDelta.value) return;
+  if (!selectedCard.value) return;
+  const delta = Number(adjustDelta.value ?? 0);
+  if (!Number.isFinite(delta) || delta === 0) {
+    adjustError.value = 'Enter a non-zero adjustment amount.';
+    return;
+  }
+  adjustError.value = null;
   adjustBusy.value = true;
   try {
     selectedCard.value = await salesApiService.adjustLoyaltyCard(selectedCard.value.id, {
-      delta: adjustDelta.value,
-      description: adjustDesc.value.trim() || (adjustDelta.value > 0 ? 'Manual top-up' : 'Manual adjustment'),
+      delta,
+      description: adjustDesc.value.trim() || (delta > 0 ? 'Manual top-up' : 'Manual adjustment'),
     });
     adjustDelta.value = 0;
     adjustDesc.value = '';
@@ -236,10 +263,14 @@ async function submitCardAdjust() {
       const refreshed = await salesApiService.getGiftCardProgram(id.value);
       applyProgram(refreshed);
     }
+  } catch (err) {
+    adjustError.value = err instanceof Error ? err.message : 'Could not adjust card balance.';
   } finally {
     adjustBusy.value = false;
   }
 }
+
+const { page: cardPage, limit: cardLimit, rows: pagedCards, total: cardTotal } = useClientPage(cards);
 
 const cardColumns: DataTableColumn[] = [
   { key: 'code', label: 'Code' },
@@ -391,9 +422,11 @@ const cardColumns: DataTableColumn[] = [
               </div>
               <DataTable
                 v-else
+                v-model:page="cardPage"
+                v-model:limit="cardLimit"
                 :columns="cardColumns"
-                :rows="cards"
-                :total="cards.length"
+                :rows="pagedCards"
+                :total="cardTotal"
                 empty-icon="mdi-ticket-outline"
                 empty-title="No cards generated yet"
                 empty-description="Use the Generate button in the header to issue gift cards or eWallets."
@@ -436,9 +469,10 @@ const cardColumns: DataTableColumn[] = [
             <span class="text-subtitle-1 font-weight-bold">
               {{ form.programType === 'EWALLET' ? 'Generate eWallet' : 'Generate Gift Cards' }}
             </span>
-            <v-btn icon="mdi-close" size="small" variant="text" @click="generateDialog = false" />
+            <v-btn icon="mdi-close" size="small" variant="text" aria-label="Close dialog" @click="generateDialog = false" />
           </v-card-title>
           <v-card-text class="pa-5">
+            <v-alert v-if="generateError" type="error" variant="tonal" density="compact" class="mb-3">{{ generateError }}</v-alert>
             <div class="d-flex flex-column ga-3">
               <div class="inline-radio-row">
                 <span class="inline-radio-label">For</span>
@@ -496,6 +530,7 @@ const cardColumns: DataTableColumn[] = [
             <ErpStatusChip :status="formatIdr(selectedCard.points)" />
           </v-card-title>
           <v-card-text class="pa-5">
+            <v-alert v-if="adjustError" type="error" variant="tonal" density="compact" class="mb-3">{{ adjustError }}</v-alert>
             <div class="text-body-2 text-medium-emphasis mb-3">
               Customer: <strong>{{ selectedCard.partnerName || 'Anonymous' }}</strong> · Expires: {{ formatDate(selectedCard.expirationDate) }}
             </div>

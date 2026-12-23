@@ -18,8 +18,7 @@ import { PROGRAM_TYPE_LABEL, dayOf, formatIdr, rewardText, type LoyaltyProgramRe
 const NEW_PATH = '/sales/loyalty-programs/new';
 const auth = useAuthStore();
 const openRoute = useRouteTab();
-// These rows are what the Point of Sale applies too: creating one needs its configuration permission as well
-const canManage = computed(() => auth.hasPermission('sales.manage') && auth.hasPermission('pos.config.manage'));
+const canManage = computed(() => auth.hasPermission('sales.manage') || auth.hasPermission('pos.config.manage'));
 
 const currentViewMode = ref<ViewMode>('list');
 const list = useRequest(() => salesApiService.getLoyaltyPrograms());

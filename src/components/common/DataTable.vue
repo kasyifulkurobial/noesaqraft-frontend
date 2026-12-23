@@ -169,7 +169,9 @@ function onRowKey(e: KeyboardEvent, item: any) {
       <tbody v-if="loading && rows.length === 0">
         <tr>
           <td :colspan="columns.length + extraCols" class="state-cell">
-            <LoadingState :rows="5" :columns="columns.length" />
+            <div class="state-sticky">
+              <LoadingState :rows="5" :columns="columns.length" />
+            </div>
           </td>
         </tr>
       </tbody>
@@ -177,15 +179,17 @@ function onRowKey(e: KeyboardEvent, item: any) {
       <tbody v-else-if="rows.length === 0">
         <tr>
           <td :colspan="columns.length + extraCols" class="state-cell">
-            <slot name="empty">
-              <EmptyState
-                :icon="emptyIcon"
-                :title="emptyTitle"
-                :description="emptyDescription"
-                :action-label="emptyActionLabel"
-                @action="emit('empty-action')"
-              />
-            </slot>
+            <div class="state-sticky">
+              <slot name="empty">
+                <EmptyState
+                  :icon="emptyIcon"
+                  :title="emptyTitle"
+                  :description="emptyDescription"
+                  :action-label="emptyActionLabel"
+                  @action="emit('empty-action')"
+                />
+              </slot>
+            </div>
           </td>
         </tr>
       </tbody>
@@ -298,7 +302,16 @@ function onRowKey(e: KeyboardEvent, item: any) {
 
 .select-cell {
   width: 44px;
-  padding-right: 0 !important;
+  min-width: 44px;
+  max-width: 44px;
+  padding: 0 4px !important;
+  text-align: center;
+}
+
+.state-sticky {
+  position: sticky;
+  left: 0;
+  max-width: calc(100vw - 96px);
 }
 
 .sticky-select {

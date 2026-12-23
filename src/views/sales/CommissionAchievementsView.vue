@@ -17,7 +17,7 @@ const bulk = useListBulkActions();
 
 onMounted(async () => {
   await list.run();
-  plans.value = await salesApiService.getCommissionPlans();
+  plans.value = await salesApiService.getCommissionPlans().catch(() => []);
 });
 
 const preset = ref('all');
@@ -102,6 +102,10 @@ function exportSelected() {
       subtitle="Detailed ledger of sales orders, invoices and manual adjustments contributing to commissions."
     />
 
+    <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="list.error.value = null">
+      {{ list.error.value }}
+    </v-alert>
+
     <FilterToolbar v-model="preset" :options="filterOptions" class="mb-4">
       <template #append>
         <v-autocomplete
@@ -109,6 +113,8 @@ function exportSelected() {
           :items="planItems"
           item-title="name"
           item-value="id"
+          label="Commission plan"
+          aria-label="Filter by commission plan"
           density="compact"
           variant="outlined"
           hide-details
