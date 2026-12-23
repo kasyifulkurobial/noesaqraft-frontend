@@ -40,6 +40,7 @@ export interface VariantDto {
   barcode: string | null;
   isActive: boolean;
   salePrice: string;
+  imageUpdatedAt?: string | null;
   values: Array<{ attributeId: string; attributeName: string; valueId: string; valueName: string; htmlColor?: string | null }>;
   /** Base-unit on-hand across internal locations; null when Inventory is not installed or for services. */
   onHand: string | null;
@@ -183,79 +184,18 @@ export interface ProductVariantInfoDto {
 }
 
 // -------------------------------------------------------------
-// RETAIL
+// RETAIL (PriceList contracts moved to products.ts; re-exported here for compatibility)
 // -------------------------------------------------------------
 
-export type PriceListApplyOn = 'ALL' | 'CATEGORY' | 'TEMPLATE' | 'PRODUCT';
-export type PriceListComputePrice = 'FIXED' | 'DISCOUNT' | 'FORMULA';
-export type PriceListBase = 'LIST_PRICE' | 'STANDARD_PRICE';
-
-export interface PriceListItemDto {
-  id: string;
-  applyOn?: PriceListApplyOn;
-  productId: string | null;
-  productName: string | null;
-  templateId: string | null;
-  templateName: string | null;
-  categoryId?: string | null;
-  categoryName?: string | null;
-  computePrice?: PriceListComputePrice;
-  base?: PriceListBase;
-  minQuantity?: number | string | null;
-  fixedPrice: string | null;
-  discountPercent: string | null;
-  priceSurcharge?: string | null;
-  startDate?: string | null;
-  endDate?: string | null;
-}
-
-export interface PriceListRuleWithParentDto extends PriceListItemDto {
-  priceListId: string;
-  priceListName: string;
-  currencyCode: string;
-}
-
-export interface PriceListDto {
-  id: string;
-  name: string;
-  currencyCode: string;
-  countryCodes?: string[];
-  registerId: string | null;
-  registerName: string | null;
-  priority: number;
-  startDate: string | null;
-  endDate: string | null;
-  isActive: boolean;
-  version: number;
-  itemCount: number;
-  items?: PriceListItemDto[];
-}
-
-export interface PriceListPayload {
-  name: string;
-  currencyCode?: string;
-  countryCodes?: string[];
-  registerId?: string | null;
-  priority: number;
-  startDate?: string | null;
-  endDate?: string | null;
-  isActive: boolean;
-  version?: number;
-  items: Array<{
-    applyOn?: PriceListApplyOn;
-    productId?: string | null;
-    templateId?: string | null;
-    categoryId?: string | null;
-    computePrice?: PriceListComputePrice;
-    base?: PriceListBase;
-    minQuantity?: number | null;
-    fixedPrice?: number | null;
-    discountPercent?: number | null;
-    priceSurcharge?: number | null;
-    startDate?: string | null;
-    endDate?: string | null;
-  }>;
-}
+export type {
+  PriceListApplyOn,
+  PriceListComputePrice,
+  PriceListBase,
+  PriceListItemDto,
+  PriceListRuleWithParentDto,
+  PriceListDto,
+  PriceListPayload,
+} from './products.js';
 
 export interface ResolvedPriceDto {
   productId: string;

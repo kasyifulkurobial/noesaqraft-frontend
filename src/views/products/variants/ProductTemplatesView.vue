@@ -55,10 +55,18 @@ const openTemplate = (t: ProductTemplateListItemDto) => openRoute(`/products/tem
 <template>
   <div class="wp-page wp-list-page">
     <PageHeader
-      title="Product Variants"
+      title="Variant Templates"
       subtitle="Templates with attributes (size, colour). Each variant is an ordinary product, so stock, sales, purchasing and POS apply directly."
     >
       <template #actions>
+        <v-btn
+          variant="outlined"
+          class="text-none"
+          prepend-icon="mdi-format-list-bulleted"
+          @click="openRoute('/products/variants', 'Product Variants')"
+        >
+          Product Variants
+        </v-btn>
         <v-btn
           v-if="auth.hasPermission('products.create')"
           color="primary"

@@ -152,7 +152,7 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
           permissions: ['products.read'],
           children: [
             { id: 'sales-products', label: 'Products', path: '/products', icon: 'mdi-package-variant-closed', order: 10, permissions: ['products.read'] },
-            { id: 'sales-product-variants', label: 'Product Variants', path: '/products/templates', icon: 'mdi-shape-plus-outline', order: 20, permissions: ['products.read'] },
+            { id: 'sales-product-variants', label: 'Product Variants', path: '/products/variants', icon: 'mdi-shape-plus-outline', order: 20, permissions: ['products.read'] },
             { id: 'sales-discount-loyalty', label: 'Discount & Loyalty', path: '/sales/discount-loyalty', icon: 'mdi-ticket-percent-outline', order: 40, permissions: ['sales.read'] },
             { id: 'sales-gift-cards-ewallet', label: 'Gift cards & eWallet', path: '/sales/gift-cards-ewallet', icon: 'mdi-wallet-giftcard', order: 50, permissions: ['sales.read'] },
           ],

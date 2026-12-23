@@ -22,6 +22,8 @@ export interface SmartButtonItem {
   tooltip?: string;
   loading?: boolean;
   badgeColor?: string;
+  /** Always keep visible (Odoo-style Sold / Variants buttons even when count is 0) */
+  alwaysShow?: boolean;
 }
 
 export type SmartButtonConfig = SmartButtonItem;
@@ -53,7 +55,7 @@ const visibleButtons = computed(() => {
     // 3. Only buttons with something behind them: a counted button appears once its count is known and above zero
     if (btn.disabled) return false;
     if (btn.count === null) return false;
-    if (btn.count !== undefined && Number(btn.count) === 0) return false;
+    if (!btn.alwaysShow && btn.count !== undefined && Number(btn.count) === 0) return false;
     return true;
   });
 });

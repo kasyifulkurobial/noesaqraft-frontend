@@ -60,6 +60,7 @@ export interface SalesQueryParams {
   search?: string;
   status?: string;
   customerId?: string;
+  productId?: string;
   opportunityId?: string;
   salespersonId?: string;
   teamId?: string;
@@ -105,7 +106,7 @@ export type SalesStatusCountsParams = Omit<SalesQueryParams, 'status' | 'page' |
 function listQuery(params?: SalesQueryParams): string {
   const query = new URLSearchParams();
   if (params?.search) query.append('search', params.search.slice(0, 100));
-  for (const key of ['status', 'customerId', 'opportunityId', 'salespersonId', 'teamId', 'invoiceStatus', 'startDate', 'endDate', 'sortBy', 'sortOrder'] as const) {
+  for (const key of ['status', 'customerId', 'productId', 'opportunityId', 'salespersonId', 'teamId', 'invoiceStatus', 'startDate', 'endDate', 'sortBy', 'sortOrder'] as const) {
     if (params?.[key]) query.append(key, params[key]!);
   }
   if (params?.fromOpportunity) query.append('fromOpportunity', 'true');
@@ -706,5 +707,9 @@ export const salesApiService = {
     if (params?.planId) query.append('planId', params.planId);
     const qs = query.toString();
     return apiClient.get<CommissionReportRowDto[]>(`/sales/commissions/report${qs ? `?${qs}` : ''}`);
+  },
+
+  async getProductStats(id: string, scope: 'product' | 'template' = 'product'): Promise<{ soldQuantity: number; orderCount: number }> {
+    return apiClient.get<{ soldQuantity: number; orderCount: number }>(`/sales/products/${id}/stats?scope=${scope}`);
   },
 };

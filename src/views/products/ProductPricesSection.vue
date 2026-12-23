@@ -6,7 +6,7 @@ import type {
   PriceListRuleWithParentDto,
   VariantDto,
 } from '@nusa-erp/core-manifest';
-import { retailApi } from '@/features/retail/retail.service';
+import { priceListsApi } from '@/features/products/price-lists.service';
 import { useAuthStore } from '@/stores/auth';
 import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
@@ -43,7 +43,9 @@ const canUsePriceLists = computed(
 const canManage = computed(
   () =>
     !props.readonly &&
-    (authStore.hasPermission('retail.pricelists.manage') || authStore.hasPermission('sales.manage')),
+    (authStore.hasPermission('products.pricelists.manage') ||
+      authStore.hasPermission('sales.manage') ||
+      authStore.hasPermission('retail.pricelists.manage')),
 );
 
 const rules = ref<PriceListRuleWithParentDto[]>([]);
@@ -99,7 +101,7 @@ async function loadRules() {
   loading.value = true;
   error.value = null;
   try {
-    rules.value = await retailApi.getRulesForTarget({
+    rules.value = await priceListsApi.getRulesForTarget({
       productId: props.productId,
       templateId: props.templateId,
     });
@@ -129,7 +131,7 @@ async function openAddPriceModal() {
   modalError.value = null;
   if (priceLists.value.length === 0) {
     try {
-      priceLists.value = await retailApi.getPriceLists();
+      priceLists.value = await priceListsApi.getPriceLists();
     } catch {
       priceLists.value = [];
     }
@@ -158,7 +160,7 @@ async function submitPriceRule(keepOpen: boolean) {
   modalLoading.value = true;
   modalError.value = null;
   try {
-    await retailApi.addRuleToPriceList(draft.value.priceListId, {
+    await priceListsApi.addRuleToPriceList(draft.value.priceListId, {
       applyOn,
       productId: applyOn === 'PRODUCT' ? targetProductId : null,
       templateId: applyOn === 'TEMPLATE' ? (props.templateId ?? null) : null,
@@ -193,7 +195,7 @@ async function confirmDelete() {
   if (!deletingRule.value) return;
   deleteLoading.value = true;
   try {
-    await retailApi.deleteRuleFromPriceList(deletingRule.value.priceListId, deletingRule.value.id);
+    await priceListsApi.deleteRuleFromPriceList(deletingRule.value.priceListId, deletingRule.value.id);
     deleteDialogOpen.value = false;
     deletingRule.value = null;
     await loadRules();

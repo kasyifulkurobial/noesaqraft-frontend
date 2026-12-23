@@ -153,12 +153,12 @@ import PosLoyaltyFormView from '@/views/pos/PosLoyaltyFormView.vue';
 import PosRegisterFormView from '@/views/pos/PosRegisterFormView.vue';
 import ProductAttributesView from '@/views/products/variants/ProductAttributesView.vue';
 import ProductAttributeFormView from '@/views/products/variants/ProductAttributeFormView.vue';
-import ProductTemplatesView from '@/views/products/variants/ProductTemplatesView.vue';
+import ProductVariantsListView from '@/views/products/variants/ProductVariantsListView.vue';
 import ProductTemplateFormView from '@/views/products/variants/ProductTemplateFormView.vue';
 import ProductTemplateDetailView from '@/views/products/variants/ProductTemplateDetailView.vue';
 import RetailCatalogView from '@/views/retail/RetailCatalogView.vue';
-import PriceListsView from '@/views/retail/PriceListsView.vue';
-import PriceListFormView from '@/views/retail/PriceListFormView.vue';
+import PriceListsView from '@/views/products/PriceListsView.vue';
+import PriceListFormView from '@/views/products/PriceListFormView.vue';
 import ManufacturingOrdersView from '@/views/manufacturing/ManufacturingOrdersView.vue';
 import ManufacturingOrderView from '@/views/manufacturing/ManufacturingOrderView.vue';
 import BomsListView from '@/views/manufacturing/BomsListView.vue';
@@ -1764,11 +1764,12 @@ const router = createRouter({
     },
     // Phase 14: product variants (Products) and the optional UMKM apps, declarative tabs
     {
-      path: '/products/templates',
-      name: 'products-templates',
-      component: ProductTemplatesView,
-      meta: { moduleId: 'products', permission: 'products.read', tab: { viewId: 'templates', title: 'Product Variants', icon: 'mdi-shape-plus-outline' } },
+      path: '/products/variants',
+      name: 'products-variants',
+      component: ProductVariantsListView,
+      meta: { moduleId: 'products', permission: 'products.read', tab: { viewId: 'variants', title: 'Product Variants', icon: 'mdi-shape-plus-outline' } },
     },
+    { path: '/products/templates', redirect: '/products/variants' },
     {
       path: '/products/templates/new',
       name: 'products-template-new',
@@ -1800,7 +1801,7 @@ const router = createRouter({
       meta: { moduleId: 'products', permission: 'products.read', tab: { viewId: 'attribute-detail', title: 'Attribute', icon: 'mdi-format-list-checks' } },
     },
     { path: '/retail', redirect: '/retail/catalog' },
-    { path: '/retail/templates', redirect: '/products/templates' },
+    { path: '/retail/templates', redirect: '/products/variants' },
     {
       path: '/retail/catalog',
       name: 'retail-catalog',

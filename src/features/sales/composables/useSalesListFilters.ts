@@ -2,10 +2,11 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { contactsApiService } from '@/features/contacts/contacts.service';
+import { productsApiService } from '@/features/products/products.service';
 import { commercialApi } from '@/features/commercial/api';
 import type { FilterFacet } from '@/components/fragments/FilterFacets.vue';
 
-const FILTER_KEYS = ['customerId', 'salespersonId', 'opportunityId', 'startDate', 'endDate'] as const;
+const FILTER_KEYS = ['customerId', 'productId', 'salespersonId', 'opportunityId', 'startDate', 'endDate'] as const;
 type FilterKey = (typeof FILTER_KEYS)[number];
 
 /**
@@ -31,12 +32,21 @@ export function useSalesListFilters(opportunityTitle: () => string | null | unde
   };
 
   const customerName = ref('');
+  const productName = ref('');
   const salespersonName = ref('');
   watch(
     () => value('customerId'),
     async (id) => {
       customerName.value = '';
       if (id) customerName.value = (await contactsApiService.getContactById(id).catch(() => null))?.name ?? '';
+    },
+    { immediate: true },
+  );
+  watch(
+    () => value('productId'),
+    async (id) => {
+      productName.value = '';
+      if (id) productName.value = (await productsApiService.getProductById(id).catch(() => null))?.name ?? '';
     },
     { immediate: true },
   );
@@ -56,6 +66,7 @@ export function useSalesListFilters(opportunityTitle: () => string | null | unde
   const facets = computed<FilterFacet[]>(() => {
     const list: FilterFacet[] = [];
     if (value('customerId')) list.push({ key: 'customerId', label: `Customer: ${customerName.value || '…'}` });
+    if (value('productId')) list.push({ key: 'productId', label: `Product: ${productName.value || '…'}` });
     if (value('salespersonId')) list.push({ key: 'salespersonId', label: `Salesperson: ${salespersonName.value || '…'}` });
     if (value('opportunityId')) list.push({ key: 'opportunityId', label: `Opportunity: ${opportunityTitle() || '…'}` });
     const from = value('startDate');

@@ -32,6 +32,7 @@ import { productsApiService } from '@/features/products/products.service';
 import { variantsApi } from '@/features/products/variants.service';
 import { inventoryApi } from '@/features/inventory/api/inventory.service';
 import { salesApiService } from '@/features/sales/api/sales.service';
+import { useProductSalesButton } from '@/features/sales/composables/useSalesSmartButtons';
 import ProductTemplateFields, { type TemplateForm } from './ProductTemplateFields.vue';
 
 const MAX_PER_RUN = 100;
@@ -356,17 +357,25 @@ async function submitMailTemplate() {
   }
 }
 
+const templateSalesButtons = useProductSalesButton(
+  computed(() => t.value?.id),
+  computed(() => t.value?.baseUomName || 'Units'),
+  'template',
+);
+
 const smartButtons = computed<SmartButtonItem[]>(() => {
   const tpl = t.value;
   if (!tpl) return [];
   return [
     {
       id: `tpl-variants-${tpl.id}`,
-      icon: 'mdi-shape-outline',
+      icon: 'mdi-shape-plus-outline',
       label: 'Variants',
       count: tpl.variantCount,
-      onClick: () => (activeTab.value = 'attributes'),
+      alwaysShow: true,
+      onClick: () => open(`/products/variants?templateId=${tpl.id}`, `${tpl.name} Variants`, 'mdi-shape-plus-outline', 'variants', tpl.id),
     },
+    ...templateSalesButtons.value,
     {
       id: `tpl-retail-${tpl.id}`,
       icon: 'mdi-view-grid-outline',

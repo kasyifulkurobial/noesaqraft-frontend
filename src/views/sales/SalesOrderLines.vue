@@ -13,7 +13,7 @@ import { quantityDecimals } from '@/features/products/uom-precision';
 import ToneChip from '@/components/common/ToneChip.vue';
 import { useProductSearch } from '@/features/products/useProductSearch';
 import { useTruncation } from '@/composables/useTruncation';
-import { retailApi } from '@/features/retail/retail.service';
+import { priceListsApi } from '@/features/products/price-lists.service';
 import { productsApiService } from '@/features/products/products.service';
 import { lineCost, lineMarginOf } from '@/features/sales/line-margin';
 import { customDescription } from '@/features/sales/line-description';
@@ -270,7 +270,7 @@ async function loadPriceList(id: string | null | undefined) {
     return;
   }
   try {
-    activePriceList.value = await retailApi.getPriceList(id);
+    activePriceList.value = await priceListsApi.getPriceList(id);
   } catch (err) {
     console.error('Failed to load pricelist:', err);
     activePriceList.value = null;

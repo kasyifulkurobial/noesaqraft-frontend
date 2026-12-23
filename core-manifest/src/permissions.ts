@@ -28,6 +28,7 @@ export const CORE_PERMISSIONS = {
   PRODUCTS_ARCHIVE: 'products.archive',
   PRODUCTS_CATEGORIES_MANAGE: 'products.categories.manage',
   PRODUCTS_UOM_MANAGE: 'products.uom.manage',
+  PRODUCTS_PRICELISTS_MANAGE: 'products.pricelists.manage',
   CRM_READ: 'crm.read',
   CRM_CREATE: 'crm.create',
   CRM_UPDATE: 'crm.update',

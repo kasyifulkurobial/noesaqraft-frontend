@@ -21,11 +21,13 @@ import { productsApiService } from '@/features/products/products.service';
 export interface ProductsQueryParams {
   search?: string;
   categoryId?: string;
+  templateId?: string;
   productType?: ProductType;
   isActive?: boolean;
   canBeSold?: boolean;
   canBePurchased?: boolean;
   landedCostOk?: boolean;
+  groupByTemplate?: boolean;
   sortBy?: 'name' | 'createdAt' | 'salePrice' | 'internalReference';
   sortOrder?: 'asc' | 'desc';
   page?: number;

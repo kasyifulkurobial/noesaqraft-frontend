@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import type {
   MailTemplateDto,
@@ -28,8 +28,12 @@ import ProductPackagingSection from './ProductPackagingSection.vue';
 import ProductVendorsSection from './ProductVendorsSection.vue';
 import ProductAttributesSection, { type PendingAttributeLine } from './ProductAttributesSection.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
+import RecordSmartButtons, { type SmartButtonItem } from '@/components/common/RecordSmartButtons.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
+import { useProductStockButtons } from '@/features/inventory/composables/useInventorySmartButtons';
+import { usePosOrdersButton } from '@/features/pos/composables/usePosSmartButtons';
+import { useProductSalesButton } from '@/features/sales/composables/useSalesSmartButtons';
 
 const route = useRoute();
 const productsStore = useProductsStore();
@@ -97,6 +101,19 @@ const purchaseTaxCodeId = ref<string | null>(null);
 const templateId = ref<string | null>(null);
 const isChildVariant = ref(false);
 const variantValues = ref<Array<{ attributeName: string; valueName: string }>>([]);
+const imageUpdatedAt = ref<string | null>(null);
+const imagePreviewUrl = ref<string | null>(null);
+const pendingImageFile = ref<File | null>(null);
+const imageInput = ref<HTMLInputElement | null>(null);
+const imageBusy = ref(false);
+const imageError = ref<string | null>(null);
+const currentImageSrc = computed(() => {
+  if (imagePreviewUrl.value) return imagePreviewUrl.value;
+  if (isEditMode.value && imageUpdatedAt.value) {
+    return productsApiService.imageUrl(productId.value, imageUpdatedAt.value);
+  }
+  return null;
+});
 
 // Variant / Attribute State
 const templateDetail = ref<ProductTemplateDetailDto | null>(null);
@@ -128,7 +145,8 @@ const allProducts = ref<ProductListItemDto[]>([]);
 
 // UI States
 const loadedName = ref('');
-const isLoading = ref(false);
+const isLoading = ref(true);
+let formLoadSeq = 0;
 const isSubmitting = ref(false);
 const formErrors = ref<Record<string, string>>({});
 const submitError = ref<string | null>(null);
@@ -136,20 +154,57 @@ const isDirty = ref(false);
 const isDiscardConfirmOpen = ref(false);
 const leaveGuard = useLeaveGuard(isDirty, isDiscardConfirmOpen);
 
-onMounted(async () => {
+const formProductId = computed(() => (isEditMode.value ? productId.value : undefined));
+const formStockButtons = useProductStockButtons(formProductId, computed(() => productType.value === 'GOODS'));
+const formPosButtons = usePosOrdersButton('product', formProductId);
+const formSalesButtons = useProductSalesButton(formProductId, computed(() => selectedBaseUom.value?.symbol || 'pcs'), 'product');
+const smartButtons = computed<SmartButtonItem[]>(() => {
+  if (!isEditMode.value) return [];
+  const list: SmartButtonItem[] = [];
+  if (templateId.value) {
+    const tplName = templateDetail.value?.name || loadedName.value || 'Template';
+    list.push({
+      id: `form-variants-${templateId.value}`,
+      icon: 'mdi-shape-plus-outline',
+      label: 'Variants',
+      count: templateDetail.value?.variantCount ?? 1,
+      alwaysShow: true,
+      onClick: () => open(`/products/variants?templateId=${templateId.value}`, `${tplName} Variants`, 'mdi-shape-plus-outline', 'variants', templateId.value!),
+    });
+  }
+  return [...list, ...formSalesButtons.value, ...formStockButtons.value, ...formPosButtons.value];
+});
+
+async function loadFormData() {
+  if (route.name !== 'products-edit' && route.name !== 'products-new') return;
+  const seq = ++formLoadSeq;
   isLoading.value = true;
+  submitError.value = null;
+
   await Promise.all([
     saleTaxes.load('SALE'),
     hasPurchase.value ? purchaseTaxes.load('PURCHASE') : Promise.resolve(),
     productsStore.categories.length === 0 ? productsStore.fetchCategories() : Promise.resolve(),
     productsStore.avataxCategories.length === 0 ? productsStore.fetchAvataxCategories() : Promise.resolve(),
     productsStore.uoms.length === 0 ? productsStore.fetchUoms() : Promise.resolve(),
-    variantsApi.getAttributes().then((r) => (allAttributes.value = r)).catch(() => {}),
-    productsApiService.getProducts({ isActive: true, limit: 100 }).then((r) => (allProducts.value = r.data)).catch(() => {}),
-    hasSales.value ? salesApiService.getProductTags().then((r) => (productTags.value = r)).catch(() => {}) : Promise.resolve(),
-    hasSales.value ? salesApiService.getComboChoices().then((r) => (combos.value = r)).catch(() => {}) : Promise.resolve(),
-    hasSales.value ? salesApiService.getMailTemplates('').then((r) => (mailTemplates.value = r)).catch(() => {}) : Promise.resolve(),
+    variantsApi.getAttributes().then((r) => {
+      if (seq === formLoadSeq) allAttributes.value = r;
+    }).catch(() => {}),
+    productsApiService.getProducts({ isActive: true, limit: 100 }).then((r) => {
+      if (seq === formLoadSeq) allProducts.value = r.data;
+    }).catch(() => {}),
+    hasSales.value ? salesApiService.getProductTags().then((r) => {
+      if (seq === formLoadSeq) productTags.value = r;
+    }).catch(() => {}) : Promise.resolve(),
+    hasSales.value ? salesApiService.getComboChoices().then((r) => {
+      if (seq === formLoadSeq) combos.value = r;
+    }).catch(() => {}) : Promise.resolve(),
+    hasSales.value ? salesApiService.getMailTemplates('').then((r) => {
+      if (seq === formLoadSeq) mailTemplates.value = r;
+    }).catch(() => {}) : Promise.resolve(),
   ]);
+
+  if (seq !== formLoadSeq) return;
 
   if (!isEditMode.value) {
     canBePurchased.value = hasPurchase.value;
@@ -160,64 +215,75 @@ onMounted(async () => {
     }
   } else {
     try {
-      const prod = await productsStore.fetchProductById(productId.value);
-      if (prod) {
-        name.value = prod.name;
-        isFavorite.value = Boolean(prod.isFavorite);
-        internalReference.value = prod.internalReference || '';
-        barcode.value = prod.barcode || '';
-        description.value = prod.description || '';
-        quotationDescription.value = prod.quotationDescription || '';
-        saleWarning.value = prod.saleWarning || '';
-        optionalProductIds.value = [...(prod.optionalProductIds ?? [])];
-        comboIds.value = [...(prod.comboIds ?? [])];
-        tagIds.value = [...(prod.tagIds ?? [])];
-        productType.value = prod.productType;
-        purchasePolicy.value = prod.purchasePolicy || 'ORDERED';
-        salesInvoicePolicy.value = prod.salesInvoicePolicy || 'ORDERED';
-        landedCostOk.value = prod.landedCostOk ?? false;
-        landedCostSplitMethod.value = (prod.landedCostSplitMethod as SplitMethod | null) ?? 'EQUAL';
-        weight.value = prod.weight ? Number(prod.weight) : null;
-        volume.value = prod.volume ? Number(prod.volume) : null;
-        trackingMethod.value = prod.trackingMethod || 'NONE';
-        useExpirationDate.value = prod.useExpirationDate ?? false;
-        expirationTimeDays.value = prod.expirationTimeDays ?? null;
-        useTimeDays.value = prod.useTimeDays ?? null;
-        removalTimeDays.value = prod.removalTimeDays ?? null;
-        alertTimeDays.value = prod.alertTimeDays ?? null;
-        categoryId.value = prod.categoryId || null;
-        avataxCategoryId.value = prod.avataxCategoryId || null;
-        invoiceMailTemplateId.value = prod.invoiceMailTemplateId || null;
-        baseUomId.value = prod.baseUomId;
-        purchaseUomId.value = prod.purchaseUomId || null;
-        salePrice.value = parseFloat(prod.salePrice) || 0;
-        purchasePrice.value = parseFloat(prod.purchasePrice ?? '0') || 0;
-        saleTaxCodeId.value = prod.saleTaxCodeId;
-        purchaseTaxCodeId.value = prod.purchaseTaxCodeId;
-        canBeSold.value = prod.canBeSold;
-        canBePurchased.value = prod.canBePurchased;
-        templateId.value = prod.templateId ?? null;
-        variantValues.value = prod.variantValues ?? [];
-        isChildVariant.value = Boolean(prod.variantValues && prod.variantValues.length > 0);
-        loadedName.value = prod.name;
-        workspaceStore.updateTabTitle(`products:product-edit:${prod.id}`, `Edit ${prod.name}`);
+      const prod = await productsApiService.getProductById(productId.value);
+      if (seq !== formLoadSeq) return;
+      productsStore.currentProduct = prod;
+      name.value = prod.name;
+      isFavorite.value = Boolean(prod.isFavorite);
+      internalReference.value = prod.internalReference || '';
+      barcode.value = prod.barcode || '';
+      description.value = prod.description || '';
+      quotationDescription.value = prod.quotationDescription || '';
+      saleWarning.value = prod.saleWarning || '';
+      optionalProductIds.value = [...(prod.optionalProductIds ?? [])];
+      comboIds.value = [...(prod.comboIds ?? [])];
+      tagIds.value = [...(prod.tagIds ?? [])];
+      productType.value = prod.productType;
+      purchasePolicy.value = prod.purchasePolicy || 'ORDERED';
+      salesInvoicePolicy.value = prod.salesInvoicePolicy || 'ORDERED';
+      landedCostOk.value = prod.landedCostOk ?? false;
+      landedCostSplitMethod.value = (prod.landedCostSplitMethod as SplitMethod | null) ?? 'EQUAL';
+      weight.value = prod.weight ? Number(prod.weight) : null;
+      volume.value = prod.volume ? Number(prod.volume) : null;
+      trackingMethod.value = prod.trackingMethod || 'NONE';
+      useExpirationDate.value = prod.useExpirationDate ?? false;
+      expirationTimeDays.value = prod.expirationTimeDays ?? null;
+      useTimeDays.value = prod.useTimeDays ?? null;
+      removalTimeDays.value = prod.removalTimeDays ?? null;
+      alertTimeDays.value = prod.alertTimeDays ?? null;
+      categoryId.value = prod.categoryId || null;
+      avataxCategoryId.value = prod.avataxCategoryId || null;
+      invoiceMailTemplateId.value = prod.invoiceMailTemplateId || null;
+      baseUomId.value = prod.baseUomId;
+      purchaseUomId.value = prod.purchaseUomId || null;
+      salePrice.value = parseFloat(prod.salePrice) || 0;
+      purchasePrice.value = parseFloat(prod.purchasePrice ?? '0') || 0;
+      saleTaxCodeId.value = prod.saleTaxCodeId;
+      purchaseTaxCodeId.value = prod.purchaseTaxCodeId;
+      canBeSold.value = prod.canBeSold;
+      canBePurchased.value = prod.canBePurchased;
+      templateId.value = prod.templateId ?? null;
+      variantValues.value = prod.variantValues ?? [];
+      imageUpdatedAt.value = prod.imageUpdatedAt ?? null;
+      isChildVariant.value = route.query.variant === '1' && Boolean(prod.variantValues && prod.variantValues.length > 0);
+      loadedName.value = prod.name;
+      workspaceStore.updateTabTitle(`products:product-edit:${prod.id}`, `Edit ${prod.name}`);
 
-        if (prod.templateId) {
-          variantsApi.getTemplate(prod.templateId).then((tpl) => {
-            templateDetail.value = tpl;
-            variantSelection.value = tpl.variantSelection ?? 'CONFIGURATOR';
-          }).catch(() => {});
-        }
-      } else {
-        submitError.value = productsStore.error || 'Could not load the product for editing.';
+      if (prod.templateId) {
+        variantsApi.getTemplate(prod.templateId).then((tpl) => {
+          if (seq !== formLoadSeq) return;
+          templateDetail.value = tpl;
+          variantSelection.value = tpl.variantSelection ?? 'CONFIGURATOR';
+        }).catch(() => {});
       }
     } catch (err: any) {
-      submitError.value = err.message || 'Could not load the product for editing.';
+      if (seq !== formLoadSeq) return;
+      submitError.value = err?.message || 'Could not load the product for editing.';
     }
   }
-  isLoading.value = false;
-  setTimeout(() => (isDirty.value = false));
-});
+  if (seq === formLoadSeq) {
+    isLoading.value = false;
+    setTimeout(() => (isDirty.value = false));
+  }
+}
+
+watch(
+  [isEditMode, productId, () => authStore.activeCompanyId],
+  () => {
+    loadFormData();
+  },
+  { immediate: true },
+);
 
 watch(
   [
@@ -290,6 +356,57 @@ async function submitAvatax() {
   avataxDialogOpen.value = false;
 }
 
+async function onImagePicked(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  imageError.value = null;
+  if (!['image/png', 'image/jpeg'].includes(file.type)) {
+    imageError.value = 'Product image must be PNG or JPEG.';
+    return;
+  }
+  if (file.size > 512 * 1024) {
+    imageError.value = 'Product image can be at most 512 KB.';
+    return;
+  }
+  if (!isEditMode.value) {
+    if (imagePreviewUrl.value) URL.revokeObjectURL(imagePreviewUrl.value);
+    pendingImageFile.value = file;
+    imagePreviewUrl.value = URL.createObjectURL(file);
+    isDirty.value = true;
+    return;
+  }
+  imageBusy.value = true;
+  try {
+    const res = await productsApiService.uploadImage(productId.value, file);
+    imageUpdatedAt.value = res.imageUpdatedAt;
+  } catch (err: any) {
+    imageError.value = err?.message || 'Could not upload product image.';
+  } finally {
+    imageBusy.value = false;
+  }
+}
+
+async function clearProductImage() {
+  imageError.value = null;
+  if (!isEditMode.value) {
+    if (imagePreviewUrl.value) URL.revokeObjectURL(imagePreviewUrl.value);
+    imagePreviewUrl.value = null;
+    pendingImageFile.value = null;
+    return;
+  }
+  imageBusy.value = true;
+  try {
+    await productsApiService.removeImage(productId.value);
+    imageUpdatedAt.value = null;
+  } catch (err: any) {
+    imageError.value = err?.message || 'Could not remove product image.';
+  } finally {
+    imageBusy.value = false;
+  }
+}
+
 function openCreateMailTemplate() {
   mailError.value = null;
   mailDraft.value = { name: '', subject: '', body: '' };
@@ -343,7 +460,8 @@ function confirmDiscard() {
 }
 
 function openDetail(id: string, title: string) {
-  open(`/products/${id}`, title, 'mdi-package-variant-closed', 'product-detail', id);
+  const qs = isChildVariant.value ? '?variant=1' : '';
+  open(`/products/${id}${qs}`, title, 'mdi-package-variant-closed', 'product-detail', id);
 }
 
 const tabBack = useTabBack();
@@ -475,6 +593,9 @@ async function handleSave() {
       if (!created) {
         throw new Error(productsStore.error || 'Could not create the product');
       }
+      if (pendingImageFile.value) {
+        await productsApiService.uploadImage(created.id, pendingImageFile.value).catch(() => {});
+      }
       for (const line of pendingAttributeLines.value) {
         if (line.attributeId) {
           await variantsApi.promoteFromProduct(
@@ -518,6 +639,8 @@ async function handleSave() {
       </template>
     </PageHeader>
 
+    <RecordSmartButtons v-if="isEditMode && smartButtons.length" :items="smartButtons" compact class="mb-3" />
+
     <v-alert v-if="submitError" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="submitError = null">
       {{ submitError }}
     </v-alert>
@@ -527,35 +650,86 @@ async function handleSave() {
     <form v-else class="wp-card" @submit.prevent="handleSave">
       <!-- Odoo Header -->
       <div class="odoo-form-head mb-4">
-        <div class="d-flex align-center ga-2 mb-2">
-          <v-btn
-            :icon="isFavorite ? 'mdi-star' : 'mdi-star-outline'"
-            :color="isFavorite ? 'amber-darken-2' : 'default'"
-            variant="text"
-            aria-label="Favorite"
-            @click="isFavorite = !isFavorite"
-          />
-          <v-text-field
-            v-model="name"
-            label="Product Name *"
-            placeholder="e.g. Acoustic Bloc Screens"
-            variant="outlined"
-            density="comfortable"
-            hide-details="auto"
-            :error-messages="formErrors.name"
-            class="flex-grow-1"
-          />
-        </div>
+        <div class="d-flex align-start justify-space-between ga-4">
+          <div class="flex-grow-1 min-width-0">
+            <div class="d-flex align-center ga-2 mb-2">
+              <v-btn
+                :icon="isFavorite ? 'mdi-star' : 'mdi-star-outline'"
+                :color="isFavorite ? 'amber-darken-2' : 'default'"
+                variant="text"
+                aria-label="Favorite"
+                @click="isFavorite = !isFavorite"
+              />
+              <v-text-field
+                v-model="name"
+                label="Product Name *"
+                placeholder="e.g. Acoustic Bloc Screens"
+                variant="outlined"
+                density="comfortable"
+                hide-details="auto"
+                :error-messages="formErrors.name"
+                class="flex-grow-1"
+              />
+            </div>
 
-        <div v-if="variantValues.length" class="d-flex flex-wrap ga-1 mb-2 pl-12">
-          <v-chip v-for="(vv, idx) in variantValues" :key="idx" size="small" variant="tonal" color="primary">
-            {{ vv.attributeName }}: {{ vv.valueName }}
-          </v-chip>
-        </div>
+            <div v-if="isChildVariant && variantValues.length" class="d-flex flex-wrap ga-1 mb-2 pl-12">
+              <v-chip v-for="(vv, idx) in variantValues" :key="idx" size="small" variant="tonal" color="primary">
+                {{ vv.attributeName }}: {{ vv.valueName }}
+              </v-chip>
+            </div>
 
-        <div class="usage-row pl-12">
-          <v-checkbox v-model="canBeSold" label="Sales" color="primary" hide-details density="compact" />
-          <v-checkbox v-if="hasPurchase" v-model="canBePurchased" label="Purchase" color="primary" hide-details density="compact" />
+            <div class="usage-row pl-12">
+              <v-checkbox v-model="canBeSold" label="Sales" color="primary" hide-details density="compact" />
+              <v-checkbox v-if="hasPurchase" v-model="canBePurchased" label="Purchase" color="primary" hide-details density="compact" />
+            </div>
+          </div>
+
+          <!-- Odoo Product Image Box -->
+          <div class="odoo-image-wrap">
+            <input
+              ref="imageInput"
+              type="file"
+              accept="image/png,image/jpeg"
+              class="d-none"
+              @change="onImagePicked"
+            />
+            <div
+              class="odoo-image-box"
+              :class="{ 'has-image': !!currentImageSrc }"
+              title="Upload product image (PNG/JPEG, max 512 KB)"
+              @click="imageInput?.click()"
+            >
+              <img v-if="currentImageSrc" :src="currentImageSrc" alt="Product image" class="odoo-image-img" />
+              <div v-else class="odoo-image-placeholder">
+                <v-icon icon="mdi-camera-plus-outline" size="28" color="grey-darken-1" />
+                <span>Image</span>
+              </div>
+              <div class="odoo-image-overlay" @click.stop>
+                <v-btn
+                  icon="mdi-pencil-outline"
+                  size="x-small"
+                  variant="flat"
+                  color="white"
+                  :loading="imageBusy"
+                  aria-label="Change product image"
+                  @click="imageInput?.click()"
+                />
+                <v-btn
+                  v-if="currentImageSrc"
+                  icon="mdi-trash-can-outline"
+                  size="x-small"
+                  variant="flat"
+                  color="error"
+                  :loading="imageBusy"
+                  aria-label="Remove product image"
+                  @click="clearProductImage"
+                />
+              </div>
+            </div>
+            <div v-if="imageError" class="text-caption text-error mt-1 text-right" style="max-width: 140px">
+              {{ imageError }}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1161,5 +1335,65 @@ async function handleSave() {
 
 :deep(.v-window) {
   overflow: visible;
+}
+
+.odoo-image-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.odoo-image-box {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 8px;
+  background-color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 140ms ease;
+}
+
+.odoo-image-box:hover {
+  border-color: var(--erp-primary);
+}
+
+.odoo-image-box.has-image {
+  border-style: solid;
+  border-color: var(--erp-border);
+  background-color: #fff;
+}
+
+.odoo-image-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.odoo-image-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--erp-text-muted);
+  font-size: 11px;
+}
+
+.odoo-image-overlay {
+  position: absolute;
+  inset: auto 4px 4px 4px;
+  display: flex;
+  justify-content: space-between;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.odoo-image-box:hover .odoo-image-overlay {
+  opacity: 1;
 }
 </style>

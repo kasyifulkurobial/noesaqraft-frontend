@@ -16,10 +16,12 @@ const props = withDefaults(
     usage?: 'sale' | 'purchase';
     /** Display name of the selected product when the record already carries it */
     label?: string | null;
+    /** Visible field label forwarded to the underlying v-autocomplete */
+    fieldLabel?: string;
     clearable?: boolean;
     disabled?: boolean;
   }>(),
-  { usage: undefined, label: null, clearable: true, disabled: false },
+  { usage: undefined, label: null, fieldLabel: undefined, clearable: true, disabled: false },
 );
 
 const emit = defineEmits<{
@@ -121,6 +123,7 @@ onBeforeUnmount(() => {
     :items="items"
     item-title="title"
     item-value="id"
+    :label="fieldLabel"
     :loading="loading"
     :clearable="clearable"
     :disabled="disabled"

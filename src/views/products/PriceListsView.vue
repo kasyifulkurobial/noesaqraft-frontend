@@ -15,7 +15,7 @@ import { useClientPage } from '@/composables/useClientPage';
 import { useTabNavigation } from '@/composables/useTabNavigation';
 import { useAuthStore } from '@/stores/auth';
 import { useModuleRegistryStore } from '@/stores/moduleRegistry';
-import { retailApi } from '@/features/retail/retail.service';
+import { priceListsApi } from '@/features/products/price-lists.service';
 import { formatDate } from '@/features/invoicing/invoicing.meta';
 
 const route = useRoute();
@@ -24,12 +24,17 @@ const auth = useAuthStore();
 const posInstalled = computed(() => useModuleRegistryStore().isModuleInstalled('pos'));
 const hostModule = computed(() => (route.path.startsWith('/sales') ? 'sales' : 'retail'));
 const basePath = computed(() => (hostModule.value === 'sales' ? '/sales/price-lists' : '/retail/price-lists'));
-const canManage = computed(() => auth.hasPermission('retail.pricelists.manage') || auth.hasPermission('sales.manage'));
+const canManage = computed(
+  () =>
+    auth.hasPermission('products.pricelists.manage') ||
+    auth.hasPermission('sales.manage') ||
+    auth.hasPermission('retail.pricelists.manage'),
+);
 const openSales = useTabNavigation('sales');
 const openRetail = useTabNavigation('retail');
 const openTab = (path: string, title: string, icon: string, viewId: string, recordId?: string) =>
   (hostModule.value === 'sales' ? openSales : openRetail)(path, title, icon, viewId, recordId);
-const list = useRequest(() => retailApi.getPriceLists());
+const list = useRequest(() => priceListsApi.getPriceLists());
 onMounted(() => list.run());
 
 const currentViewMode = ref<ViewMode>('list');

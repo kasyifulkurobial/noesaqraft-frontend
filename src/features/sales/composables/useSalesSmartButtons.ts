@@ -1,8 +1,45 @@
 import type { Ref } from 'vue';
 import type { PaginatedSalesOrdersResponse, SalesOrderListItemDto } from '@nusa-erp/core-manifest';
+import type { SmartButtonItem } from '@/components/common/RecordSmartButtons.vue';
 import { useRelatedButtons } from '@/composables/useRelatedButtons';
 import { useTabNavigation } from '@/composables/useTabNavigation';
 import { salesApiService } from '../api/sales.service';
+
+/**
+ * Odoo-style "Sold" smart button on a Product / Variant / Template showing sold units in confirmed sales orders.
+ */
+export function useProductSalesButton(
+  recordId: Ref<string | undefined>,
+  uomSymbol: Ref<string | undefined>,
+  scope: 'product' | 'template' = 'product',
+) {
+  const open = useTabNavigation('sales');
+  return useRelatedButtons(
+    'sales',
+    'sales.read',
+    recordId,
+    (id) => salesApiService.getProductStats(id, scope),
+    (d, id): SmartButtonItem[] => {
+      const qty = Number(d?.soldQuantity ?? 0).toFixed(2);
+      const uom = uomSymbol.value || 'Units';
+      return [
+        {
+          id: `product-sold-${id}`,
+          icon: 'mdi-chart-line',
+          label: 'Sold',
+          count: d ? `${qty} ${uom}` : '0.00 ' + uom,
+          alwaysShow: true,
+          module: 'sales',
+          permission: 'sales.read',
+          onClick: () => {
+            const path = scope === 'product' ? `/sales/orders?productId=${id}` : '/sales/orders';
+            open(path, 'Sales Order', 'mdi-clipboard-list-outline', 'orders', scope === 'product' ? `productId=${id}` : undefined);
+          },
+        },
+      ];
+    },
+  );
+}
 
 /**
  * Quotations and Sales Orders of a CRM opportunity. Each button appears once the opportunity has such a document;

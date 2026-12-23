@@ -68,6 +68,7 @@ function buildQueryParams(): ProductsQueryParams {
   const params: ProductsQueryParams = {
     search: searchQuery.value.trim() || undefined,
     categoryId: selectedCategoryId.value || undefined,
+    groupByTemplate: true,
     sortBy: sortBy.value,
     sortOrder: sortOrder.value,
     page: currentPage.value,
@@ -231,13 +232,21 @@ onMounted(() => {
       @empty-action="openCreate"
     >
       <template #cell:name="{ item }">
-        <div class="wp-strong">{{ item.name }}</div>
-        <div v-if="item.barcode" class="wp-muted wp-num">{{ item.barcode }}</div>
+        <div class="d-flex align-center ga-2">
+          <div>
+            <div class="d-flex align-center flex-wrap ga-1">
+              <span class="wp-strong">{{ item.name }}</span>
+            </div>
+            <div v-if="item.barcode" class="wp-muted wp-num">{{ item.barcode }}</div>
+          </div>
+        </div>
       </template>
       <template #cell:internalReference="{ item }">
-        <span :class="item.internalReference ? 'wp-code' : 'wp-muted'">{{ item.internalReference || '—' }}</span>
+        <span :class="item.internalReference && (item.templateVariantCount ?? 0) <= 1 ? 'wp-code' : 'wp-muted'">
+          {{ (item.templateVariantCount ?? 0) > 1 ? '—' : (item.internalReference || '—') }}
+        </span>
       </template>
-      <template #cell:productType="{ item }">{{ item.productType === 'SERVICE' ? 'Service' : 'Goods' }}</template>
+      <template #cell:productType="{ item }">{{ item.productType === 'COMBO' ? 'Combo' : item.productType === 'SERVICE' ? 'Service' : 'Goods' }}</template>
       <template #cell:categoryName="{ item }">
         <span v-if="item.categoryName">{{ item.categoryName }}</span>
         <span v-else class="wp-muted">—</span>
@@ -290,13 +299,16 @@ onMounted(() => {
               size="24"
               class="product-type-icon"
             />
-            <span :class="item.internalReference ? 'wp-code' : 'wp-muted text-caption'">
+            <span v-if="(item.templateVariantCount ?? 0) <= 1" :class="item.internalReference ? 'wp-code' : 'wp-muted text-caption'">
               {{ item.internalReference || 'No SKU' }}
             </span>
             <v-spacer />
             <ErpStatusChip :status="item.isActive ? 'active' : 'archived'" />
           </div>
           <div class="product-name" :title="item.name">{{ item.name }}</div>
+          <div v-if="(item.templateVariantCount ?? 0) > 1" class="text-caption font-weight-semibold text-primary mt-1">
+            {{ item.templateVariantCount }} Variants
+          </div>
           <div class="product-cat wp-muted text-caption">
             {{ item.categoryName || 'Uncategorized' }}
           </div>

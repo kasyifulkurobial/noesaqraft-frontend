@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import type {
   ProductDetailDto,
@@ -24,6 +24,7 @@ import { useTabNavigation } from '@/composables/useTabNavigation';
 import type { SmartButtonItem } from '@/components/common/RecordSmartButtons.vue';
 import { useProductStockButtons } from '@/features/inventory/composables/useInventorySmartButtons';
 import { usePosOrdersButton } from '@/features/pos/composables/usePosSmartButtons';
+import { useProductSalesButton } from '@/features/sales/composables/useSalesSmartButtons';
 import { useRelatedButtons } from '@/composables/useRelatedButtons';
 import { variantsApi } from '@/features/products/variants.service';
 import { purchaseApiService } from '@/features/purchase/api/purchase.service';
@@ -42,6 +43,9 @@ const openPurchase = useTabNavigation('purchase');
 
 const productId = computed(() => route.params.id as string);
 const product = ref<ProductDetailDto | null>(null);
+const loading = ref(true);
+const loadError = ref<string | null>(null);
+let loadSeq = 0;
 const templateDetail = ref<ProductTemplateDetailDto | null>(null);
 const optionalProducts = ref<ProductListItemDto[]>([]);
 const comboChoices = ref<ProductComboDto[]>([]);
@@ -57,7 +61,9 @@ const hasPriceLists = computed(() => hasSales.value || registry.isModuleInstalle
 type ProductTab = 'general' | 'attributes' | 'sales' | 'prices' | 'purchase' | 'inventory' | 'accounting';
 const activeTab = ref<ProductTab>('general');
 
-const isChildVariant = computed(() => Boolean(product.value?.variantValues && product.value.variantValues.length > 0));
+const isChildVariant = computed(
+  () => route.query.variant === '1' && Boolean(product.value?.variantValues && product.value.variantValues.length > 0),
+);
 
 watch([hasPurchase, hasInventory, hasPriceLists, hasAccounting, hasInvoicing, () => product.value?.productType, isChildVariant], () => {
   if (activeTab.value === 'purchase' && !hasPurchase.value) activeTab.value = 'general';
@@ -80,16 +86,29 @@ const stockButtons = useProductStockButtons(
   computed(() => product.value?.productType === 'GOODS'),
 );
 const posButtons = usePosOrdersButton('product', computed(() => product.value?.id));
+const salesButtons = useProductSalesButton(
+  computed(() => product.value?.id),
+  computed(() => product.value?.baseUomSymbol),
+  'product',
+);
 const variantButtons = useRelatedButtons('products', 'products.read', computed(() => product.value?.id), (id) => variantsApi.getVariantInfo(id), (d, id) =>
   d?.templateId
     ? [
         {
           id: `product-variants-${id}`,
           icon: 'mdi-shape-plus-outline',
-          label: `${d.templateName ?? ''} variants`.trim(),
+          label: 'Variants',
           count: d.siblingCount,
-          tooltip: d.values.join(', '),
-          onClick: () => open(`/products/templates/${d.templateId}`, d.templateName || 'Template', 'mdi-shape-plus-outline', 'template', d.templateId!),
+          alwaysShow: true,
+          tooltip: d.values.length ? d.values.join(', ') : `${d.siblingCount} variant(s) on ${d.templateName || 'template'}`,
+          onClick: () =>
+            open(
+              `/products/variants?templateId=${d.templateId}`,
+              d.templateName ? `${d.templateName} Variants` : 'Product Variants',
+              'mdi-shape-plus-outline',
+              'variants',
+              d.templateId!,
+            ),
         },
       ]
     : [],
@@ -143,11 +162,12 @@ const putawayButtons = useRelatedButtons(
 const smartButtons = computed<SmartButtonItem[]>(() => {
   if (!product.value) return [];
   const list = [
+    ...variantButtons.value,
+    ...salesButtons.value,
     ...stockButtons.value,
     ...reorderingButtons.value,
     ...putawayButtons.value,
     ...pricelistButtons.value,
-    ...variantButtons.value,
     ...posButtons.value,
   ];
   if (product.value.productType === 'GOODS' && product.value.trackingMethod && product.value.trackingMethod !== 'NONE') {
@@ -206,18 +226,30 @@ async function handleConfirmDelete() {
 }
 
 async function loadProduct() {
-  if (!productId.value) return;
-  const res = await productsStore.fetchProductById(productId.value);
-  if (res) {
+  const id = productId.value;
+  if (!id || route.name !== 'products-detail') return;
+  const seq = ++loadSeq;
+  if (product.value?.id !== id) product.value = null;
+  loading.value = true;
+  loadError.value = null;
+  try {
+    const res = await productsApiService.getProductById(id);
+    if (seq !== loadSeq) return;
     product.value = res;
+    productsStore.currentProduct = res;
     workspaceStore.updateTabTitle(`products:product-detail:${res.id}`, res.name);
     if (res.templateId) {
-      variantsApi.getTemplate(res.templateId).then((tpl) => (templateDetail.value = tpl)).catch(() => (templateDetail.value = null));
+      variantsApi.getTemplate(res.templateId).then((tpl) => {
+        if (seq === loadSeq) templateDetail.value = tpl;
+      }).catch(() => {
+        if (seq === loadSeq) templateDetail.value = null;
+      });
     } else {
       templateDetail.value = null;
     }
     if (res.optionalProductIds?.length) {
       productsApiService.getProducts({ limit: 100 }).then((list) => {
+        if (seq !== loadSeq) return;
         const set = new Set(res.optionalProductIds);
         optionalProducts.value = list.data.filter((p) => set.has(p.id));
       }).catch(() => {});
@@ -226,25 +258,37 @@ async function loadProduct() {
     }
     if (res.comboIds?.length && hasSales.value) {
       salesApiService.getComboChoices().then((all) => {
+        if (seq !== loadSeq) return;
         const set = new Set(res.comboIds);
         comboChoices.value = all.filter((c) => set.has(c.id));
       }).catch(() => {});
     } else {
       comboChoices.value = [];
     }
+  } catch (err: any) {
+    if (seq !== loadSeq) return;
+    product.value = null;
+    loadError.value = err?.message || 'Could not load the product';
+  } finally {
+    if (seq === loadSeq) loading.value = false;
   }
 }
 
-watch(productId, () => {
-  loadProduct();
-});
+watch(
+  [productId, () => authStore.activeCompanyId],
+  () => {
+    loadProduct();
+  },
+  { immediate: true },
+);
 
 function goBack() {
   open('/products', 'Products', 'mdi-package-variant-closed', 'all');
 }
 
 function openEditForm() {
-  open(`/products/${productId.value}/edit`, `Edit ${product.value?.name || 'product'}`, 'mdi-pencil-box-outline', 'product-edit', productId.value);
+  const qs = isChildVariant.value ? '?variant=1' : '';
+  open(`/products/${productId.value}/edit${qs}`, `Edit ${product.value?.name || 'product'}`, 'mdi-pencil-box-outline', 'product-edit', productId.value);
 }
 
 const formatDateTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
@@ -291,22 +335,23 @@ const purchaseRatio = computed(() => {
   return parseFloat(p.purchaseUom.conversionFactor) / parseFloat(p.baseUom?.conversionFactor || '1');
 });
 
-onMounted(() => {
-  loadProduct();
+const isNotFoundError = computed(() => {
+  const msg = (loadError.value || '').toLowerCase();
+  return !msg || msg.includes('not found') || msg.includes('404');
 });
 </script>
 
 <template>
   <div class="wp-page product-detail">
-    <LoadingState v-if="productsStore.isLoading && !product" :rows="4" :columns="3" />
+    <LoadingState v-if="loading && !product" :rows="4" :columns="3" />
     <div v-else-if="!product" class="wp-card">
       <EmptyState
         icon="mdi-alert-circle-outline"
-        title="Product not found"
-        description="This product does not exist or was deleted."
-        action-label="Back to products"
-        action-icon="mdi-arrow-left"
-        @action="goBack"
+        :title="isNotFoundError ? 'Product not found' : 'Could not load product'"
+        :description="isNotFoundError ? 'This product does not exist or was deleted.' : (loadError || 'Unable to reach the server. Please try again.')"
+        :action-label="isNotFoundError ? 'Back to products' : 'Try again'"
+        :action-icon="isNotFoundError ? 'mdi-arrow-left' : 'mdi-refresh'"
+        @action="isNotFoundError ? goBack() : loadProduct()"
       />
     </div>
 
@@ -326,35 +371,51 @@ onMounted(() => {
       <article class="wp-card">
         <!-- Read-Only Odoo Header Band (Click Edit to modify) -->
         <div class="odoo-product-head mb-4">
-          <div class="d-flex align-center ga-2 mb-1">
-            <v-icon
-              :icon="product.isFavorite ? 'mdi-star' : 'mdi-star-outline'"
-              :color="product.isFavorite ? 'amber-darken-2' : 'grey'"
-              size="22"
-            />
-            <span class="text-h6 font-weight-semibold">{{ product.name }}</span>
-          </div>
+          <div class="d-flex align-start justify-space-between ga-4">
+            <div class="flex-grow-1 min-width-0">
+              <div class="d-flex align-center ga-2 mb-1">
+                <v-icon
+                  :icon="product.isFavorite ? 'mdi-star' : 'mdi-star-outline'"
+                  :color="product.isFavorite ? 'amber-darken-2' : 'grey'"
+                  size="22"
+                />
+                <span class="text-h6 font-weight-semibold">{{ !isChildVariant && templateDetail ? templateDetail.name : product.name }}</span>
+              </div>
 
-          <div v-if="product.variantValues?.length" class="d-flex flex-wrap ga-1 mb-2 pl-8">
-            <v-chip
-              v-for="vv in product.variantValues"
-              :key="vv.valueId"
-              size="small"
-              variant="tonal"
-              color="primary"
-            >
-              {{ vv.attributeName }}: {{ vv.valueName }}
-            </v-chip>
-          </div>
+              <div v-if="isChildVariant && product.variantValues?.length" class="d-flex flex-wrap ga-1 mb-2 pl-8">
+                <v-chip
+                  v-for="vv in product.variantValues"
+                  :key="vv.valueId"
+                  size="small"
+                  variant="tonal"
+                  color="primary"
+                >
+                  {{ vv.attributeName }}: {{ vv.valueName }}
+                </v-chip>
+              </div>
 
-          <div class="d-flex flex-wrap ga-4 pl-8 text-body-2">
-            <div class="d-flex align-center ga-1">
-              <v-icon :icon="product.canBeSold ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'" size="18" :color="product.canBeSold ? 'primary' : 'grey'" />
-              <span>Sales</span>
+              <div class="d-flex flex-wrap ga-4 pl-8 text-body-2">
+                <div class="d-flex align-center ga-1">
+                  <v-icon :icon="product.canBeSold ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'" size="18" :color="product.canBeSold ? 'primary' : 'grey'" />
+                  <span>Sales</span>
+                </div>
+                <div v-if="hasPurchase" class="d-flex align-center ga-1">
+                  <v-icon :icon="product.canBePurchased ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'" size="18" :color="product.canBePurchased ? 'primary' : 'grey'" />
+                  <span>Purchase</span>
+                </div>
+              </div>
             </div>
-            <div v-if="hasPurchase" class="d-flex align-center ga-1">
-              <v-icon :icon="product.canBePurchased ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'" size="18" :color="product.canBePurchased ? 'primary' : 'grey'" />
-              <span>Purchase</span>
+
+            <div class="odoo-detail-image-box">
+              <img
+                v-if="product.imageUpdatedAt"
+                :src="productsApiService.imageUrl(product.id, product.imageUpdatedAt)"
+                :alt="product.name"
+                class="odoo-detail-image-img"
+              />
+              <div v-else class="odoo-detail-image-empty">
+                <v-icon icon="mdi-image-outline" size="28" color="grey-lighten-1" />
+              </div>
             </div>
           </div>
         </div>
@@ -700,5 +761,30 @@ onMounted(() => {
 
 :deep(.v-window) {
   overflow: visible;
+}
+
+.odoo-detail-image-box {
+  width: 88px;
+  height: 88px;
+  flex-shrink: 0;
+  border: 1px solid var(--erp-border);
+  border-radius: 8px;
+  background-color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.odoo-detail-image-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.odoo-detail-image-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 </style>

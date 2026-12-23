@@ -1,4 +1,6 @@
 import { apiClient } from '@/lib/api-client';
+
+const apiBase = (import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:4000/api/v1';
 import type {
   AvataxCategoryDto,
   ProductListItemDto,
@@ -27,11 +29,13 @@ export const productsApiService = {
     if (params) {
       if (params.search) query.append('search', params.search);
       if (params.categoryId) query.append('categoryId', params.categoryId);
+      if (params.templateId) query.append('templateId', params.templateId);
       if (params.productType) query.append('productType', params.productType);
       if (params.isActive !== undefined) query.append('isActive', String(params.isActive));
       if (params.canBeSold !== undefined) query.append('canBeSold', String(params.canBeSold));
       if (params.canBePurchased !== undefined) query.append('canBePurchased', String(params.canBePurchased));
       if (params.landedCostOk !== undefined) query.append('landedCostOk', String(params.landedCostOk));
+      if (params.groupByTemplate !== undefined) query.append('groupByTemplate', String(params.groupByTemplate));
       if (params.sortBy) query.append('sortBy', params.sortBy);
       if (params.sortOrder) query.append('sortOrder', params.sortOrder);
       if (params.page) query.append('page', String(params.page));
@@ -149,4 +153,13 @@ export const productsApiService = {
   async lookupBarcode(barcode: string): Promise<BarcodeLookupResultDto> {
     return apiClient.get<BarcodeLookupResultDto>(`/products/lookup-barcode/${encodeURIComponent(barcode)}`);
   },
+
+  uploadImage: (id: string, file: File) =>
+    apiClient.putBinary<{ imageUpdatedAt: string }>(`/products/${id}/image`, file, file.type),
+
+  removeImage: (id: string) =>
+    apiClient.delete<{ imageUpdatedAt: null }>(`/products/${id}/image`),
+
+  imageUrl: (id: string, version: string) =>
+    `${apiBase}/products/${id}/image?v=${encodeURIComponent(version)}`,
 };
