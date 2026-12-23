@@ -192,7 +192,7 @@ useRecordTitle(() => savedName.value, true);
 onMounted(async () => {
   try {
     await Promise.all([
-      productsStore.fetchProducts({ isActive: true, limit: 200 }),
+      productsStore.fetchProducts({ isActive: true, limit: 100 }),
       productsStore.fetchCategories(),
     ]);
     categories.value = productsStore.categories ?? [];

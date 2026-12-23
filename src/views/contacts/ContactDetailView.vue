@@ -135,7 +135,7 @@ const actions = computed<RecordAction[]>(() => {
   const c = contact.value;
   if (!c) return [];
   const list: RecordAction[] = [];
-  if (canUpdate.value && c.isActive) list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', onClick: openEditModal });
+  if (canUpdate.value && c.isActive) list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', primary: true, onClick: openEditModal });
   if (canUpdate.value && canArchive.value && c.isActive) list.push({ id: 'merge', label: 'Merge duplicates', icon: 'mdi-call-merge', onClick: () => (isMergeModalOpen.value = true) });
   if (canArchive.value && c.isActive) list.push({ id: 'archive', label: 'Archive', icon: 'mdi-archive-outline', danger: true, onClick: () => openArchiveModal('archive') });
   if (canArchive.value && !c.isActive) list.push({ id: 'restore', label: 'Restore', icon: 'mdi-restore', onClick: () => openArchiveModal('restore') });

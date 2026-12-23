@@ -111,6 +111,7 @@ const actions = computed<RecordAction[]>(() => {
       id: 'edit',
       label: 'Edit',
       icon: 'mdi-pencil-outline',
+      primary: true,
       onClick: () => nav.open(`/inventory/warehouses/${w.id}/edit`, `Edit ${w.code}`, 'mdi-pencil-outline', 'warehouse-edit', w.id),
     },
   ];

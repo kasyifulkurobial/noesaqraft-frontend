@@ -275,8 +275,11 @@ watch(() => [props.productId, props.templateId], loadRules);
             </td>
           </tr>
           <tr v-if="!loading && rules.length === 0">
-            <td :colspan="canManage ? 6 : 5" class="text-left text-medium-emphasis py-3">
-              No pricelist rules configured for this product yet.
+            <td :colspan="canManage ? 6 : 5" class="text-center text-medium-emphasis py-8">
+              <div class="d-flex flex-column align-center justify-center ga-2">
+                <v-icon icon="mdi-tag-off-outline" size="28" color="grey-lighten-1" />
+                <span>No pricelist rules configured for this product yet.</span>
+              </div>
             </td>
           </tr>
           <!-- Odoo-style Add a price inside table body -->

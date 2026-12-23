@@ -57,7 +57,7 @@ watch(() => auth.activeCompanyId, (now, before) => {
     <main class="viewport">
       <!-- Declarative-tab routes (meta.tab) open one tab per full path, so each path gets its own view instance -->
       <router-view v-slot="{ Component, route }">
-        <component :is="Component" :key="route.meta.tab ? route.fullPath : undefined" />
+        <component :is="Component" :key="route.meta.tab ? route.fullPath : route.path" />
       </router-view>
     </main>
 

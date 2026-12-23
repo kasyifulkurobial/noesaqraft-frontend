@@ -77,7 +77,7 @@ onMounted(async () => {
   try {
     const [tplList, prodRes, existing] = await Promise.all([
       variantsApi.getTemplates().catch(() => [] as ProductTemplateListItemDto[]),
-      productsApiService.getProducts({ limit: 200 }).catch(() => ({ data: [] as ProductListItemDto[] })),
+      productsApiService.getProducts({ limit: 100 }).catch(() => ({ data: [] as ProductListItemDto[] })),
       id.value ? salesApiService.getProductTagById(id.value) : Promise.resolve(null),
     ]);
     templates.value = tplList;

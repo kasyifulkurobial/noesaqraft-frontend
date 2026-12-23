@@ -29,9 +29,10 @@ import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import { useProductsStore } from '@/stores/products';
 import { useCompanyTaxes } from '@/features/taxes/useCompanyTaxes';
 import { productsApiService } from '@/features/products/products.service';
+import { productExtrasApi } from '@/features/products/product-extras.service';
+import { mailTemplatesApi } from '@/features/collaboration/mail-templates.service';
 import { variantsApi } from '@/features/products/variants.service';
 import { inventoryApi } from '@/features/inventory/api/inventory.service';
-import { salesApiService } from '@/features/sales/api/sales.service';
 import { useProductSalesButton } from '@/features/sales/composables/useSalesSmartButtons';
 import ProductTemplateFields, { type TemplateForm } from './ProductTemplateFields.vue';
 
@@ -188,9 +189,9 @@ async function load() {
       saleTaxes.load('SALE'),
       hasPurchase.value ? purchaseTaxes.load('PURCHASE') : Promise.resolve(),
       productsApiService.getProducts({ isActive: true, limit: 100 }).then((r) => (allProducts.value = r.data)).catch(() => {}),
-      hasSales.value ? salesApiService.getProductTags().then((r) => (productTags.value = r)).catch(() => {}) : Promise.resolve(),
-      hasSales.value ? salesApiService.getComboChoices().then((r) => (combos.value = r)).catch(() => {}) : Promise.resolve(),
-      hasSales.value ? salesApiService.getMailTemplates('').then((r) => (mailTemplates.value = r)).catch(() => {}) : Promise.resolve(),
+      productExtrasApi.getProductTags().then((r) => (productTags.value = r)).catch(() => {}),
+      productExtrasApi.getComboChoices().then((r) => (combos.value = r)).catch(() => {}),
+      mailTemplatesApi.getMailTemplates('').then((r) => (mailTemplates.value = r)).catch(() => {}),
     ]);
     t.value = tpl;
     uoms.value = u;
@@ -340,7 +341,7 @@ async function submitMailTemplate() {
   }
   mailSaving.value = true;
   try {
-    const created = await salesApiService.createMailTemplate({
+    const created = await mailTemplatesApi.createMailTemplate({
       name: mailDraft.value.name.trim(),
       model: 'account.move',
       subject: mailDraft.value.subject.trim(),
@@ -474,7 +475,7 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
                   variant="outlined"
                 />
                 <v-autocomplete
-                  v-if="form.productType === 'COMBO' && hasSales"
+                  v-if="form.productType === 'COMBO'"
                   v-model="form.comboIds"
                   :items="comboOptions"
                   label="Combo Choices"
@@ -588,7 +589,6 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
                   <section class="wp-doc-section">
                     <h2 class="wp-doc-section-title">EXTRA INFO</h2>
                     <v-autocomplete
-                      v-if="hasSales"
                       v-model="form.tagIds"
                       :items="productTags"
                       item-title="name"
@@ -602,7 +602,6 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
                       variant="outlined"
                       hide-details="auto"
                     />
-                    <p v-else class="wp-hint">Install Sales to tag products.</p>
                   </section>
                 </v-col>
               </v-row>
@@ -676,7 +675,7 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
             <v-window-item v-if="hasInvoicing || hasAccounting" value="accounting" class="pt-4">
               <section class="wp-doc-section">
                 <h2 class="wp-doc-section-title">AUTOMATIC EMAIL AT INVOICE</h2>
-                <div v-if="hasSales" class="d-flex align-start ga-2" style="max-width: 520px">
+                <div class="d-flex align-start ga-2" style="max-width: 520px">
                   <v-autocomplete
                     v-model="form.invoiceMailTemplateId"
                     :items="mailTemplateOptions"

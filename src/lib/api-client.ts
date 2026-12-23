@@ -48,11 +48,15 @@ export class ApiClient {
       headers['Content-Type'] = 'application/json';
     }
 
+    const controller = new AbortController();
+    const timeoutId = globalThis.setTimeout(() => controller.abort(), 20_000);
+
     try {
       const response = await fetch(url, {
         ...options,
         headers,
         credentials: 'include', // Always send HttpOnly session cookie
+        signal: options.signal ?? controller.signal,
       });
 
       if (!response.ok) {
@@ -88,11 +92,16 @@ export class ApiClient {
       if (err instanceof ApiError) {
         throw err;
       }
+      if (err?.name === 'AbortError') {
+        throw new ApiError(0, 'TIMEOUT', 'The ERP server took too long to respond. Please try again.');
+      }
       throw new ApiError(
         0,
         'NETWORK_ERROR',
         err.message || 'Cannot connect to the ERP server. Check your network connection.',
       );
+    } finally {
+      globalThis.clearTimeout(timeoutId);
     }
   }
 

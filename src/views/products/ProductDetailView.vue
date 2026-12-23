@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onActivated } from 'vue';
 import { useRoute } from 'vue-router';
 import type {
   ProductDetailDto,
@@ -30,7 +30,7 @@ import { variantsApi } from '@/features/products/variants.service';
 import { purchaseApiService } from '@/features/purchase/api/purchase.service';
 import { inventoryApi } from '@/features/inventory/api/inventory.service';
 import { productsApiService } from '@/features/products/products.service';
-import { salesApiService } from '@/features/sales/api/sales.service';
+import { productExtrasApi } from '@/features/products/product-extras.service';
 
 const route = useRoute();
 const productsStore = useProductsStore();
@@ -189,7 +189,7 @@ const actions = computed<RecordAction[]>(() => {
   const p = product.value;
   if (!p) return [];
   const list: RecordAction[] = [];
-  if (canUpdate.value) list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', onClick: openEditForm });
+  if (canUpdate.value) list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', primary: true, onClick: openEditForm });
   if (canCreate.value) list.push({ id: 'duplicate', label: 'Duplicate', icon: 'mdi-content-copy', onClick: handleDuplicate });
   if (canArchive.value) {
     list.push(
@@ -227,7 +227,10 @@ async function handleConfirmDelete() {
 
 async function loadProduct() {
   const id = productId.value;
-  if (!id || route.name !== 'products-detail') return;
+  if (!id || route.name !== 'products-detail') {
+    loading.value = false;
+    return;
+  }
   const seq = ++loadSeq;
   if (product.value?.id !== id) product.value = null;
   loading.value = true;
@@ -256,8 +259,8 @@ async function loadProduct() {
     } else {
       optionalProducts.value = [];
     }
-    if (res.comboIds?.length && hasSales.value) {
-      salesApiService.getComboChoices().then((all) => {
+    if (res.comboIds?.length) {
+      productExtrasApi.getComboChoices().then((all) => {
         if (seq !== loadSeq) return;
         const set = new Set(res.comboIds);
         comboChoices.value = all.filter((c) => set.has(c.id));
@@ -275,12 +278,20 @@ async function loadProduct() {
 }
 
 watch(
-  [productId, () => authStore.activeCompanyId],
+  [productId, () => route.name, () => authStore.activeCompanyId],
   () => {
     loadProduct();
   },
   { immediate: true },
 );
+
+onActivated(() => {
+  if (!product.value || product.value.id !== productId.value) {
+    loadProduct();
+  } else {
+    loading.value = false;
+  }
+});
 
 function goBack() {
   open('/products', 'Products', 'mdi-package-variant-closed', 'all');

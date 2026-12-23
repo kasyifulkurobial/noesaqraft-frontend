@@ -1,4 +1,10 @@
 import { apiClient } from '@/lib/api-client';
+import { productExtrasApi } from '@/features/products/product-extras.service';
+import { mailTemplatesApi } from '@/features/collaboration/mail-templates.service';
+import { paymentApi } from '@/features/payment/payment.service';
+import { deliveryApi } from '@/features/delivery/delivery.service';
+import { loyaltyApi } from '@/features/loyalty/loyalty.service';
+import { subscriptionsApi } from '@/features/subscriptions/subscriptions.service';
 import type { LoyaltyProgramPayload, LoyaltyProgramRecord } from '../loyalty-program';
 import type {
   SalesOrderListItemDto,
@@ -269,72 +275,72 @@ export const salesApiService = {
   },
 
   // -------------------------------------------------------------
-  // DELIVERY METHODS (Odoo 19 delivery.carrier)
+  // DELIVERY METHODS (delegated to independent Delivery module)
   // -------------------------------------------------------------
   async getDeliveryMethods(): Promise<DeliveryCarrierDto[]> {
-    return apiClient.get<DeliveryCarrierDto[]>('/sales/delivery-methods');
+    return deliveryApi.getDeliveryMethods();
   },
 
   async getDeliveryMethodById(id: string): Promise<DeliveryCarrierDto> {
-    return apiClient.get<DeliveryCarrierDto>(`/sales/delivery-methods/${id}`);
+    return deliveryApi.getDeliveryMethodById(id);
   },
 
   async createDeliveryMethod(payload: CreateDeliveryCarrierInput): Promise<DeliveryCarrierDto> {
-    return apiClient.post<DeliveryCarrierDto>('/sales/delivery-methods', payload);
+    return deliveryApi.createDeliveryMethod(payload);
   },
 
   async updateDeliveryMethod(id: string, payload: UpdateDeliveryCarrierInput): Promise<DeliveryCarrierDto> {
-    return apiClient.put<DeliveryCarrierDto>(`/sales/delivery-methods/${id}`, payload);
+    return deliveryApi.updateDeliveryMethod(id, payload);
   },
 
   async deleteDeliveryMethod(id: string): Promise<{ success: boolean; id: string }> {
-    return apiClient.delete<{ success: boolean; id: string }>(`/sales/delivery-methods/${id}`);
+    return deliveryApi.deleteDeliveryMethod(id);
   },
 
   // -------------------------------------------------------------
-  // PRODUCT TAGS (Odoo 19 product.tag)
+  // PRODUCT TAGS (delegated to independent Products API)
   // -------------------------------------------------------------
   async getProductTags(): Promise<ProductTagDto[]> {
-    return apiClient.get<ProductTagDto[]>('/sales/product-tags');
+    return productExtrasApi.getProductTags();
   },
 
   async getProductTagById(id: string): Promise<ProductTagDto> {
-    return apiClient.get<ProductTagDto>(`/sales/product-tags/${id}`);
+    return productExtrasApi.getProductTagById(id);
   },
 
   async createProductTag(payload: CreateProductTagInput): Promise<ProductTagDto> {
-    return apiClient.post<ProductTagDto>('/sales/product-tags', payload);
+    return productExtrasApi.createProductTag(payload);
   },
 
   async updateProductTag(id: string, payload: UpdateProductTagInput): Promise<ProductTagDto> {
-    return apiClient.put<ProductTagDto>(`/sales/product-tags/${id}`, payload);
+    return productExtrasApi.updateProductTag(id, payload);
   },
 
   async deleteProductTag(id: string): Promise<{ success: boolean; id: string }> {
-    return apiClient.delete<{ success: boolean; id: string }>(`/sales/product-tags/${id}`);
+    return productExtrasApi.deleteProductTag(id);
   },
 
   // -------------------------------------------------------------
-  // COMBO CHOICES (Odoo 19 product.combo)
+  // COMBO CHOICES (delegated to independent Products API)
   // -------------------------------------------------------------
   async getComboChoices(): Promise<ProductComboDto[]> {
-    return apiClient.get<ProductComboDto[]>('/sales/combo-choices');
+    return productExtrasApi.getComboChoices();
   },
 
   async getComboChoiceById(id: string): Promise<ProductComboDto> {
-    return apiClient.get<ProductComboDto>(`/sales/combo-choices/${id}`);
+    return productExtrasApi.getComboChoiceById(id);
   },
 
   async createComboChoice(payload: CreateProductComboInput): Promise<ProductComboDto> {
-    return apiClient.post<ProductComboDto>('/sales/combo-choices', payload);
+    return productExtrasApi.createComboChoice(payload);
   },
 
   async updateComboChoice(id: string, payload: UpdateProductComboInput): Promise<ProductComboDto> {
-    return apiClient.put<ProductComboDto>(`/sales/combo-choices/${id}`, payload);
+    return productExtrasApi.updateComboChoice(id, payload);
   },
 
   async deleteComboChoice(id: string): Promise<{ success: boolean; id: string }> {
-    return apiClient.delete<{ success: boolean; id: string }>(`/sales/combo-choices/${id}`);
+    return productExtrasApi.deleteComboChoice(id);
   },
 
   // -------------------------------------------------------------
@@ -366,65 +372,65 @@ export const salesApiService = {
   },
 
   // -------------------------------------------------------------
-  // ONLINE PAYMENTS (Odoo 19 payment.provider & payment.method)
+  // ONLINE PAYMENTS (delegated to independent Payment module)
   // -------------------------------------------------------------
   async getPaymentProviders(): Promise<PaymentProviderDto[]> {
-    return apiClient.get<PaymentProviderDto[]>('/sales/payment-providers');
+    return paymentApi.getPaymentProviders();
   },
 
   async getPaymentProviderById(id: string): Promise<PaymentProviderDto> {
-    return apiClient.get<PaymentProviderDto>(`/sales/payment-providers/${id}`);
+    return paymentApi.getPaymentProviderById(id);
   },
 
   async createPaymentProvider(payload: CreatePaymentProviderInput): Promise<PaymentProviderDto> {
-    return apiClient.post<PaymentProviderDto>('/sales/payment-providers', payload);
+    return paymentApi.createPaymentProvider(payload);
   },
 
   async updatePaymentProvider(id: string, payload: UpdatePaymentProviderInput): Promise<PaymentProviderDto> {
-    return apiClient.put<PaymentProviderDto>(`/sales/payment-providers/${id}`, payload);
+    return paymentApi.updatePaymentProvider(id, payload);
   },
 
   async deletePaymentProvider(id: string): Promise<{ deleted: true; id: string }> {
-    return apiClient.delete<{ deleted: true; id: string }>(`/sales/payment-providers/${id}`);
+    return paymentApi.deletePaymentProvider(id);
   },
 
   async getPaymentMethods(): Promise<PaymentMethodDto[]> {
-    return apiClient.get<PaymentMethodDto[]>('/sales/payment-methods');
+    return paymentApi.getPaymentMethods();
   },
 
   async getPaymentMethodById(id: string): Promise<PaymentMethodDto> {
-    return apiClient.get<PaymentMethodDto>(`/sales/payment-methods/${id}`);
+    return paymentApi.getPaymentMethodById(id);
   },
 
   async createPaymentMethod(payload: CreatePaymentMethodInput): Promise<PaymentMethodDto> {
-    return apiClient.post<PaymentMethodDto>('/sales/payment-methods', payload);
+    return paymentApi.createPaymentMethod(payload);
   },
 
   async updatePaymentMethod(id: string, payload: UpdatePaymentMethodInput): Promise<PaymentMethodDto> {
-    return apiClient.put<PaymentMethodDto>(`/sales/payment-methods/${id}`, payload);
+    return paymentApi.updatePaymentMethod(id, payload);
   },
 
   async deletePaymentMethod(id: string): Promise<{ deleted: true; id: string }> {
-    return apiClient.delete<{ deleted: true; id: string }>(`/sales/payment-methods/${id}`);
+    return paymentApi.deletePaymentMethod(id);
   },
 
   // -------------------------------------------------------------
-  // CONFIRMATION EMAIL TEMPLATES (Odoo 19 mail.template)
+  // EMAIL TEMPLATES (delegated to independent Collaboration mail-templates API)
   // -------------------------------------------------------------
   async getMailTemplates(model = 'sales.order'): Promise<MailTemplateDto[]> {
-    return apiClient.get<MailTemplateDto[]>(`/sales/mail-templates?model=${encodeURIComponent(model)}`);
+    return mailTemplatesApi.getMailTemplates(model);
   },
 
   async createMailTemplate(payload: CreateMailTemplateInput): Promise<MailTemplateDto> {
-    return apiClient.post<MailTemplateDto>('/sales/mail-templates', payload);
+    return mailTemplatesApi.createMailTemplate(payload);
   },
 
   async updateMailTemplate(id: string, payload: UpdateMailTemplateInput): Promise<MailTemplateDto> {
-    return apiClient.put<MailTemplateDto>(`/sales/mail-templates/${id}`, payload);
+    return mailTemplatesApi.updateMailTemplate(id, payload);
   },
 
   async deleteMailTemplate(id: string): Promise<{ deleted: true; id: string }> {
-    return apiClient.delete<{ deleted: true; id: string }>(`/sales/mail-templates/${id}`);
+    return mailTemplatesApi.deleteMailTemplate(id);
   },
 
   async getSalesCustomers(params?: { search?: string; hasOrdersOnly?: boolean; page?: number; limit?: number }): Promise<any> {
@@ -454,31 +460,27 @@ export const salesApiService = {
   },
 
 
+  // -------------------------------------------------------------
+  // LOYALTY PROGRAMS (delegated to independent Loyalty module)
+  // -------------------------------------------------------------
   async getLoyaltyPrograms(params?: { search?: string; programType?: string; isActive?: boolean }): Promise<LoyaltyProgramRecord[]> {
-    const query = new URLSearchParams();
-    if (params) {
-      if (params.search) query.append('search', params.search.slice(0, 100));
-      if (params.programType) query.append('programType', params.programType);
-      if (params.isActive !== undefined) query.append('isActive', String(params.isActive));
-    }
-    const qs = query.toString();
-    return apiClient.get<LoyaltyProgramRecord[]>('/sales/loyalty-programs' + (qs ? '?' + qs : ''));
+    return loyaltyApi.getLoyaltyPrograms(params);
   },
 
   async getLoyaltyProgram(id: string): Promise<LoyaltyProgramRecord> {
-    return apiClient.get<LoyaltyProgramRecord>('/sales/loyalty-programs/' + id);
+    return loyaltyApi.getLoyaltyProgram(id);
   },
 
   async createLoyaltyProgram(payload: LoyaltyProgramPayload): Promise<LoyaltyProgramRecord> {
-    return apiClient.post<LoyaltyProgramRecord>('/sales/loyalty-programs', payload);
+    return loyaltyApi.createLoyaltyProgram(payload);
   },
 
   async updateLoyaltyProgram(id: string, payload: LoyaltyProgramPayload): Promise<LoyaltyProgramRecord> {
-    return apiClient.patch<LoyaltyProgramRecord>('/sales/loyalty-programs/' + id, payload);
+    return loyaltyApi.updateLoyaltyProgram(id, payload);
   },
 
   async deleteLoyaltyProgram(id: string): Promise<any> {
-    return apiClient.delete<any>('/sales/loyalty-programs/' + id);
+    return loyaltyApi.deleteLoyaltyProgram(id);
   },
 
   async getReportingBreakdown(params?: { groupBy?: 'sales' | 'salesperson' | 'product' | 'customer'; startDate?: string; endDate?: string }): Promise<any> {
@@ -493,7 +495,7 @@ export const salesApiService = {
   },
 
   // -------------------------------------------------------------
-  // SUBSCRIPTIONS & RECURRING BILLING (Phase 18.6)
+  // SUBSCRIPTIONS & RECURRING BILLING (delegated to Subscriptions module)
   // -------------------------------------------------------------
   async getSubscriptions(params?: {
     search?: string;
@@ -504,88 +506,77 @@ export const salesApiService = {
     page?: number;
     limit?: number;
   }): Promise<{ data: SubscriptionListItemDto[]; meta: { total: number; page: number; limit: number; totalPages: number } }> {
-    const query = new URLSearchParams();
-    if (params) {
-      if (params.search) query.append('search', params.search.slice(0, 100));
-      if (params.status) query.append('status', params.status);
-      if (params.subscriptionState) query.append('subscriptionState', params.subscriptionState);
-      if (params.planId) query.append('planId', params.planId);
-      if (params.customerId) query.append('customerId', params.customerId);
-      if (params.page) query.append('page', String(params.page));
-      if (params.limit) query.append('limit', String(params.limit));
-    }
-    const qs = query.toString();
-    return apiClient.get('/sales/subscriptions' + (qs ? '?' + qs : ''));
+    return subscriptionsApi.getSubscriptions(params);
   },
 
   async getSubscriptionKpis(): Promise<SubscriptionSummaryKpiDto> {
-    return apiClient.get<SubscriptionSummaryKpiDto>('/sales/subscriptions/kpis');
+    return subscriptionsApi.getSubscriptionKpis();
   },
 
   async pauseSubscription(id: string): Promise<any> {
-    return apiClient.post('/sales/subscriptions/' + id + '/pause');
+    return subscriptionsApi.pauseSubscription(id);
   },
 
   async resumeSubscription(id: string): Promise<any> {
-    return apiClient.post('/sales/subscriptions/' + id + '/resume');
+    return subscriptionsApi.resumeSubscription(id);
   },
 
   async closeSubscription(id: string, payload: { closeReasonId: string; closeReasonDetail?: string }): Promise<any> {
-    return apiClient.post('/sales/subscriptions/' + id + '/close', payload);
+    return subscriptionsApi.closeSubscription(id, payload);
   },
 
   async renewSubscription(id: string): Promise<any> {
-    return apiClient.post('/sales/subscriptions/' + id + '/renew');
+    return subscriptionsApi.renewSubscription(id);
   },
 
   async generateSubscriptionInvoice(id: string): Promise<{ invoice: any; created: boolean; nextInvoiceDate: string }> {
-    return apiClient.post('/sales/subscriptions/' + id + '/generate-invoice');
+    return subscriptionsApi.generateSubscriptionInvoice(id);
   },
 
   async updateSubscriptionSettings(id: string, payload: { planId?: string; nextInvoiceDate?: string; subscriptionEndDate?: string | null }): Promise<any> {
-    return apiClient.patch('/sales/subscriptions/' + id + '/settings', payload);
+    return subscriptionsApi.updateSubscriptionSettings(id, payload);
   },
 
   async processDueRecurringInvoices(): Promise<ProcessRecurringInvoicesResultDto> {
-    return apiClient.post<ProcessRecurringInvoicesResultDto>('/sales/subscriptions/process-recurring');
+    return subscriptionsApi.processDueRecurringInvoices();
   },
 
   // -------------------------------------------------------------
   // SUBSCRIPTION PLANS
   // -------------------------------------------------------------
   async getSubscriptionPlans(): Promise<SubscriptionPlanDto[]> {
-    return apiClient.get<SubscriptionPlanDto[]>('/sales/subscriptions/plans');
+    return subscriptionsApi.getSubscriptionPlans();
   },
 
   async createSubscriptionPlan(payload: CreateSubscriptionPlanPayload): Promise<SubscriptionPlanDto> {
-    return apiClient.post<SubscriptionPlanDto>('/sales/subscriptions/plans', payload);
+    return subscriptionsApi.createSubscriptionPlan(payload);
   },
 
   async updateSubscriptionPlan(id: string, payload: UpdateSubscriptionPlanPayload): Promise<SubscriptionPlanDto> {
-    return apiClient.patch<SubscriptionPlanDto>('/sales/subscriptions/plans/' + id, payload);
+    return subscriptionsApi.updateSubscriptionPlan(id, payload);
   },
 
   async deleteSubscriptionPlan(id: string): Promise<{ success: boolean }> {
-    return apiClient.delete('/sales/subscriptions/plans/' + id);
+    return subscriptionsApi.deleteSubscriptionPlan(id);
   },
 
   // -------------------------------------------------------------
   // SUBSCRIPTION CLOSE REASONS
   // -------------------------------------------------------------
   async getSubscriptionCloseReasons(): Promise<SubscriptionCloseReasonDto[]> {
-    return apiClient.get<SubscriptionCloseReasonDto[]>('/sales/subscriptions/close-reasons');
+    return subscriptionsApi.getSubscriptionCloseReasons();
   },
 
   async createSubscriptionCloseReason(payload: CreateSubscriptionCloseReasonPayload): Promise<SubscriptionCloseReasonDto> {
-    return apiClient.post<SubscriptionCloseReasonDto>('/sales/subscriptions/close-reasons', payload);
+    return subscriptionsApi.createSubscriptionCloseReason(payload);
   },
 
   async updateSubscriptionCloseReason(id: string, payload: UpdateSubscriptionCloseReasonPayload): Promise<SubscriptionCloseReasonDto> {
-    return apiClient.patch<SubscriptionCloseReasonDto>('/sales/subscriptions/close-reasons/' + id, payload);
+    return subscriptionsApi.updateSubscriptionCloseReason(id, payload);
   },
 
   async deleteSubscriptionCloseReason(id: string): Promise<{ success: boolean }> {
-    return apiClient.delete('/sales/subscriptions/close-reasons/' + id);
+    return subscriptionsApi.deleteSubscriptionCloseReason(id);
   },
 
   getPdfDownloadUrl(id: string, type: 'quotation' | 'order' = 'order'): string {
@@ -594,43 +585,42 @@ export const salesApiService = {
   },
 
   // -------------------------------------------------------------
-  // GIFT CARDS & EWALLET (Odoo 19 sale_loyalty)
+  // GIFT CARDS & EWALLET (delegated to independent Loyalty module)
   // -------------------------------------------------------------
   async getGiftCardPrograms(programType?: SalesGiftCardProgramType): Promise<GiftCardProgramDto[]> {
-    const qs = programType ? `?programType=${programType}` : '';
-    return apiClient.get<GiftCardProgramDto[]>(`/sales/gift-cards-ewallet${qs}`);
+    return loyaltyApi.getGiftCardPrograms(programType);
   },
 
   async getGiftCardProgram(id: string): Promise<GiftCardProgramDto> {
-    return apiClient.get<GiftCardProgramDto>(`/sales/gift-cards-ewallet/${id}`);
+    return loyaltyApi.getGiftCardProgram(id);
   },
 
   async createGiftCardProgram(payload: CreateGiftCardProgramInput): Promise<GiftCardProgramDto> {
-    return apiClient.post<GiftCardProgramDto>('/sales/gift-cards-ewallet', payload);
+    return loyaltyApi.createGiftCardProgram(payload);
   },
 
   async updateGiftCardProgram(id: string, payload: UpdateGiftCardProgramInput): Promise<GiftCardProgramDto> {
-    return apiClient.put<GiftCardProgramDto>(`/sales/gift-cards-ewallet/${id}`, payload);
+    return loyaltyApi.updateGiftCardProgram(id, payload);
   },
 
   async deleteGiftCardProgram(id: string): Promise<{ deleted: boolean; id: string }> {
-    return apiClient.delete(`/sales/gift-cards-ewallet/${id}`);
+    return loyaltyApi.deleteGiftCardProgram(id);
   },
 
   async generateGiftCards(programId: string, payload: GenerateLoyaltyCardsInput): Promise<LoyaltyCardDto[]> {
-    return apiClient.post<LoyaltyCardDto[]>(`/sales/gift-cards-ewallet/${programId}/cards/generate`, payload);
+    return loyaltyApi.generateGiftCards(programId, payload);
   },
 
   async getLoyaltyCard(cardId: string): Promise<LoyaltyCardDto> {
-    return apiClient.get<LoyaltyCardDto>(`/sales/gift-cards-ewallet/cards/${cardId}`);
+    return loyaltyApi.getLoyaltyCard(cardId);
   },
 
   async adjustLoyaltyCard(cardId: string, payload: AdjustLoyaltyCardInput): Promise<LoyaltyCardDto> {
-    return apiClient.put<LoyaltyCardDto>(`/sales/gift-cards-ewallet/cards/${cardId}`, payload);
+    return loyaltyApi.adjustLoyaltyCard(cardId, payload);
   },
 
   async deleteLoyaltyCard(cardId: string): Promise<{ deleted: boolean; id: string }> {
-    return apiClient.delete(`/sales/gift-cards-ewallet/cards/${cardId}`);
+    return loyaltyApi.deleteLoyaltyCard(cardId);
   },
 
   // -------------------------------------------------------------

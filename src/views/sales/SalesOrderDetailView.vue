@@ -598,7 +598,7 @@ const actions = computed<RecordAction[]>(() => {
 
   // Edit (only when not locked); a confirmed order can still change its lines, a subscription cannot
   if (canUpdate.value && (isQuotation.value || (o.status === 'CONFIRMED' && !o.isSubscription)) && !o.isLocked) {
-    list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', onClick: navigateToEdit });
+    list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', primary: true, onClick: navigateToEdit });
   }
 
   if (canCreate.value) list.push({ id: 'duplicate', label: 'Duplicate', icon: 'mdi-content-copy', secondary: true, onClick: handleDuplicate });

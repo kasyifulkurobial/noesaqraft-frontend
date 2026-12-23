@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router';
 import { useModuleRegistryStore, type ContextualMenuItem } from '@/stores/moduleRegistry';
 import { useWorkspaceStore } from '@/stores/workspace';
 
@@ -123,16 +123,22 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect());
 watch(items, () => nextTick(layout));
 
-function go(item: ContextualMenuItem) {
+async function go(item: ContextualMenuItem) {
   if (!item.path) return;
-  workspace.openTab({
+  const prevTabId = workspace.activeTabId;
+  const prevCount = workspace.tabs.length;
+  const opened = workspace.openTab({
     moduleId: registry.activeModuleId,
     viewId: item.id.replace(`${registry.activeModuleId}-`, ''),
     title: item.label,
     icon: item.icon,
     path: item.path,
   }, { root: true });
-  router.push(item.path);
+  const failure = await router.push(item.path);
+  if (isNavigationFailure(failure, NavigationFailureType.aborted | NavigationFailureType.cancelled)) {
+    if (workspace.tabs.length > prevCount) workspace.closeTab(opened.id);
+    workspace.setActiveTab(prevTabId);
+  }
 }
 </script>
 

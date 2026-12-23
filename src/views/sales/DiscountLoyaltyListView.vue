@@ -55,7 +55,11 @@ const columns: DataTableColumn[] = [
   { key: 'isActive', label: 'Status', width: '120px' },
 ];
 
-const openProgram = (p: LoyaltyProgramRecord) => openRoute(`/sales/loyalty-programs/${p.id}`, p.name);
+const programPath = (p: LoyaltyProgramRecord) =>
+  p.programType === 'GIFT_CARD' || p.programType === 'EWALLET'
+    ? `/sales/gift-cards-ewallet/${p.id}`
+    : `/sales/loyalty-programs/${p.id}`;
+const openProgram = (p: LoyaltyProgramRecord) => openRoute(programPath(p), p.name);
 const validity = (p: LoyaltyProgramRecord) => (p.startDate || p.endDate ? `${dayOf(p.startDate) ?? '…'} to ${dayOf(p.endDate) ?? '…'}` : '');
 const emptyDescription = computed(() =>
   search.value || preset.value !== 'all' || typeFilter.value ? 'No program matches the filter or search.' : 'No promotions or discount codes are defined yet.',
@@ -103,7 +107,7 @@ const emptyDescription = computed(() =>
       @row-click="openProgram"
     >
       <template #cell:name="{ item }">
-        <a :href="`/sales/loyalty-programs/${item.id}`" class="link" @click.prevent.stop="openProgram(item)">{{ item.name }}</a>
+        <a :href="programPath(item)" class="link" @click.prevent.stop="openProgram(item)">{{ item.name }}</a>
         <div v-if="validity(item)" class="wp-muted text-caption">Valid {{ validity(item) }}</div>
       </template>
       <template #cell:programType="{ item }">{{ PROGRAM_TYPE_LABEL[item.programType as keyof typeof PROGRAM_TYPE_LABEL] ?? item.programType }}</template>
@@ -126,7 +130,7 @@ const emptyDescription = computed(() =>
             <v-spacer />
             <ErpStatusChip :status="p.isActive ? 'ACTIVE' : 'ARCHIVED'" />
           </div>
-          <a :href="`/sales/loyalty-programs/${p.id}`" class="wp-record-title link" :title="p.name" @click.prevent="openProgram(p)">{{ p.name }}</a>
+          <a :href="programPath(p)" class="wp-record-title link" :title="p.name" @click.prevent="openProgram(p)">{{ p.name }}</a>
           <div class="wp-record-meta">
             <span class="wp-strong">{{ rewardText(p) }}</span>
             <span v-if="validity(p)" class="d-block mt-1">Valid {{ validity(p) }}</span>

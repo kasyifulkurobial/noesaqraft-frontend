@@ -97,7 +97,7 @@ const actions = computed<RecordAction[]>(() => {
     }
   }
   if (canUpdate.value && r.status === 'ACTIVE') list.push({ id: 'launch-plan', label: 'Launch plan', icon: 'mdi-clipboard-play-outline', secondary: true, onClick: openLaunchPlan });
-  if (canUpdate.value) list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', onClick: handleEditRecord });
+  if (canUpdate.value) list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', primary: true, onClick: handleEditRecord });
   return list;
 });
 

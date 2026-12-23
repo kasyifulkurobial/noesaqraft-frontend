@@ -141,10 +141,10 @@ useRecordTitle(() => savedName.value, true);
 
 onMounted(async () => {
   try {
-    await productsStore.fetchProducts({ isActive: true, limit: 200 });
+    await productsStore.fetchProducts({ isActive: true, limit: 100 });
     const [tpls, custRes] = await Promise.all([
       salesApiService.getMailTemplates(),
-      contactsApiService.getContacts({ isCustomer: true, limit: 200 }),
+      contactsApiService.getContacts({ isCustomer: true, limit: 100 }),
     ]);
     mailTemplates.value = tpls;
     customers.value = custRes.data ?? [];
@@ -281,134 +281,143 @@ const cardColumns: DataTableColumn[] = [
       </v-alert>
 
       <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
-        <v-card variant="outlined">
-          <div class="pa-4 pa-md-6">
-            <h2 class="wp-section-title">Program configuration</h2>
-            <v-row>
-              <v-col cols="12" md="6">
-                <v-row>
-                  <v-col cols="12">
-                    <v-text-field
-                      v-model="form.name"
-                      label="Program Name *"
-                      placeholder="e.g. Gift Cards IDR 250k, Nusa eWallet"
-                      variant="outlined"
-                      density="compact"
-                      :error-messages="showErrors && errors.name ? [errors.name] : []"
-                    />
-                  </v-col>
-                  <v-col cols="12">
-                    <v-radio-group v-model="form.programType" inline label="Program Type" density="compact">
-                      <v-radio v-for="opt in programTypeOptions" :key="opt.value" :label="opt.title" :value="opt.value" />
-                    </v-radio-group>
-                  </v-col>
-                  <v-col cols="12">
-                    <v-autocomplete
-                      v-model="form.triggerProductIds"
-                      :items="productOptions"
-                      item-title="label"
-                      item-value="id"
-                      label="Gift Card / Top-Up Products"
-                      multiple
-                      chips
-                      closable-chips
-                      variant="outlined"
-                      density="compact"
-                      hint="Products on sales orders that issue or top up this program"
-                      persistent-hint
-                    />
-                  </v-col>
-                </v-row>
-              </v-col>
-
-              <v-col cols="12" md="6">
-                <v-row>
-                  <v-col cols="12" sm="6">
-                    <v-text-field
-                      v-model="form.portalPointName"
-                      label="Currency / Point Label"
-                      placeholder="Rp"
-                      variant="outlined"
-                      density="compact"
-                    />
-                  </v-col>
-                  <v-col cols="12" sm="6">
-                    <v-text-field
-                      :model-value="companyName"
-                      label="Company"
-                      variant="outlined"
-                      density="compact"
-                      readonly
-                    />
-                  </v-col>
-                  <v-col cols="12">
-                    <v-autocomplete
-                      v-model="form.mailTemplateId"
-                      :items="mailTemplates"
-                      item-title="name"
-                      item-value="id"
-                      label="Email Template"
-                      clearable
-                      variant="outlined"
-                      density="compact"
-                      placeholder="Default notification template"
-                    />
-                  </v-col>
-                  <v-col cols="12" sm="6">
-                    <AppDatePicker v-model="form.startDate" label="Start Date" />
-                  </v-col>
-                  <v-col cols="12" sm="6">
-                    <AppDatePicker v-model="form.endDate" label="End Date" />
-                  </v-col>
-                  <v-col cols="12">
-                    <v-switch v-model="form.isActive" label="Active" color="primary" density="compact" hide-details />
-                  </v-col>
-                </v-row>
-              </v-col>
-            </v-row>
+        <div class="wp-card mb-4">
+          <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-4">
+            <h2 class="wp-section-title ma-0">Program configuration</h2>
+            <v-switch v-model="form.isActive" label="Active" color="primary" density="compact" hide-details />
           </div>
 
-          <v-divider />
+          <v-row dense class="config-grid">
+            <!-- Row 1: Program Name | Currency / Point Label + Company -->
+            <v-col cols="12" md="6">
+              <v-text-field
+                v-model="form.name"
+                label="Program Name *"
+                placeholder="e.g. Gift Cards IDR 250k, Nusa eWallet"
+                variant="outlined"
+                density="comfortable"
+                hide-details="auto"
+                :error-messages="showErrors && errors.name ? [errors.name] : []"
+              />
+            </v-col>
+            <v-col cols="12" sm="6" md="3">
+              <v-text-field
+                v-model="form.portalPointName"
+                label="Currency / Point Label"
+                placeholder="Rp"
+                variant="outlined"
+                density="comfortable"
+                hide-details="auto"
+              />
+            </v-col>
+            <v-col cols="12" sm="6" md="3">
+              <v-text-field
+                :model-value="companyName"
+                label="Company"
+                variant="outlined"
+                density="comfortable"
+                readonly
+                hide-details="auto"
+              />
+            </v-col>
 
-          <v-tabs v-model="activeTab" color="primary" density="compact" class="px-4 pt-2">
-            <v-tab value="cards" class="text-none">
-              {{ form.programType === 'EWALLET' ? `eWallets (${cards.length})` : `Gift Cards (${cards.length})` }}
-            </v-tab>
-          </v-tabs>
-          <v-divider />
+            <!-- Row 2: Program Type (radios right of label) | Email Template -->
+            <v-col cols="12" md="6" class="d-flex align-center">
+              <div class="inline-radio-row w-100">
+                <span class="inline-radio-label">Program Type</span>
+                <v-radio-group v-model="form.programType" inline density="compact" hide-details class="inline-radio-group">
+                  <v-radio
+                    v-for="opt in programTypeOptions"
+                    :key="opt.value"
+                    :label="opt.title"
+                    :value="opt.value"
+                    color="primary"
+                    class="mr-3"
+                  />
+                </v-radio-group>
+              </div>
+            </v-col>
+            <v-col cols="12" md="6">
+              <v-autocomplete
+                v-model="form.mailTemplateId"
+                :items="mailTemplates"
+                item-title="name"
+                item-value="id"
+                label="Email Template"
+                clearable
+                variant="outlined"
+                density="comfortable"
+                placeholder="Default notification template"
+                hide-details="auto"
+              />
+            </v-col>
 
-          <div class="pa-4 pa-md-6">
-            <div v-if="!isEdit" class="text-body-2 text-medium-emphasis">
-              Save this program first, then click <strong>{{ form.programType === 'EWALLET' ? 'Generate eWallet' : 'Generate Gift Cards' }}</strong> to issue codes and balances.
+            <!-- Row 3: Gift Card / Top-Up Products | Start Date + End Date -->
+            <v-col cols="12" md="6">
+              <v-autocomplete
+                v-model="form.triggerProductIds"
+                :items="productOptions"
+                item-title="label"
+                item-value="id"
+                label="Gift Card / Top-Up Products"
+                multiple
+                chips
+                closable-chips
+                variant="outlined"
+                density="comfortable"
+                hint="Products on sales orders that issue or top up this program"
+                persistent-hint
+                hide-details="auto"
+              />
+            </v-col>
+            <v-col cols="12" sm="6" md="3">
+              <AppDatePicker v-model="form.startDate" label="Start Date" hide-details="auto" />
+            </v-col>
+            <v-col cols="12" sm="6" md="3">
+              <AppDatePicker v-model="form.endDate" label="End Date" hide-details="auto" />
+            </v-col>
+          </v-row>
+
+          <section aria-label="Issued cards" class="mt-5">
+            <v-tabs v-model="activeTab" color="primary" density="compact" class="odoo-tabs">
+              <v-tab value="cards" class="text-none">
+                {{ form.programType === 'EWALLET' ? `eWallets (${cards.length})` : `Gift Cards (${cards.length})` }}
+              </v-tab>
+            </v-tabs>
+
+            <div class="pt-4">
+              <div v-if="!isEdit" class="text-body-2 text-medium-emphasis">
+                Save this program first, then click <strong>{{ form.programType === 'EWALLET' ? 'Generate eWallet' : 'Generate Gift Cards' }}</strong> to issue codes and balances.
+              </div>
+              <DataTable
+                v-else
+                :columns="cardColumns"
+                :rows="cards"
+                :total="cards.length"
+                empty-icon="mdi-ticket-outline"
+                empty-title="No cards generated yet"
+                empty-description="Use the Generate button in the header to issue gift cards or eWallets."
+                @row-click="openCardDetail"
+              >
+                <template #cell:code="{ item }">
+                  <code class="text-body-2 font-weight-medium">{{ item.code }}</code>
+                </template>
+                <template #cell:partnerName="{ item }">
+                  <span>{{ item.partnerName || 'Bearer / Anonymous' }}</span>
+                </template>
+                <template #cell:points="{ item }">
+                  <span class="font-weight-medium">{{ formatIdr(item.points) }}</span>
+                </template>
+                <template #cell:expirationDate="{ item }">
+                  <span>{{ formatDate(item.expirationDate) }}</span>
+                </template>
+                <template #cell:isActive="{ item }">
+                  <ErpStatusChip :status="item.isActive ? 'ACTIVE' : 'ARCHIVED'" />
+                </template>
+              </DataTable>
             </div>
-            <DataTable
-              v-else
-              :columns="cardColumns"
-              :rows="cards"
-              :total="cards.length"
-              empty-icon="mdi-ticket-outline"
-              empty-title="No cards generated yet"
-              empty-description="Use the Generate button in the header to issue gift cards or eWallets."
-              @row-click="openCardDetail"
-            >
-              <template #cell:code="{ item }">
-                <code class="text-body-2 font-weight-medium">{{ item.code }}</code>
-              </template>
-              <template #cell:partnerName="{ item }">
-                <span>{{ item.partnerName || 'Bearer / Anonymous' }}</span>
-              </template>
-              <template #cell:points="{ item }">
-                <span class="font-weight-medium">{{ formatIdr(item.points) }}</span>
-              </template>
-              <template #cell:expirationDate="{ item }">
-                <span>{{ formatDate(item.expirationDate) }}</span>
-              </template>
-              <template #cell:isActive="{ item }">
-                <ErpStatusChip :status="item.isActive ? 'ACTIVE' : 'ARCHIVED'" />
-              </template>
-            </DataTable>
-          </div>
-        </v-card>
+          </section>
+        </div>
       </RecordFormBody>
 
       <RecordFormDialogs
@@ -421,48 +430,58 @@ const cardColumns: DataTableColumn[] = [
         @confirm-delete="recordForm.erase(() => salesApiService.deleteGiftCardProgram(id!))"
       />
 
-      <v-dialog v-model="generateDialog" max-width="540">
+      <v-dialog v-model="generateDialog" max-width="560">
         <v-card>
-          <v-card-title>{{ form.programType === 'EWALLET' ? 'Generate eWallet' : 'Generate Gift Cards' }}</v-card-title>
-          <v-card-text class="pt-3">
-            <v-radio-group v-model="generateForm.mode" inline label="For" density="compact">
-              <v-radio label="Anonymous Customers" value="ANONYMOUS" />
-              <v-radio label="Selected Customers" value="SELECTED" />
-            </v-radio-group>
-            <NumberField
-              v-if="generateForm.mode === 'ANONYMOUS'"
-              v-model="generateForm.quantity"
-              label="Quantity to generate"
-              :min="1"
-              :max="500"
-              class="mb-3"
-            />
-            <v-autocomplete
-              v-else
-              v-model="generateForm.partnerIds"
-              :items="customers"
-              item-title="name"
-              item-value="id"
-              label="Customers"
-              multiple
-              chips
-              closable-chips
-              variant="outlined"
-              density="compact"
-              class="mb-3"
-            />
-            <MoneyField v-model="generateForm.points" label="Value / Balance" class="mb-3" />
-            <AppDatePicker v-model="generateForm.expirationDate" label="Valid Until (optional)" class="mb-3" />
-            <v-text-field
-              v-model="generateForm.description"
-              label="History note"
-              variant="outlined"
-              density="compact"
-            />
+          <v-card-title class="d-flex align-center justify-space-between pa-4 border-b">
+            <span class="text-subtitle-1 font-weight-bold">
+              {{ form.programType === 'EWALLET' ? 'Generate eWallet' : 'Generate Gift Cards' }}
+            </span>
+            <v-btn icon="mdi-close" size="small" variant="text" @click="generateDialog = false" />
+          </v-card-title>
+          <v-card-text class="pa-5">
+            <div class="d-flex flex-column ga-3">
+              <div class="inline-radio-row">
+                <span class="inline-radio-label">For</span>
+                <v-radio-group v-model="generateForm.mode" inline density="compact" hide-details class="inline-radio-group">
+                  <v-radio label="Anonymous Customers" value="ANONYMOUS" color="primary" class="mr-3" />
+                  <v-radio label="Selected Customers" value="SELECTED" color="primary" />
+                </v-radio-group>
+              </div>
+              <NumberField
+                v-if="generateForm.mode === 'ANONYMOUS'"
+                v-model="generateForm.quantity"
+                label="Quantity to generate"
+                :min="1"
+                :max="500"
+                hide-details="auto"
+              />
+              <v-autocomplete
+                v-else
+                v-model="generateForm.partnerIds"
+                :items="customers"
+                item-title="name"
+                item-value="id"
+                label="Customers"
+                multiple
+                chips
+                closable-chips
+                variant="outlined"
+                density="comfortable"
+                hide-details="auto"
+              />
+              <MoneyField v-model="generateForm.points" label="Value / Balance" hide-details="auto" />
+              <AppDatePicker v-model="generateForm.expirationDate" label="Valid Until (optional)" hide-details="auto" />
+              <v-text-field
+                v-model="generateForm.description"
+                label="History note"
+                variant="outlined"
+                density="comfortable"
+                hide-details="auto"
+              />
+            </div>
           </v-card-text>
-          <v-card-actions>
-            <v-spacer />
-            <v-btn variant="text" class="text-none" @click="generateDialog = false">Cancel</v-btn>
+          <v-card-actions class="px-5 py-3 border-t d-flex ga-2 justify-end">
+            <v-btn color="secondary" variant="tonal" class="text-none" @click="generateDialog = false">Cancel</v-btn>
             <v-btn color="primary" variant="flat" class="text-none" :loading="generateBusy" @click="submitGenerateCards">
               Generate
             </v-btn>
@@ -472,15 +491,15 @@ const cardColumns: DataTableColumn[] = [
 
       <v-dialog v-model="cardDialog" max-width="640">
         <v-card v-if="selectedCard">
-          <v-card-title class="d-flex align-center justify-space-between">
+          <v-card-title class="d-flex align-center justify-space-between pa-4 border-b">
             <span>{{ selectedCard.code }}</span>
             <ErpStatusChip :status="formatIdr(selectedCard.points)" />
           </v-card-title>
-          <v-card-text>
+          <v-card-text class="pa-5">
             <div class="text-body-2 text-medium-emphasis mb-3">
               Customer: <strong>{{ selectedCard.partnerName || 'Anonymous' }}</strong> · Expires: {{ formatDate(selectedCard.expirationDate) }}
             </div>
-            <v-row v-if="canManage" class="mb-3">
+            <v-row v-if="canManage" dense class="mb-3">
               <v-col cols="12" sm="4">
                 <v-text-field
                   v-model.number="adjustDelta"
@@ -488,6 +507,7 @@ const cardColumns: DataTableColumn[] = [
                   label="Adjust (+/- IDR)"
                   variant="outlined"
                   density="compact"
+                  hide-details="auto"
                 />
               </v-col>
               <v-col cols="12" sm="5">
@@ -496,9 +516,10 @@ const cardColumns: DataTableColumn[] = [
                   label="Reason / description"
                   variant="outlined"
                   density="compact"
+                  hide-details="auto"
                 />
               </v-col>
-              <v-col cols="12" sm="3" class="d-flex align-start">
+              <v-col cols="12" sm="3" class="d-flex align-center">
                 <v-btn color="primary" variant="flat" class="text-none" block :loading="adjustBusy" @click="submitCardAdjust">
                   Apply
                 </v-btn>
@@ -523,12 +544,58 @@ const cardColumns: DataTableColumn[] = [
               </tbody>
             </v-table>
           </v-card-text>
-          <v-card-actions>
-            <v-spacer />
-            <v-btn variant="text" class="text-none" @click="cardDialog = false">Close</v-btn>
+          <v-card-actions class="px-5 py-3 border-t d-flex justify-end">
+            <v-btn color="secondary" variant="tonal" class="text-none" @click="cardDialog = false">Close</v-btn>
           </v-card-actions>
         </v-card>
       </v-dialog>
     </template>
   </div>
 </template>
+
+<style scoped>
+.config-grid {
+  align-items: start;
+  row-gap: 6px;
+}
+
+.inline-radio-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+
+.inline-radio-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--erp-text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.inline-radio-group {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.inline-radio-group :deep(.v-selection-control-group--inline) {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.odoo-tabs {
+  border-bottom: 1px solid var(--erp-border);
+}
+
+.odoo-tabs :deep(.v-tab) {
+  text-transform: none;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.odoo-tabs :deep(.v-tab--selected) {
+  font-weight: 600;
+  border-bottom: 2px solid rgb(var(--v-theme-primary));
+}
+</style>

@@ -21,8 +21,9 @@ import { useLeaveGuard } from '@/composables/useLeaveGuard';
 import { useTabBack, useTabNavigation } from '@/composables/useTabNavigation';
 import { useCompanyTaxes } from '@/features/taxes/useCompanyTaxes';
 import { productsApiService } from '@/features/products/products.service';
+import { productExtrasApi } from '@/features/products/product-extras.service';
+import { mailTemplatesApi } from '@/features/collaboration/mail-templates.service';
 import { variantsApi } from '@/features/products/variants.service';
-import { salesApiService } from '@/features/sales/api/sales.service';
 import ProductPricesSection from './ProductPricesSection.vue';
 import ProductPackagingSection from './ProductPackagingSection.vue';
 import ProductVendorsSection from './ProductVendorsSection.vue';
@@ -193,15 +194,15 @@ async function loadFormData() {
     productsApiService.getProducts({ isActive: true, limit: 100 }).then((r) => {
       if (seq === formLoadSeq) allProducts.value = r.data;
     }).catch(() => {}),
-    hasSales.value ? salesApiService.getProductTags().then((r) => {
+    productExtrasApi.getProductTags().then((r) => {
       if (seq === formLoadSeq) productTags.value = r;
-    }).catch(() => {}) : Promise.resolve(),
-    hasSales.value ? salesApiService.getComboChoices().then((r) => {
+    }).catch(() => {}),
+    productExtrasApi.getComboChoices().then((r) => {
       if (seq === formLoadSeq) combos.value = r;
-    }).catch(() => {}) : Promise.resolve(),
-    hasSales.value ? salesApiService.getMailTemplates('').then((r) => {
+    }).catch(() => {}),
+    mailTemplatesApi.getMailTemplates('').then((r) => {
       if (seq === formLoadSeq) mailTemplates.value = r;
-    }).catch(() => {}) : Promise.resolve(),
+    }).catch(() => {}),
   ]);
 
   if (seq !== formLoadSeq) return;
@@ -421,7 +422,7 @@ async function submitMailTemplate() {
   }
   mailSaving.value = true;
   try {
-    const created = await salesApiService.createMailTemplate({
+    const created = await mailTemplatesApi.createMailTemplate({
       name: mailDraft.value.name.trim(),
       model: 'account.move',
       subject: mailDraft.value.subject.trim(),
@@ -773,7 +774,7 @@ async function handleSave() {
                 />
 
                 <v-autocomplete
-                  v-if="productType === 'COMBO' && hasSales"
+                  v-if="productType === 'COMBO'"
                   v-model="comboIds"
                   :items="comboOptions"
                   item-title="title"
@@ -985,7 +986,6 @@ async function handleSave() {
               <section class="wp-doc-section">
                 <h2 class="wp-doc-section-title">EXTRA INFO</h2>
                 <v-autocomplete
-                  v-if="hasSales"
                   v-model="tagIds"
                   :items="productTags"
                   item-title="name"
@@ -1000,7 +1000,6 @@ async function handleSave() {
                   density="comfortable"
                   hide-details="auto"
                 />
-                <p v-else class="wp-hint">Install Sales to tag products.</p>
               </section>
             </v-col>
           </v-row>
@@ -1195,7 +1194,7 @@ async function handleSave() {
             <h2 class="wp-doc-section-title">AUTOMATIC EMAIL AT INVOICE</h2>
             <v-row>
               <v-col cols="12" md="6">
-                <div v-if="hasSales" class="d-flex align-start ga-2">
+                <div class="d-flex align-start ga-2">
                   <v-autocomplete
                     v-model="invoiceMailTemplateId"
                     :items="mailTemplateOptions"
