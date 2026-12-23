@@ -16,7 +16,8 @@ import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
 
 const auth = useAuthStore();
 const openRoute = useRouteTab();
-const canManage = computed(() => auth.hasPermission('sales.manage'));
+// Payment methods are shared by every company of the tenant
+const canManage = computed(() => auth.isSystemAdmin);
 
 const list = useRequest(() => salesApiService.getPaymentMethods());
 onMounted(() => list.run());

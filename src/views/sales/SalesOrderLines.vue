@@ -3,7 +3,7 @@ import AnalyticDistributionField from '@/features/accounting/components/Analytic
 import type { AnalyticAccountDto } from '@nusa-erp/core-manifest';
 import { ref, reactive, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { computeTaxedLine, type TaxCodeDto, type PriceListDto } from '@nusa-erp/core-manifest';
+import { computeTaxedLine, type TaxCodeDto } from '@nusa-erp/core-manifest';
 import { useProductsStore } from '@/stores/products';
 import { useWorkspaceStore } from '@/stores/workspace';
 import LineTaxCell from '@/components/erp/LineTaxCell.vue';
@@ -13,7 +13,7 @@ import { quantityDecimals } from '@/features/products/uom-precision';
 import ToneChip from '@/components/common/ToneChip.vue';
 import { useProductSearch } from '@/features/products/useProductSearch';
 import { useTruncation } from '@/composables/useTruncation';
-import { priceListsApi } from '@/features/products/price-lists.service';
+import { salesApiService } from '@/features/sales/api/sales.service';
 import { productsApiService } from '@/features/products/products.service';
 import { lineCost, lineMarginOf } from '@/features/sales/line-margin';
 import { customDescription } from '@/features/sales/line-description';
@@ -23,6 +23,15 @@ export interface EditableOrderLine {
   /** REWARD: a discount line written by the server from a Promotion (read-only here) */
   lineType?: 'PRODUCT' | 'SECTION' | 'NOTE' | 'REWARD';
   loyaltyProgramId?: string | null;
+  /** The line still waits for the server: its price and discount, or the sale tax of a template line */
+  reprice?: {
+    n: number;
+    price: boolean;
+    discount: boolean;
+    tax?: boolean;
+    /** A quantity change only reprices when it moves the line to another price tier */
+    fromQuantity?: number;
+  };
   isOptional?: boolean;
   productId: string | null;
   productNameSnapshot?: string;
@@ -59,6 +68,8 @@ const props = withDefaults(
     /** Analytic accounts for the Analytic column (hidden when empty and no line is tagged) */
     analyticAccounts?: AnalyticAccountDto[];
     priceListId?: string | null;
+  /** Quotation date: which price list rules are valid */
+  date?: string;
     /** Lines of a confirmed order: read-only Delivered and Invoiced columns */
     showDelivery?: boolean;
     /** A discount (reward) line shows a remove button; the parent asks the server to remove it */
@@ -258,57 +269,56 @@ function handleRemoveLine(index: number) {
 }
 
 // -------------------------------------------------------------
-// PRICELIST AUTO-CALCULATION (Odoo Parity)
+// PRICES: always the server's, so the form and a saved line cannot disagree
 // -------------------------------------------------------------
-const activePriceList = ref<PriceListDto | null>(null);
+let repriceCount = 0;
+const reprice = (what: Omit<NonNullable<EditableOrderLine['reprice']>, 'n'>) => ({ ...what, n: ++repriceCount });
+const isProductLine = (line: EditableOrderLine) => !line.lineType || line.lineType === 'PRODUCT';
 
-async function loadPriceList(id: string | null | undefined) {
-  if (!id) {
-    activePriceList.value = null;
-    return;
-  }
-  try {
-    activePriceList.value = await priceListsApi.getPriceList(id);
-  } catch (err) {
-    console.error('Failed to load pricelist:', err);
-    activePriceList.value = null;
+/** Called when the user picks a price list; loading a document never touches its prices */
+function applyPriceList() {
+  emit(
+    'update:modelValue',
+    props.modelValue.map((l) => (isProductLine(l) && l.productId ? { ...l, reprice: reprice({ price: true, discount: true }) } : l)),
+  );
+}
+defineExpose({ applyPriceList });
+
+async function fillPrices() {
+  if (props.readonly) return;
+  for (let i = 0; i < props.modelValue.length; i++) {
+    const line = props.modelValue[i];
+    const wanted = line?.reprice;
+    if (!line || !wanted || !line.productId) continue;
+    try {
+      const ask = { productId: line.productId, uomId: line.uomId || null };
+      const [now, before] = await salesApiService.priceLines({
+        priceListId: props.priceListId ?? null,
+        date: props.date || undefined,
+        lines: [{ ...ask, quantity: line.quantity }, ...(wanted.fromQuantity ? [{ ...ask, quantity: wanted.fromQuantity }] : [])],
+      });
+      const product = wanted.tax ? await productsApiService.getProductById(line.productId) : null;
+      const tax = product?.saleTaxCodeId;
+      const current = props.modelValue[i];
+      // Changed while the answer was on its way: the newer request wins
+      if (!now || current?.reprice?.n !== wanted.n) continue;
+      const sameTier = before && before.unitPrice === now.unitPrice && before.discountPercent === now.discountPercent;
+      patchLine(i, {
+        reprice: undefined,
+        ...(!current.uomId && product ? { uomId: product.baseUomId } : {}),
+        ...(current.reprice.price && !sameTier ? { unitPrice: now.unitPrice } : {}),
+        ...(current.reprice.discount && !sameTier ? { discountPercent: now.discountPercent ?? 0 } : {}),
+        ...(tax && codeById.value.get(tax)?.isActive ? { taxCodeId: tax } : {}),
+      });
+    } catch {
+      // The line stays marked, and the form refuses to save it with a price nobody computed
+    }
   }
 }
+watch(() => props.modelValue.map((l) => `${l.productId}|${l.reprice?.n}`).join(), fillPrices, { immediate: true });
 
-watch(
-  () => props.priceListId,
-  async (newId) => {
-    await loadPriceList(newId);
-    recomputePricelistForLines();
-  },
-  { immediate: true },
-);
-
-function getPricelistRule(productId: string | null, quantity: number) {
-  if (!activePriceList.value || !activePriceList.value.items || !productId) return null;
-  const product = productsStore.products.find((p) => p.id === productId);
-  const templateId = (product as any)?.templateId;
-
-  const matches = activePriceList.value.items.filter((i) => {
-    const targetMatch = i.productId === productId || (templateId && i.templateId === templateId);
-    if (!targetMatch) return false;
-    const minQty = Math.max(0.0001, Number(i.minQuantity) || 1);
-    return quantity >= minQty;
-  });
-
-  if (matches.length === 0) return null;
-  matches.sort((a, b) => {
-    const aProd = a.productId ? 1 : 0;
-    const bProd = b.productId ? 1 : 0;
-    if (aProd !== bProd) return bProd - aProd;
-    return (Number(b.minQuantity) || 1) - (Number(a.minQuantity) || 1);
-  });
-  return matches[0];
-}
-
-/** Base unit, sale price and cost of products that are not in the loaded catalog (read when needed) */
+/** Base unit and cost of products that are not in the loaded catalog (read when needed) */
 const fetchedBaseUom = ref<Record<string, string>>({});
-const fetchedSalePrice = ref<Record<string, number>>({});
 const fetchedCost = ref<Record<string, number>>({});
 
 /** How many units of the product one unit of the line is (a dozen of a product priced per piece = 12) */
@@ -321,46 +331,9 @@ function unitRatio(line: { productId: string | null; uomId: string }): number {
   return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
 }
 
-function resolveLinePrice(productId: string | null, quantity: number, defaultSalePrice: number): number {
-  const rule = getPricelistRule(productId, quantity);
-  if (!rule) return defaultSalePrice;
-  if (rule.fixedPrice !== null && rule.fixedPrice !== undefined) {
-    return Number(rule.fixedPrice);
-  }
-  if (rule.discountPercent !== null && rule.discountPercent !== undefined) {
-    return defaultSalePrice * (1 - Number(rule.discountPercent) / 100);
-  }
-  return defaultSalePrice;
-}
-
-/** The catalog price of a line, per unit of the line */
-function catalogPrice(line: { productId: string | null; uomId: string }, quantity: number, salePrice: number): number {
-  return Math.round(resolveLinePrice(line.productId, quantity, salePrice) * unitRatio(line) * 100) / 100;
-}
-
 /** The cost of a line follows its product and unit until a cost is typed (Odoo `_compute_purchase_price`) */
 function autoCostOf(line: { productId: string | null; uomId: string }, productCost: number): number {
   return Math.round(productCost * unitRatio(line) * 10000) / 10000;
-}
-
-function recomputePricelistForLines() {
-  if (!props.modelValue || props.modelValue.length === 0) return;
-  const updated = [...props.modelValue];
-  let changed = false;
-  for (let i = 0; i < updated.length; i++) {
-    const line = updated[i];
-    if (!line || line.lineType === 'SECTION' || line.lineType === 'NOTE' || !line.productId) continue;
-    const prod = productOptions.value.find((p) => p.id === line.productId);
-    const basePrice = prod?.salePrice ?? line.unitPrice;
-    const newPrice = catalogPrice(line, line.quantity, basePrice);
-    if (newPrice !== line.unitPrice) {
-      updated[i] = { ...line, unitPrice: newPrice };
-      changed = true;
-    }
-  }
-  if (changed) {
-    emit('update:modelValue', updated);
-  }
 }
 
 // Lines that arrive without a cost (a template, a copy) get the cost of their product so the margin preview is complete
@@ -412,7 +385,7 @@ function handleProductChange(lineIndex: number, productId: string | null) {
     uomId: selected.uomId || current.uomId,
     uomNameSnapshot: selected.uomId ? selected.uomName : current.uomNameSnapshot,
   };
-  line.unitPrice = catalogPrice(line, line.quantity, selected.salePrice);
+  line.reprice = reprice({ price: true, discount: true });
   line.autoCost = autoCostOf(line, selected.cost);
   // The product's default sale tax, when the company may use it
   if (selected.taxCodeId && codeById.value.get(selected.taxCodeId)?.isActive) line.taxCodeId = selected.taxCodeId;
@@ -434,10 +407,12 @@ function handleQuantityChange(lineIndex: number, value: number | null) {
   const line = props.modelValue[lineIndex];
   if (!line || value === null) return;
   const patch: Partial<EditableOrderLine> = { quantity: value };
-  // A quantity tier of the price list may change the price; otherwise a price typed by hand stays
-  if (line.productId && getPricelistRule(line.productId, line.quantity) !== getPricelistRule(line.productId, value)) {
-    const prod = productOptions.value.find((p) => p.id === line.productId);
-    patch.unitPrice = catalogPrice(line, value, prod?.salePrice ?? line.unitPrice);
+  // A quantity tier of the price list may change the price; otherwise a price typed by hand stays. An invoiced price is fixed
+  if (line.productId && isProductLine(line) && !Number(line.invoicedQuantity)) {
+    patch.reprice =
+      line.reprice && !line.reprice.fromQuantity
+        ? reprice(line.reprice)
+        : reprice({ price: true, discount: true, fromQuantity: line.reprice?.fromQuantity ?? line.quantity });
   }
   patchLine(lineIndex, patch);
 }
@@ -451,16 +426,15 @@ async function handleUomChange(lineIndex: number, uomId: string) {
     try {
       const detail = await productsApiService.getProductById(line.productId);
       fetchedBaseUom.value = { ...fetchedBaseUom.value, [line.productId]: detail.baseUomId };
-      fetchedSalePrice.value = { ...fetchedSalePrice.value, [line.productId]: Number(detail.salePrice) || 0 };
       fetchedCost.value = { ...fetchedCost.value, [line.productId]: costOfProduct(detail) };
     } catch {
-      return; // without the product's own unit the price is left as it is
+      return; // without the product's own unit the cost cannot follow it
     }
   }
   const next: EditableOrderLine = { ...line, uomId, uomNameSnapshot: uomOptions.value.find((u) => u.id === uomId)?.name ?? line.uomNameSnapshot, costPrice: undefined };
   if (next.productId && next.lineType !== 'SECTION' && next.lineType !== 'NOTE') {
     const prod = productOptions.value.find((p) => p.id === next.productId);
-    next.unitPrice = catalogPrice(next, next.quantity, fetchedSalePrice.value[next.productId] || prod?.salePrice || next.unitPrice);
+    next.reprice = reprice({ price: true, discount: false });
     next.autoCost = autoCostOf(next, (fetchedCost.value[next.productId] ?? prod?.cost) || 0);
   }
   const updated = [...props.modelValue];
@@ -746,7 +720,7 @@ function setText(index: number, text: string) {
 
               <td class="col-price">
                 <span v-if="readonly" class="wp-num">{{ formatIDR(line.unitPrice) }}</span>
-                <NumberField v-else :model-value="line.unitPrice" :min="0" :max="AMOUNT_MAX" :empty-value="0" density="compact" hide-details aria-label="Unit price" @update:model-value="patchLine(idx, { unitPrice: $event ?? 0 })" />
+                <NumberField v-else :model-value="line.unitPrice" :min="0" :max="AMOUNT_MAX" :empty-value="0" density="compact" hide-details aria-label="Unit price" @update:model-value="patchLine(idx, { unitPrice: $event ?? 0, reprice: line.reprice && { ...line.reprice, price: false } })" />
               </td>
 
               <td class="col-disc">

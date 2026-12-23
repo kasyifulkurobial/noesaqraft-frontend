@@ -251,6 +251,10 @@ export const salesApiService = {
     return apiClient.get<AvailablePriceListDto[]>(`/sales/price-lists?date=${encodeURIComponent(date)}`);
   },
 
+  async priceLines(body: { priceListId: string | null; date?: string; lines: Array<{ productId: string; quantity: number; uomId?: string | null }> }): Promise<Array<{ unitPrice: number; discountPercent: number | null }>> {
+    return apiClient.post('/sales/price-lines', body);
+  },
+
   // -------------------------------------------------------------
   // QUOTATION TEMPLATES (Phase 18.2)
   // -------------------------------------------------------------

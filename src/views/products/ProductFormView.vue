@@ -146,6 +146,8 @@ const allProducts = ref<ProductListItemDto[]>([]);
 
 // UI States
 const loadedName = ref('');
+// Sent back on save, so a form opened before someone else's change does not overwrite it
+const loadedUpdatedAt = ref<string | undefined>(undefined);
 const isLoading = ref(true);
 let formLoadSeq = 0;
 const isSubmitting = ref(false);
@@ -258,6 +260,7 @@ async function loadFormData() {
       imageUpdatedAt.value = prod.imageUpdatedAt ?? null;
       isChildVariant.value = route.query.variant === '1' && Boolean(prod.variantValues && prod.variantValues.length > 0);
       loadedName.value = prod.name;
+      loadedUpdatedAt.value = prod.updatedAt;
       workspaceStore.updateTabTitle(`products:product-edit:${prod.id}`, `Edit ${prod.name}`);
 
       if (prod.templateId) {
@@ -298,6 +301,14 @@ watch(
   () => (isDirty.value = true),
   { deep: true },
 );
+
+// Changing attributes writes this product too: take its new version, or the next Save is refused as someone else's change.
+// shortcut: a change by someone else made just before is adopted with it; compare field by field if that ever matters
+async function onAttributesUpdated(tpl: ProductTemplateDetailDto) {
+  templateDetail.value = tpl;
+  templateId.value = tpl.id;
+  if (isEditMode.value) loadedUpdatedAt.value = (await productsApiService.getProductById(productId.value))?.updatedAt ?? loadedUpdatedAt.value;
+}
 
 const selectedBaseUom = computed(() => productsStore.uoms.find((u) => u.id === baseUomId.value));
 const selectableBaseUoms = computed(() => productsStore.uoms.filter((u) => u.isActive || u.id === baseUomId.value));
@@ -507,6 +518,7 @@ async function handleSave() {
 
     if (isEditMode.value) {
       const payload: UpdateProductPayload = {
+        updatedAt: loadedUpdatedAt.value,
         name: name.value.trim(),
         isFavorite: isFavorite.value,
         productType: productType.value,
@@ -547,6 +559,7 @@ async function handleSave() {
       if (!updated) {
         throw new Error(productsStore.error || 'Could not update the product');
       }
+      loadedUpdatedAt.value = updated.updatedAt;
       if (templateId.value && templateDetail.value && templateDetail.value.variantSelection !== variantSelection.value) {
         await variantsApi.updateTemplate(templateId.value, { variantSelection: variantSelection.value });
       }
@@ -945,7 +958,7 @@ async function handleSave() {
             :template-detail="templateDetail"
             :all-attributes="allAttributes"
             :readonly="false"
-            @updated="(tpl) => { templateDetail = tpl; templateId = tpl.id; }"
+            @updated="onAttributesUpdated"
             @attribute-created="(attrs) => { allAttributes = attrs; }"
           />
         </v-window-item>

@@ -47,12 +47,14 @@ const filterOptions: FilterOption[] = [
   { id: 'IN_PROGRESS', label: 'In Progress' },
   { id: 'PAUSED', label: 'Paused' },
   { id: 'CLOSED', label: 'Closed' },
+  { id: 'RENEWED', label: 'Renewed' },
 ];
 
 const kanbanColumns = [
   { key: 'IN_PROGRESS', label: 'In Progress', tone: 'var(--erp-primary)' },
   { key: 'PAUSED', label: 'Paused', tone: 'var(--erp-status-warning)' },
   { key: 'CLOSED', label: 'Closed / Churned', tone: 'var(--erp-text-secondary)' },
+  { key: 'RENEWED', label: 'Renewed', tone: 'var(--erp-text-secondary)' },
 ];
 const columnOf = (s: SubscriptionListItemDto) => s.subscriptionState;
 
@@ -318,12 +320,12 @@ onMounted(loadData);
         </template>
 
         <template #cell:recurringMonthly="{ item }">
-          <span v-if="item.subscriptionState === 'CLOSED'" class="date-text">—</span>
+          <span v-if="['CLOSED', 'RENEWED'].includes(item.subscriptionState ?? '')" class="date-text">—</span>
           <span v-else class="wp-num">{{ formatCurrency(item.recurringMonthly) }}</span>
         </template>
 
         <template #cell:nextInvoiceDate="{ item }">
-          <span v-if="item.subscriptionState === 'CLOSED'" class="date-text">—</span>
+          <span v-if="['CLOSED', 'RENEWED'].includes(item.subscriptionState ?? '')" class="date-text">—</span>
           <span v-else class="date-text wp-num">{{ formatDate(item.nextInvoiceDate) }}</span>
         </template>
 
@@ -405,7 +407,7 @@ onMounted(loadData);
             </div>
             <div class="card-customer">{{ item.customerName }}</div>
             <div class="card-metrics">
-              <template v-if="item.subscriptionState !== 'CLOSED'">
+              <template v-if="!['CLOSED', 'RENEWED'].includes(item.subscriptionState ?? '')">
                 <span class="mrr-val wp-num">{{ formatCurrency(item.recurringMonthly) }}/mo</span>
                 <span class="date-val wp-num">Next: {{ formatDate(item.nextInvoiceDate) }}</span>
               </template>

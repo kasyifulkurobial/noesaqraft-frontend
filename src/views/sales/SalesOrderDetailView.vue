@@ -657,17 +657,17 @@ const actions = computed<RecordAction[]>(() => {
               <ErpStatusChip class="ml-2" v-bind="subscriptionStateChip(order.subscriptionState)" />
             </div>
             <div class="sub-banner-meta">
-              <template v-if="order.subscriptionState !== 'CLOSED'">
+              <template v-if="!['CLOSED', 'RENEWED'].includes(order.subscriptionState ?? '')">
                 <span>MRR: <strong class="wp-num">{{ formatIdr(order.recurringMonthly) }}</strong></span>
                 <span class="dot-sep">•</span>
                 <span>Next Invoice: <strong class="wp-num">{{ formatDate(order.nextInvoiceDate) }}</strong></span>
               </template>
               <template v-if="order.subscriptionParentId">
-                <span v-if="order.subscriptionState !== 'CLOSED'" class="dot-sep">•</span>
+                <span v-if="!['CLOSED', 'RENEWED'].includes(order.subscriptionState ?? '')" class="dot-sep">•</span>
                 <span>Renewed contract</span>
               </template>
               <template v-if="order.closeReasonName">
-                <span v-if="order.subscriptionState !== 'CLOSED' || order.subscriptionParentId" class="dot-sep">•</span>
+                <span v-if="!['CLOSED', 'RENEWED'].includes(order.subscriptionState ?? '') || order.subscriptionParentId" class="dot-sep">•</span>
                 <span>Close Reason: <strong>{{ order.closeReasonName }}</strong></span>
               </template>
             </div>

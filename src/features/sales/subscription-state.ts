@@ -9,6 +9,8 @@ export function subscriptionStateChip(state: string | null | undefined): { statu
       return { status: 'WAITING', label: 'Paused' };
     case 'CLOSED':
       return { status: 'CLOSED', label: 'Closed' };
+    case 'RENEWED':
+      return { status: 'CLOSED', label: 'Renewed' };
     default:
       return { status: 'DRAFT', label: 'Draft' };
   }

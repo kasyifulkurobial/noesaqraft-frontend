@@ -54,7 +54,8 @@ const auth = useAuthStore();
 const openRoute = useRouteTab();
 const id = computed(() => (route.params.id && route.params.id !== 'new' ? String(route.params.id) : undefined));
 const isEdit = computed(() => Boolean(id.value));
-const canManage = computed(() => auth.hasPermission('sales.manage'));
+// Payment methods are shared by every company of the tenant
+const canManage = computed(() => auth.isSystemAdmin);
 
 const form = ref({
   name: '',

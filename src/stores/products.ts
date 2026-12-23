@@ -74,6 +74,7 @@ export interface CreateProductPayload {
 }
 
 export interface UpdateProductPayload {
+  updatedAt?: string;
   /** Default PPN codes for new document lines (Phase 17.2); null clears */
   saleTaxCodeId?: string | null;
   purchaseTaxCodeId?: string | null;

@@ -72,7 +72,8 @@ const selectedOrders = computed(() =>
 );
 
 const selectedTotalAmount = computed(() =>
-  selectedOrders.value.reduce((sum, o) => sum + parseFloat(o.totalAmount || '0'), 0),
+  // No exchange rates: the Rupiah total leaves out other currencies
+  selectedOrders.value.reduce((sum, o) => sum + (o.currencyCode === 'IDR' ? parseFloat(o.totalAmount || '0') : 0), 0),
 );
 
 function toggleSelectAll() {

@@ -68,6 +68,7 @@ const quotationDate = ref<string>(todayIso());
 const expirationDate = ref<string>(addDaysIso(30));
 const currencyCode = ref<string>('IDR');
 const priceListId = ref<string | null>(null);
+const linesEditor = ref<InstanceType<typeof SalesOrderLines> | null>(null);
 const templateId = ref<string | null>(null);
 const quotationTemplates = ref<QuotationTemplateDto[]>([]);
 // Form state - Subscription (Odoo 19 sale_subscription)
@@ -513,7 +514,7 @@ async function handleTemplateSelected(val: string | null) {
       subscriptionPlanId.value = fullTpl.subscriptionPlanId;
     }
     if (fullTpl?.lines && fullTpl.lines.length > 0) {
-      lines.value = fullTpl.lines.map((l: any) => ({
+      lines.value = fullTpl.lines.map((l: any, i: number) => ({
         lineType: l.lineType || 'PRODUCT',
         isOptional: Boolean(l.isOptional),
         productId: l.productId,
@@ -525,6 +526,8 @@ async function handleTemplateSelected(val: string | null) {
         uomNameSnapshot: l.uomName,
         unitPrice: l.unitPrice ? Number(l.unitPrice) : 0,
         discountPercent: Number(l.discountPercent) || 0,
+        // No template price means "the price of the product" (Odoo sale_management); SalesOrderLines fills it in
+        reprice: l.productId ? { n: -(i + 1), price: l.unitPrice == null, discount: !Number(l.discountPercent) && l.unitPrice == null, tax: true } : undefined,
       }));
     }
   } catch (err) {
@@ -537,6 +540,11 @@ function validateForm(): boolean {
 
   if (isSubscription.value && !subscriptionPlanId.value) {
     formError.value = 'Please select a subscription plan for recurring orders.';
+    return false;
+  }
+
+  if (lines.value.some((l) => l.reprice)) {
+    formError.value = 'Some line prices are not calculated yet. Wait a moment, or choose the product again.';
     return false;
   }
 
@@ -894,6 +902,7 @@ function openCustomerContact(id: string | null) {
             />
             <v-autocomplete
               v-model="priceListId"
+              @update:model-value="linesEditor?.applyPriceList()"
               :disabled="isConfirmedOrder"
               :items="priceListOptions"
               item-title="name"
@@ -939,10 +948,12 @@ function openCustomerContact(id: string | null) {
               <span v-if="promotionsHint" class="wp-muted promo-hint">{{ promotionsHint }}</span>
             </div>
             <SalesOrderLines
+              ref="linesEditor"
               v-model="lines"
               :tax-codes="companyTaxes.codes.value"
               :analytic-accounts="analytic.accounts.value"
               :price-list-id="priceListId"
+              :date="quotationDate"
               :show-delivery="isConfirmedOrder"
               :rewards-removable="canApplyPromotions && showPromotions"
               @remove-reward="removeReward"

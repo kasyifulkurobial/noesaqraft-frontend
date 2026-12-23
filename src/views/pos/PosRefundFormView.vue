@@ -8,6 +8,7 @@ import EmptyState from '@/components/common/EmptyState.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import { useAuthStore } from '@/stores/auth';
+import { ApiError } from '@/lib/api-client';
 import { posApi } from '@/features/pos/api/pos.service';
 import { usePosNavigation } from '@/features/pos/composables/usePosNavigation';
 import { useTabBack } from '@/composables/useTabNavigation';
@@ -110,8 +111,9 @@ async function submit() {
     confirmOpen.value = false;
     nav.openOrder(res);
   } catch (err) {
-    // A rejected request created nothing, so the next attempt gets a fresh key
-    idempotencyKey = crypto.randomUUID();
+    // Only a rejected request is known to have created nothing. No answer or a server error may hide a posted refund, and 409
+    // means the key was already used: both keep the key, so a retry cannot pay twice
+    if (err instanceof ApiError && err.statusCode >= 400 && err.statusCode < 500 && err.statusCode !== 409) idempotencyKey = crypto.randomUUID();
     error.value = err instanceof Error ? err.message : 'The refund could not be processed';
     confirmOpen.value = false;
   } finally {
