@@ -151,7 +151,7 @@ const actions = computed<RecordAction[]>(() => {
           </div>
           <div><dt>Date</dt><dd>{{ formatDate(p.paymentDate) }}</dd></div>
           <div><dt>Journal</dt><dd>{{ p.journalCode }} — {{ p.journalName }}</dd></div>
-          <div><dt>Method</dt><dd>{{ METHOD_LABELS[p.method] }}</dd></div>
+          <div><dt>Method</dt><dd>{{ METHOD_LABELS[p.method] }}<template v-if="p.methodLine"> · {{ p.methodLine }}</template></dd></div>
           <div><dt>Reference</dt><dd>{{ p.reference || '—' }}</dd></div>
           <div><dt>Recorded by</dt><dd>{{ p.createdByName || 'System' }}</dd></div>
         </dl>

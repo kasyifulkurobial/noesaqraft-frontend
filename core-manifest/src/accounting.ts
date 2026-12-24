@@ -78,6 +78,24 @@ export interface StarterChartResult {
   skipped: string[];
 }
 
+export type JournalReferenceType = 'INVOICE' | 'PARTNER';
+export type JournalReferenceModel = 'FULL' | 'EUROPEAN' | 'NUMBER';
+
+/** The Odoo journal settings beyond name and account */
+export interface JournalSettings {
+  refundSequence: boolean;
+  selfBilling: boolean;
+  aliasName: string | null;
+  copyTo: string | null;
+  referenceType: JournalReferenceType;
+  referenceModel: JournalReferenceModel;
+  paymentSequence: boolean;
+  bankAccountNumber: string | null;
+  bankFeeds: 'UNDEFINED' | 'MANUAL';
+  inboundMethods: string[];
+  outboundMethods: string[];
+}
+
 export interface JournalConfigDto {
   id: string;
   code: string;
@@ -90,7 +108,7 @@ export interface JournalConfigDto {
   entryCount: number;
 }
 
-export interface UpdateJournalPayload {
+export interface UpdateJournalPayload extends Partial<JournalSettings> {
   name?: string;
   defaultAccountId?: string | null;
   isActive?: boolean;

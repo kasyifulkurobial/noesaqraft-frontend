@@ -91,4 +91,4 @@ export function newKey(): string {
 export const CONTROL_ACCOUNT_ROLES: readonly string[] = ['RECEIVABLE', 'PAYABLE', 'CUSTOMER_DOWN_PAYMENT'];
 export const isControlRole = (role: string | null | undefined): boolean => CONTROL_ACCOUNT_ROLES.includes(role ?? '');
 
-export const JOURNAL_TYPE_LABELS = { SALES: 'Sales', PURCHASE: 'Purchase', CASH: 'Cash', BANK: 'Bank', GENERAL: 'Miscellaneous' } as const;
+export const JOURNAL_TYPE_LABELS = { SALES: 'Sales', PURCHASE: 'Purchase', CASH: 'Cash', BANK: 'Bank', CREDIT: 'Credit Card', GENERAL: 'Miscellaneous' } as const;

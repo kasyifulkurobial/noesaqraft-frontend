@@ -41,7 +41,7 @@ onMounted(async () => {
 const error = ref<string | null>(null);
 const notice = ref<string | null>(null);
 
-const TYPE_LABELS: Record<JournalConfigDto['type'], string> = { SALES: 'Sales', PURCHASE: 'Purchase', CASH: 'Cash', BANK: 'Bank', GENERAL: 'General' };
+const TYPE_LABELS: Record<JournalConfigDto['type'], string> = { SALES: 'Sales', PURCHASE: 'Purchase', CASH: 'Cash', BANK: 'Bank', CREDIT: 'Credit Card', GENERAL: 'General' };
 const SYSTEM = ['INV', 'BILL', 'MISC'];
 const journalColumns: DataTableColumn[] = [
   { key: 'code', label: 'Code', width: '90px' },

@@ -43,7 +43,7 @@ watch(
     writeoffAccountId.value = null;
     try {
       accounts.value = (await invoicingApi.getAccounts()).filter((a) => a.isActive && !isControlRole(a.role));
-      journals.value = (await invoicingApi.getJournals()).filter((j) => j.isActive && (j.type === 'CASH' || j.type === 'BANK'));
+      journals.value = (await invoicingApi.getJournals()).filter((j) => j.isActive && (j.type === 'CASH' || j.type === 'BANK' || j.type === 'CREDIT'));
       journalId.value = journals.value.find((j) => j.type === 'BANK')?.id ?? journals.value[0]?.id ?? null;
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'The payment journals could not be loaded';
@@ -52,9 +52,17 @@ watch(
   { immediate: true },
 );
 
+// The ways the chosen journal lets money move in this direction
+const methodLine = ref<string | null>(null);
+const methodLines = computed(() => {
+  const j = journals.value.find((x) => x.id === journalId.value);
+  return (outbound.value ? j?.outboundMethods : j?.inboundMethods) ?? [];
+});
+
 watch(journalId, (id) => {
   const j = journals.value.find((x) => x.id === id);
-  if (j) method.value = j.type === 'CASH' ? 'CASH' : 'BANK_TRANSFER';
+  if (j) method.value = j.type === 'CASH' ? 'CASH' : j.type === 'CREDIT' ? 'OTHER' : 'BANK_TRANSFER';
+  methodLine.value = methodLines.value[0] ?? null;
 });
 
 async function submit() {
@@ -69,6 +77,7 @@ async function submit() {
       idempotencyKey,
       journalId: journalId.value,
       method: method.value,
+      methodLine: methodLine.value ?? undefined,
       paymentDate: new Date(paymentDate.value).toISOString(),
       reference: reference.value.trim() || null,
       // Marked as fully paid, the document is settled in full whatever came in; otherwise at most what is due
@@ -97,6 +106,7 @@ async function submit() {
         </p>
         <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-3">{{ error }}</v-alert>
         <v-select v-model="journalId" :items="journals.map((j) => ({ value: j.id, title: `${j.code} — ${j.name}` }))" label="Cash or bank journal *" density="comfortable" variant="outlined" />
+        <v-select v-if="methodLines.length > 1" v-model="methodLine" :items="methodLines" label="Payment method" density="comfortable" variant="outlined" />
         <v-select v-model="method" :items="Object.entries(METHOD_LABELS).map(([value, title]) => ({ value, title }))" label="Method" density="comfortable" variant="outlined" />
         <div class="row">
           <v-text-field v-model.number="amount" type="number" min="0.01" step="any" label="Amount *" prefix="Rp" density="comfortable" variant="outlined" />

@@ -23,7 +23,7 @@ const selected = ref<StatementLineDto | null>(null);
 const actionError = ref<string | null>(null);
 const busy = ref(false);
 
-const bankJournals = computed(() => journals.value.filter((j) => (j.type === 'BANK' || j.type === 'CASH') && j.isActive && j.defaultAccountId));
+const bankJournals = computed(() => journals.value.filter((j) => (j.type === 'BANK' || j.type === 'CASH' || j.type === 'CREDIT') && j.isActive && j.defaultAccountId));
 const journalOptions = computed(() => bankJournals.value.map((j) => ({ value: j.id, title: `${j.code}, ${j.name} (${j.defaultAccountCode})` })));
 
 const autoNotice = ref<string | null>(null);

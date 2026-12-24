@@ -302,49 +302,71 @@ const actions = computed<RecordAction[]>(() => {
 <template>
   <div class="fin-page pa-4 pa-md-6">
     <LoadingState v-if="loading && !inv" :rows="5" :columns="4" />
-    <EmptyState v-else-if="loadError && !inv" icon="mdi-alert-circle-outline" title="The document could not be loaded" :description="loadError" />
+    <EmptyState v-else-if="loadError && !inv" icon="mdi-alert-circle-outline" title="The document could not be loaded"
+      :description="loadError" />
 
     <template v-else-if="inv && meta">
-      <RecordHeader
-        :title="inv.documentNumber ?? `Draft ${title.toLowerCase()}`"
-        :subtitle="title"
-        :status="statusTone"
-        :actions="actions"
-        :smart-buttons="smartButtons"
-        :steps="inv.status === 'CANCELLED' ? [] : steps"
-        :current-step="inv.status"
-      />
+      <RecordHeader :title="inv.documentNumber ?? `Draft ${title.toLowerCase()}`" :subtitle="title" :status="statusTone"
+        :actions="actions" :smart-buttons="smartButtons" :steps="inv.status === 'CANCELLED' ? [] : steps"
+        :current-step="inv.status" />
 
       <v-alert v-if="inv.status === 'CANCELLED'" type="error" variant="tonal" density="compact" class="mb-4">
-        This document was cancelled{{ inv.postedAt ? ' and its journal entry reversed' : '' }}{{ inv.cancelReason ? `: ${inv.cancelReason}` : '.' }}
+        This document was cancelled{{ inv.postedAt ? ' and its journal entry reversed' : '' }}{{ inv.cancelReason ? `:
+        ${inv.cancelReason}` : '.' }}
       </v-alert>
-      <v-alert v-if="actionError" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="actionError = null">{{ actionError }}</v-alert>
-      <v-alert v-if="landedCosts.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{ landedCosts.error.value }}</v-alert>
+      <v-alert v-if="actionError" type="error" variant="tonal" density="compact" class="mb-4" closable
+        @click:close="actionError = null">{{ actionError }}</v-alert>
+      <v-alert v-if="landedCosts.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{
+        landedCosts.error.value }}</v-alert>
 
       <section class="card mb-4">
         <dl class="facts">
           <div>
             <dt>{{ meta.side === 'VENDOR' ? 'Vendor' : 'Customer' }}</dt>
             <dd>
-              <v-btn
-                v-if="inv.partnerId"
-                variant="text"
-                class="link-btn"
-                @click="openContact(inv.partnerId, inv.partnerName)"
-              >
+              <v-btn v-if="inv.partnerId" variant="text" class="link-btn"
+                @click="openContact(inv.partnerId, inv.partnerName)">
                 {{ inv.partnerName }}
               </v-btn>
               <template v-else>{{ inv.partnerName }}</template>
             </dd>
           </div>
-          <div v-if="inv.partnerAddressSnapshot"><dt>Address</dt><dd>{{ inv.partnerAddressSnapshot }}</dd></div>
-          <div v-if="inv.vendorReference"><dt>Vendor reference</dt><dd>{{ inv.vendorReference }}</dd></div>
-          <div><dt>Date</dt><dd>{{ formatDate(inv.invoiceDate) }}</dd></div>
-          <div><dt>Due date</dt><dd :class="{ overdue: isOverdue(inv.dueDate, inv.amountDue) }">{{ formatDate(inv.dueDate) }}</dd></div>
-          <div v-if="inv.invoicingBasis"><dt>Invoicing basis</dt><dd>{{ BASIS_LABELS[inv.invoicingBasis] ?? inv.invoicingBasis }}</dd></div>
-          <div v-if="inv.paymentTerm"><dt>Payment term</dt><dd>{{ inv.paymentTerm.name }}</dd></div>
-          <div><dt>Created by</dt><dd>{{ inv.createdByName || 'System' }}</dd></div>
-          <div v-if="inv.postedAt"><dt>Posted</dt><dd>{{ formatDate(inv.postedAt) }}</dd></div>
+          <div v-if="inv.partnerAddressSnapshot">
+            <dt>Address</dt>
+            <dd>{{ inv.partnerAddressSnapshot }}</dd>
+          </div>
+          <div v-if="inv.vendorReference">
+            <dt>Vendor reference</dt>
+            <dd>{{ inv.vendorReference }}</dd>
+          </div>
+          <div v-if="inv.paymentReference">
+            <dt>Payment reference</dt>
+            <dd>{{ inv.paymentReference }}</dd>
+          </div>
+          <div>
+            <dt>Date</dt>
+            <dd>{{ formatDate(inv.invoiceDate) }}</dd>
+          </div>
+          <div>
+            <dt>Due date</dt>
+            <dd :class="{ overdue: isOverdue(inv.dueDate, inv.amountDue) }">{{ formatDate(inv.dueDate) }}</dd>
+          </div>
+          <div v-if="inv.invoicingBasis">
+            <dt>Invoicing basis</dt>
+            <dd>{{ BASIS_LABELS[inv.invoicingBasis] ?? inv.invoicingBasis }}</dd>
+          </div>
+          <div v-if="inv.paymentTerm">
+            <dt>Payment term</dt>
+            <dd>{{ inv.paymentTerm.name }}</dd>
+          </div>
+          <div>
+            <dt>Created by</dt>
+            <dd>{{ inv.createdByName || 'System' }}</dd>
+          </div>
+          <div v-if="inv.postedAt">
+            <dt>Posted</dt>
+            <dd>{{ formatDate(inv.postedAt) }}</dd>
+          </div>
         </dl>
         <p v-if="inv.notes" class="notes">{{ inv.notes }}</p>
       </section>
@@ -368,34 +390,26 @@ const actions = computed<RecordAction[]>(() => {
               <tr v-for="l in inv.lines" :key="l.id" :class="{ deduction: l.lineKind === 'DOWN_PAYMENT_DEDUCTION' }">
                 <td>
                   <div class="d-flex align-center gap-1">
-                    <v-btn
-                      v-if="l.productId"
-                      variant="text"
-                      class="link-btn strong"
-                      @click="openProduct(l.productId, l.productNameSnapshot)"
-                    >
+                    <v-btn v-if="l.productId" variant="text" class="link-btn strong"
+                      @click="openProduct(l.productId, l.productNameSnapshot)">
                       {{ l.productNameSnapshot }}
                     </v-btn>
                     <span v-else class="strong">{{ l.productNameSnapshot }}</span>
                     <v-tooltip v-if="l.productId" text="Open master product" location="top">
                       <template #activator="{ props: tip }">
-                        <v-btn
-                          v-bind="tip"
-                          icon="mdi-arrow-top-right"
-                          variant="text"
-                          size="x-small"
-                          color="primary"
-                          class="product-link-btn"
-                          aria-label="Open master product"
-                          @click="openProduct(l.productId, l.productNameSnapshot)"
-                        />
+                        <v-btn v-bind="tip" icon="mdi-arrow-top-right" variant="text" size="x-small" color="primary"
+                          class="product-link-btn" aria-label="Open master product"
+                          @click="openProduct(l.productId, l.productNameSnapshot)" />
                       </template>
                     </v-tooltip>
                   </div>
                   <span v-if="l.productSkuSnapshot" class="muted">, {{ l.productSkuSnapshot }}</span>
-                  <div v-if="l.description && l.description !== l.productNameSnapshot" class="muted">{{ l.description }}</div>
+                  <div v-if="l.description && l.description !== l.productNameSnapshot" class="muted">{{ l.description }}
+                  </div>
                 </td>
-                <td class="num">{{ Number(l.quantity).toLocaleString('id-ID') }} <span class="muted">{{ l.uomNameSnapshot ?? '' }}</span></td>
+                <td class="num">{{ Number(l.quantity).toLocaleString('id-ID') }} <span class="muted">{{
+                  l.uomNameSnapshot ??
+                    '' }}</span></td>
                 <td class="num">{{ formatIdr(l.unitPrice) }}</td>
                 <td class="num">{{ Number(l.discountPercent) ? `${Number(l.discountPercent)}%` : '—' }}</td>
                 <td v-if="hasTax">
@@ -408,7 +422,8 @@ const actions = computed<RecordAction[]>(() => {
                 <td v-if="hasWithholding">
                   <template v-if="l.withholdingTaxCodeId || Number(l.withholdingTaxAmount) > 0">
                     {{ l.withholdingTaxName ?? l.withholdingTaxType }}
-                    <div class="muted num">− {{ formatIdr(l.withholdingTaxAmount) }} ({{ Number(l.withholdingTaxRate) }}%)</div>
+                    <div class="muted num">− {{ formatIdr(l.withholdingTaxAmount) }} ({{ Number(l.withholdingTaxRate)
+                      }}%)</div>
                   </template>
                   <span v-else class="muted">—</span>
                 </td>
@@ -418,15 +433,39 @@ const actions = computed<RecordAction[]>(() => {
           </v-table>
         </div>
         <dl class="totals">
-          <div><dt>Subtotal</dt><dd>{{ formatIdr(inv.subtotal) }}</dd></div>
-          <div v-if="Number(inv.discountTotal)"><dt>Discount</dt><dd>− {{ formatIdr(inv.discountTotal) }}</dd></div>
-          <div v-if="Number(inv.taxTotal) || Number(inv.withholdingTaxTotal)"><dt>Untaxed amount</dt><dd>{{ formatIdr(inv.untaxedTotal) }}</dd></div>
-          <div v-if="Number(inv.taxTotal)"><dt>VAT (PPN)</dt><dd>{{ formatIdr(inv.taxTotal) }}</dd></div>
-          <div v-if="Number(inv.withholdingTaxTotal)"><dt>Withholding Tax (PPh)</dt><dd>− {{ formatIdr(inv.withholdingTaxTotal) }}</dd></div>
-          <div class="grand"><dt>Total</dt><dd>{{ formatIdr(inv.totalAmount) }}</dd></div>
+          <div>
+            <dt>Subtotal</dt>
+            <dd>{{ formatIdr(inv.subtotal) }}</dd>
+          </div>
+          <div v-if="Number(inv.discountTotal)">
+            <dt>Discount</dt>
+            <dd>− {{ formatIdr(inv.discountTotal) }}</dd>
+          </div>
+          <div v-if="Number(inv.taxTotal) || Number(inv.withholdingTaxTotal)">
+            <dt>Untaxed amount</dt>
+            <dd>{{ formatIdr(inv.untaxedTotal) }}</dd>
+          </div>
+          <div v-if="Number(inv.taxTotal)">
+            <dt>VAT (PPN)</dt>
+            <dd>{{ formatIdr(inv.taxTotal) }}</dd>
+          </div>
+          <div v-if="Number(inv.withholdingTaxTotal)">
+            <dt>Withholding Tax (PPh)</dt>
+            <dd>− {{ formatIdr(inv.withholdingTaxTotal) }}</dd>
+          </div>
+          <div class="grand">
+            <dt>Total</dt>
+            <dd>{{ formatIdr(inv.totalAmount) }}</dd>
+          </div>
           <template v-if="inv.status === 'POSTED'">
-            <div><dt>Paid / credited</dt><dd>{{ formatIdr(inv.amountPaid) }}</dd></div>
-            <div class="grand"><dt>Amount due</dt><dd>{{ formatIdr(inv.amountDue) }}</dd></div>
+            <div>
+              <dt>Paid / credited</dt>
+              <dd>{{ formatIdr(inv.amountPaid) }}</dd>
+            </div>
+            <div class="grand">
+              <dt>Amount due</dt>
+              <dd>{{ formatIdr(inv.amountDue) }}</dd>
+            </div>
           </template>
         </dl>
       </section>
@@ -434,7 +473,8 @@ const actions = computed<RecordAction[]>(() => {
       <section v-if="inv.withholdingCertificates?.length" class="card mb-4">
         <div class="d-flex align-center justify-space-between mb-3">
           <h2 class="section-title mb-0">Bukti Potong (PPh)</h2>
-          <v-btn size="small" variant="text" color="primary" class="text-none" append-icon="mdi-arrow-right" @click="openBuktiPotongList">
+          <v-btn size="small" variant="text" color="primary" class="text-none" append-icon="mdi-arrow-right"
+            @click="openBuktiPotongList">
             Open Bukti Potong register
           </v-btn>
         </div>
@@ -460,7 +500,8 @@ const actions = computed<RecordAction[]>(() => {
                 <td class="num strong">{{ formatIdr(c.taxAmount) }} ({{ Number(c.taxRate) }}%)</td>
                 <td class="num">{{ c.ntpn ?? '—' }}</td>
                 <td>
-                  <span class="status-chip" :style="{ color: WITHHOLDING_STATUS_META[c.status].color, backgroundColor: WITHHOLDING_STATUS_META[c.status].bg }">
+                  <span class="status-chip"
+                    :style="{ color: WITHHOLDING_STATUS_META[c.status].color, backgroundColor: WITHHOLDING_STATUS_META[c.status].bg }">
                     {{ WITHHOLDING_STATUS_META[c.status].label }}
                   </span>
                 </td>
@@ -477,18 +518,32 @@ const actions = computed<RecordAction[]>(() => {
         <div class="table-scroll">
           <v-table class="wp-table lines">
             <thead>
-              <tr><th>Document</th><th>Type</th><th>Date</th><th class="num">Amount</th><th>Status</th><th v-if="canApplyCredits && inv.status === 'POSTED'" />
+              <tr>
+                <th>Document</th>
+                <th>Type</th>
+                <th>Date</th>
+                <th class="num">Amount</th>
+                <th>Status</th>
+                <th v-if="canApplyCredits && inv.status === 'POSTED'" />
               </tr>
             </thead>
             <tbody>
-              <tr v-for="a in [...payments, ...credits, ...inv.appliedTo]" :key="a.id" class="clickable" tabindex="0" @click="openAllocation(a)" @keydown.enter="openAllocation(a)">
-                <td class="strong">{{ a.paymentNumber ?? (a.creditNoteId === inv.id ? a.invoiceNumber : a.creditNoteNumber) }}</td>
-                <td>{{ a.paymentId ? 'Payment' : a.creditNoteId === inv.id ? 'Applied to document' : 'Credit note' }}</td>
+              <tr v-for="a in [...payments, ...credits, ...inv.appliedTo]" :key="a.id" class="clickable" tabindex="0"
+                @click="openAllocation(a)" @keydown.enter="openAllocation(a)">
+                <td class="strong">{{ a.paymentNumber ?? (a.creditNoteId === inv.id ? a.invoiceNumber :
+                  a.creditNoteNumber) }}
+                </td>
+                <td>{{ a.paymentId ? 'Payment' : a.creditNoteId === inv.id ? 'Applied to document' : 'Credit note' }}
+                </td>
                 <td>{{ formatDate(a.createdAt) }}</td>
                 <td class="num">{{ formatIdr(a.amount) }}</td>
-                <td><span :class="a.status === 'ACTIVE' ? 'ok' : 'muted'">{{ a.status === 'ACTIVE' ? 'Active' : 'Cancelled' }}</span></td>
+                <td><span :class="a.status === 'ACTIVE' ? 'ok' : 'muted'">{{ a.status === 'ACTIVE' ? 'Active' :
+                    'Cancelled'
+                    }}</span></td>
                 <td v-if="canApplyCredits && inv.status === 'POSTED'">
-                  <v-btn v-if="a.status === 'ACTIVE' && a.invoiceId === inv.id" size="small" variant="text" class="text-none" prepend-icon="mdi-link-variant-off" :disabled="busy" @click.stop="removeTarget = a" @keydown.enter.stop>
+                  <v-btn v-if="a.status === 'ACTIVE' && a.invoiceId === inv.id" size="small" variant="text"
+                    class="text-none" prepend-icon="mdi-link-variant-off" :disabled="busy"
+                    @click.stop="removeTarget = a" @keydown.enter.stop>
                     Remove
                   </v-btn>
                 </td>
@@ -498,70 +553,36 @@ const actions = computed<RecordAction[]>(() => {
         </div>
       </section>
 
-      <EfakturPanel v-if="showEfaktur" :invoice="inv" :can-edit="auth.hasPermission('invoicing.post')" @updated="load" @open-list="openEfakturList" />
+      <EfakturPanel v-if="showEfaktur" :invoice="inv" :can-edit="auth.hasPermission('invoicing.post')" @updated="load"
+        @open-list="openEfakturList" />
 
       <JournalEntriesPanel :entries="inv.journalEntries" />
 
       <RecordChatter
         :document-type="inv.documentType === 'CUSTOMER_INVOICE' || inv.documentType === 'CUSTOMER_CREDIT_NOTE' ? 'INVOICE' : 'VENDOR_BILL'"
-        :document-id="inv.id"
-        :document-number="inv.documentNumber ?? undefined"
-        class="mt-4 mb-4"
-      />
+        :document-id="inv.id" :document-number="inv.documentNumber ?? undefined" class="mt-4 mb-4" />
 
-      <ConfirmDialog
-        :model-value="removeTarget !== null"
-        title="Remove this payment from the document?"
+      <ConfirmDialog :model-value="removeTarget !== null" title="Remove this payment from the document?"
         :message="removeTarget ? `${formatIdr(removeTarget.amount)} of ${removeTarget.paymentNumber ?? removeTarget.creditNoteNumber ?? 'the payment'} is taken off this document. The payment or credit note stays recorded and its amount is open again, to apply to this or another document.` : ''"
-        confirm-text="Remove"
-        icon="mdi-link-variant-off"
-        :loading="busy"
-        @update:model-value="(v: boolean) => !v && (removeTarget = null)"
-        @confirm="removeCredit"
-      />
-      <ConfirmDialog
-        v-model="postOpen"
-        :title="`Post ${title.toLowerCase()}?`"
+        confirm-text="Remove" icon="mdi-link-variant-off" :loading="busy"
+        @update:model-value="(v: boolean) => !v && (removeTarget = null)" @confirm="removeCredit" />
+      <ConfirmDialog v-model="postOpen" :title="`Post ${title.toLowerCase()}?`"
         :message="`A balanced journal entry of ${formatIdr(inv.totalAmount)} will be created and the document can no longer be edited. Later corrections go through a credit note or a cancellation with a reversing entry.`"
-        confirm-text="Post"
-        icon="mdi-check-decagram-outline"
-        :loading="busy"
-        @confirm="postDocument"
-      />
-      <ConfirmDialog
-        v-model="cancelOpen"
-        title="Cancel document?"
+        confirm-text="Post" icon="mdi-check-decagram-outline" :loading="busy" @confirm="postDocument" />
+      <ConfirmDialog v-model="cancelOpen" title="Cancel document?"
         :message="inv.status === 'POSTED' ? 'A reversing journal entry will be posted. Active payments on this document must be cancelled first.' : 'The draft will be cancelled without any journal impact.'"
-        confirm-text="Cancel document"
-        cancel-text="Back"
-        color="error"
-        icon="mdi-cancel"
-        :loading="busy"
-        @confirm="cancelDocument"
-      >
-        <v-textarea v-model="cancelReason" label="Cancellation reason *" rows="2" auto-grow density="compact" variant="outlined" class="mt-3" :hint="cancelReason.trim().length < 3 ? 'At least 3 characters' : ''" persistent-hint />
+        confirm-text="Cancel document" cancel-text="Back" color="error" icon="mdi-cancel" :loading="busy"
+        @confirm="cancelDocument">
+        <v-textarea v-model="cancelReason" label="Cancellation reason *" rows="2" auto-grow density="compact"
+          variant="outlined" class="mt-3" :hint="cancelReason.trim().length < 3 ? 'At least 3 characters' : ''"
+          persistent-hint />
       </ConfirmDialog>
-      <ConfirmDialog
-        v-model="deleteOpen"
-        title="Delete this draft?"
-        message="The draft is removed permanently. This cannot be undone."
-        confirm-text="Delete"
-        cancel-text="Back"
-        color="error"
-        icon="mdi-delete-outline"
-        :loading="busy"
-        @confirm="deleteDocument"
-      />
-      <ConfirmDialog
-        v-model="resetOpen"
-        title="Reset to draft?"
+      <ConfirmDialog v-model="deleteOpen" title="Delete this draft?"
+        message="The draft is removed permanently. This cannot be undone." confirm-text="Delete" cancel-text="Back"
+        color="error" icon="mdi-delete-outline" :loading="busy" @confirm="deleteDocument" />
+      <ConfirmDialog v-model="resetOpen" title="Reset to draft?"
         message="The cancelled document becomes an editable draft again. It is posted again with a new journal entry."
-        confirm-text="Reset to draft"
-        cancel-text="Back"
-        icon="mdi-restore"
-        :loading="busy"
-        @confirm="resetToDraft"
-      />
+        confirm-text="Reset to draft" cancel-text="Back" icon="mdi-restore" :loading="busy" @confirm="resetToDraft" />
       <RegisterPaymentDialog v-model="payOpen" :document="inv" @registered="load" />
     </template>
   </div>

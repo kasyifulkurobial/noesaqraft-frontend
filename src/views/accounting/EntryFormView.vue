@@ -97,7 +97,7 @@ watch([journalId, date, reference, lines], () => (isDirty.value = true), { deep:
 // Sales/purchase journals belong to documents; control accounts (AR/AP/down payments) to Invoicing
 const journalOptions = computed(() =>
   journals.value
-    .filter((j) => j.isActive && (j.type === 'GENERAL' || j.type === 'CASH' || j.type === 'BANK'))
+    .filter((j) => j.isActive && (j.type === 'GENERAL' || j.type === 'CASH' || j.type === 'BANK' || j.type === 'CREDIT'))
     .map((j) => ({ value: j.id, title: `${j.code}, ${j.name}` })),
 );
 const accountOptions = computed(() => {

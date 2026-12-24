@@ -1,3 +1,4 @@
+import type { JournalSettings } from './accounting';
 import type { TaxIdType } from './tax-identity.js';
 import type { CoretaxTransactionCode } from './coretax.js';
 import type { TaxedDocumentFields, TaxedLineFields, WithholdingTaxType } from './tax-calc.js';
@@ -15,7 +16,7 @@ export type PaymentDirection = 'INBOUND' | 'OUTBOUND';
 export type PaymentStatus = 'POSTED' | 'CANCELLED';
 export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'OTHER';
 export type FinancialAccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
-export type FinancialJournalType = 'SALES' | 'PURCHASE' | 'CASH' | 'BANK' | 'GENERAL';
+export type FinancialJournalType = 'SALES' | 'PURCHASE' | 'CASH' | 'BANK' | 'CREDIT' | 'GENERAL';
 
 export interface InvoiceRef {
   id: string;
@@ -64,6 +65,7 @@ export interface InvoiceListItemDto {
   paymentTermId?: string | null;
   paymentTermName?: string | null;
   vendorReference: string | null;
+  paymentReference: string | null;
   invoiceDate: string;
   dueDate: string | null;
   currencyCode: string;
@@ -247,6 +249,8 @@ export interface RegisterPaymentPayload {
   idempotencyKey: string;
   journalId: string;
   method: PaymentMethod;
+  /** One of the journal's payment methods; the first one when left out */
+  methodLine?: string;
   paymentDate?: string;
   reference?: string | null;
   /** The total received or paid; more than the allocations leaves the rest open as a credit of the partner */
@@ -265,6 +269,8 @@ export interface RefundPaymentPayload {
   idempotencyKey: string;
   journalId: string;
   method: PaymentMethod;
+  /** One of the journal's payment methods; the first one when left out */
+  methodLine?: string;
   paymentDate?: string;
   reference?: string | null;
   /** Defaults to the whole open credit */
@@ -303,6 +309,7 @@ export interface PaymentListItemDto {
   partnerName: string;
   journalCode: string;
   method: PaymentMethod;
+  methodLine: string | null;
   paymentDate: string;
   amount: string;
   /** What is not applied to a document: an advance or an overpayment that stays open as a credit of the partner */
@@ -340,7 +347,7 @@ export interface FinancialAccountDto {
   balance: string | null;
 }
 
-export interface FinancialJournalDto {
+export interface FinancialJournalDto extends JournalSettings {
   id: string;
   code: string;
   name: string;
@@ -348,13 +355,16 @@ export interface FinancialJournalDto {
   defaultAccountId: string | null;
   defaultAccountCode: string | null;
   isActive: boolean;
+  /** Domain of the incoming mail aliases; null when the server has no incoming mail configured */
+  aliasDomain: string | null;
 }
 
 export interface CreatePaymentJournalPayload {
   code: string;
   name: string;
-  type: 'CASH' | 'BANK';
-  accountCode: string;
+  type: 'CASH' | 'BANK' | 'CREDIT' | 'GENERAL';
+  /** Required for bank, cash and credit card */
+  accountCode?: string;
 }
 
 export interface PartnerBalanceRowDto {
