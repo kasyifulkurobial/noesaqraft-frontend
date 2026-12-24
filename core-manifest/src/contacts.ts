@@ -81,6 +81,8 @@ export interface ContactListItemDto {
 }
 
 export interface ContactDetailDto extends ContactListItemDto {
+  /** Set by hand on the contact; empty = detected from the fiscal positions */
+  fiscalPositionId?: string | null;
   parentContact?: {
     id: string;
     name: string;

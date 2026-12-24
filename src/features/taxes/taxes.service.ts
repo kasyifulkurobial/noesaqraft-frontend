@@ -1,4 +1,6 @@
 import type {
+  FiscalMapDto,
+  FiscalPositionDto,
   TaxCodeDto,
   TaxCodeInput,
   TaxScope,
@@ -17,6 +19,11 @@ export const taxesApi = {
   },
   create: (payload: TaxCodeInput) => apiClient.post<TaxCodeDto>('/taxes', payload),
   update: (id: string, payload: Partial<TaxCodeInput> & { isActive?: boolean }) => apiClient.patch<TaxCodeDto>(`/taxes/${id}`, payload),
+
+  listFiscalPositions: () => apiClient.get<FiscalPositionDto[]>('/taxes/fiscal-positions'),
+  createFiscalPosition: (payload: Partial<FiscalPositionDto>) => apiClient.post<FiscalPositionDto>('/taxes/fiscal-positions', payload),
+  updateFiscalPosition: (id: string, payload: Partial<FiscalPositionDto>) => apiClient.patch<FiscalPositionDto>(`/taxes/fiscal-positions/${id}`, payload),
+  fiscalMap: (partnerId: string) => apiClient.get<FiscalMapDto>(`/taxes/fiscal-map/${partnerId}`),
 
   listWithholding: (params: { scope?: TaxScope; includeInactive?: boolean } = {}) => {
     const q = new URLSearchParams();

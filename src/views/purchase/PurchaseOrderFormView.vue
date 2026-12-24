@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFiscalTaxes } from '@/features/taxes/useFiscalTaxes';
 import { addDaysIso, todayIso } from '@/lib/date';
 import { useLeaveGuard } from '@/composables/useLeaveGuard';
 import { useTabBack } from '@/composables/useTabNavigation';
@@ -55,6 +56,12 @@ const termsAndConditions = ref<string>(
 );
 const lines = ref<EditablePurchaseOrderLine[]>([]);
 const companyTaxes = useCompanyTaxes();
+const { mapTax, remapLines } = useFiscalTaxes(vendorId);
+function pickVendor(id: string | null) {
+  vendorId.value = id ?? '';
+  onFormChanged();
+  void remapLines(vendorId.value, lines, 'purchase', (taxId) => companyTaxes.codes.value.some((c) => c.id === taxId && c.isActive));
+}
 
 // Concurrency versioning
 const version = ref<number>(1);
@@ -357,7 +364,7 @@ async function handleSave() {
         <h2 id="po-partner" class="wp-doc-section-title">Vendor and dates</h2>
         <div class="wp-form-grid">
           <ContactSelect
-            v-model="vendorId"
+            :model-value="vendorId"
             role="vendor"
             :disabled="isConfirmedOrder"
             :clearable="false"
@@ -365,7 +372,7 @@ async function handleSave() {
             variant="outlined"
             density="comfortable"
             hide-details="auto"
-            @update:model-value="onFormChanged"
+            @update:model-value="pickVendor"
           />
           <v-text-field
             v-model="vendorReference"
@@ -439,6 +446,7 @@ async function handleSave() {
           :vendor-id="vendorId"
           :currency-code="currencyCode"
           :tax-codes="companyTaxes.codes.value"
+          :map-tax="mapTax"
           :withholding-codes="companyTaxes.withholdingCodes.value"
           :analytic-accounts="analytic.accounts.value"
           @update:model-value="onFormChanged"

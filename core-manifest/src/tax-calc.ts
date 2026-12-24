@@ -30,7 +30,35 @@ export interface WithholdingTaxRule {
   rate: string | number;
 }
 
-export interface TaxCodeDto extends TaxRule {
+export type TaxExigibility = 'ON_INVOICE' | 'ON_PAYMENT';
+
+/** Odoo "Advanced Options" of a tax */
+export interface TaxDetails {
+  /** Shown on document lines instead of the name */
+  invoiceLabel: string | null;
+  description: string | null;
+  taxGroup: string | null;
+  countryCode: string | null;
+  categoryCode: string | null;
+  /** Printed on invoice PDFs */
+  legalNotes: string | null;
+  affectBase: boolean;
+  exigibility: TaxExigibility;
+  cashBasisAccountId: string | null;
+}
+
+/** UN/ECE 5305 duty or tax category codes, as used by electronic invoicing */
+export const TAX_CATEGORY_CODES: Array<{ code: string; name: string }> = [
+  { code: 'S', name: 'Standard rate' },
+  { code: 'Z', name: 'Zero rated goods' },
+  { code: 'E', name: 'Exempt from tax' },
+  { code: 'AE', name: 'VAT reverse charge' },
+  { code: 'G', name: 'Free export item, tax not charged' },
+  { code: 'O', name: 'Services outside scope of tax' },
+  { code: 'K', name: 'Intra-community supply' },
+];
+
+export interface TaxCodeDto extends TaxRule, TaxDetails {
   id: string;
   code: string;
   name: string;
@@ -39,9 +67,49 @@ export interface TaxCodeDto extends TaxRule {
   isActive: boolean;
   /** Lines on documents use this code; its amounts can no longer be edited */
   inUse: boolean;
+  supplyScope: TaxSupplyScope | null;
+  distribution: TaxDistribution;
+  /** Fiscal positions this tax belongs to, and the taxes it replaces there */
+  fiscalPositionIds: string[];
+  originalTaxIds: string[];
 }
 
-export interface TaxCodeInput {
+export type TaxSupplyScope = 'GOODS' | 'SERVICE';
+
+/** One tax line of the distribution; no account = the company's PPN account */
+export interface TaxDistributionLine {
+  percent: number;
+  accountId: string | null;
+}
+
+export interface TaxDistribution {
+  invoice: TaxDistributionLine[];
+  refund: TaxDistributionLine[];
+}
+
+export interface FiscalPositionDto {
+  id: string;
+  name: string;
+  sequence: number;
+  autoApply: boolean;
+  vatRequired: boolean;
+  countryCode: string | null;
+  note: string | null;
+  isActive: boolean;
+}
+
+/** The position of one partner and the taxes it changes (tax id → replacement, null = no tax) */
+export interface FiscalMapDto {
+  fiscalPositionId: string | null;
+  fiscalPositionName: string | null;
+  taxes: Record<string, TaxCodeDto | null>;
+}
+
+export interface TaxCodeInput extends Partial<TaxDetails> {
+  supplyScope?: TaxSupplyScope | null;
+  distribution?: TaxDistribution;
+  fiscalPositionIds?: string[];
+  originalTaxIds?: string[];
   code: string;
   name: string;
   scope: TaxScope;

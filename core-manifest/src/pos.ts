@@ -125,7 +125,7 @@ export interface PosCatalogItemDto {
   /** Base-unit quantity available at the register location (on hand − reservations); null for services. */
   available: string | null;
   /** PPN the checkout applies (PKP companies, the product's sale tax); null = untaxed */
-  tax: { name: string; rule: TaxRule } | null;
+  tax: { id: string; name: string; rule: TaxRule } | null;
 }
 
 /** A lot a register can sell now */

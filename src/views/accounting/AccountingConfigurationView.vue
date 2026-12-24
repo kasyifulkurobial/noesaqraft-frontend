@@ -173,7 +173,7 @@ async function savePolicy() {
     </DataTable>
     <p class="wp-hint mb-6">
       New bank and cash journals are created in
-      <a href="#" class="link" @click.prevent="openInvoicing('/invoicing/configuration', 'Configuration', 'mdi-cog-outline', 'configuration')">Invoicing configuration</a>.
+      <a href="#" class="link" @click.prevent="openInvoicing('/invoicing/journals', 'Journals', 'mdi-book-outline', 'journals')">Invoicing → Journals</a>.
       The bank/cash account cannot be changed once the journal has active reconciliations.
     </p>
 

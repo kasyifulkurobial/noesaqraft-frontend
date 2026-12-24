@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFiscalTaxes } from '@/features/taxes/useFiscalTaxes';
 import { addDaysIso, todayIso } from '@/lib/date';
 import { useAnalyticAccounts } from '@/composables/useAnalyticAccounts';
 import { useTabBack } from '@/composables/useTabNavigation';
@@ -101,6 +102,11 @@ const termsAndConditions = ref<string>(
 // Form state - Lines
 const lines = ref<EditableOrderLine[]>([]);
 const companyTaxes = useCompanyTaxes();
+const { mapTax, remapLines } = useFiscalTaxes(customerId);
+function pickCustomer(id: string) {
+  customerId.value = id;
+  void remapLines(id, lines, 'sale', (taxId) => companyTaxes.codes.value.some((c) => c.id === taxId && c.isActive));
+}
 const analytic = useAnalyticAccounts();
 
 // Commercial & System metadata
@@ -839,7 +845,7 @@ function openCustomerContact(id: string | null) {
               density="comfortable"
               hide-details="auto"
               class="w-100"
-              @update:model-value="customerId = $event ?? ''"
+              @update:model-value="pickCustomer($event ?? '')"
               @update:contact="onCustomerPicked"
             >
               <template v-if="customerId" #append-inner>
@@ -951,6 +957,7 @@ function openCustomerContact(id: string | null) {
               ref="linesEditor"
               v-model="lines"
               :tax-codes="companyTaxes.codes.value"
+              :map-tax="mapTax"
               :analytic-accounts="analytic.accounts.value"
               :price-list-id="priceListId"
               :date="quotationDate"

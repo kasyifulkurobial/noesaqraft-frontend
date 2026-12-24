@@ -115,6 +115,11 @@ import PaymentFormView from '@/views/invoicing/PaymentFormView.vue';
 import InvoicingReportingView from '@/views/invoicing/InvoicingReportingView.vue';
 import TaxCodeFormView from '@/views/invoicing/TaxCodeFormView.vue';
 import InvoicingConfigurationView from '@/views/invoicing/InvoicingConfigurationView.vue';
+import TaxCodesListView from '@/views/invoicing/TaxCodesListView.vue';
+import JournalsListView from '@/views/invoicing/JournalsListView.vue';
+import JournalFormView from '@/views/invoicing/JournalFormView.vue';
+import FiscalPositionsListView from '@/views/invoicing/FiscalPositionsListView.vue';
+import FiscalPositionFormView from '@/views/invoicing/FiscalPositionFormView.vue';
 import EfakturView from '@/views/invoicing/EfakturView.vue';
 import WithholdingCertificatesView from '@/views/invoicing/WithholdingCertificatesView.vue';
 import WithholdingTaxCodeFormView from '@/views/invoicing/WithholdingTaxCodeFormView.vue';
@@ -1451,6 +1456,30 @@ const router = createRouter({
       meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'configuration', title: 'Configuration', icon: 'mdi-cog-outline' } },
     },
     {
+      path: '/invoicing/taxes',
+      name: 'invoicing-taxes',
+      component: TaxCodesListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'taxes', title: 'Taxes', icon: 'mdi-percent-outline' } },
+    },
+    {
+      path: '/invoicing/journals',
+      name: 'invoicing-journals',
+      component: JournalsListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'journals', title: 'Journals', icon: 'mdi-book-outline' } },
+    },
+    {
+      path: '/invoicing/journals/new',
+      name: 'invoicing-journal-new',
+      component: JournalFormView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.manage', tab: { viewId: 'journal-new', title: 'New Journal', icon: 'mdi-plus-box-outline' } },
+    },
+    {
+      path: '/invoicing/journals/:id',
+      name: 'invoicing-journal',
+      component: JournalFormView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'journal', title: 'Journal', icon: 'mdi-book-outline' } },
+    },
+    {
       path: '/invoicing/taxes/new',
       name: 'invoicing-tax-new',
       component: TaxCodeFormView,
@@ -1460,7 +1489,25 @@ const router = createRouter({
       path: '/invoicing/taxes/:id/edit',
       name: 'invoicing-tax-edit',
       component: TaxCodeFormView,
-      meta: { moduleId: 'invoicing', permission: 'invoicing.manage', tab: { viewId: 'tax-edit', title: 'Edit Tax', icon: 'mdi-pencil-outline' } },
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'tax-edit', title: 'Tax', icon: 'mdi-percent-outline' } },
+    },
+    {
+      path: '/invoicing/fiscal-positions',
+      name: 'invoicing-fiscal-positions',
+      component: FiscalPositionsListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'fiscal-positions', title: 'Fiscal Positions', icon: 'mdi-swap-horizontal' } },
+    },
+    {
+      path: '/invoicing/fiscal-positions/new',
+      name: 'invoicing-fiscal-position-new',
+      component: FiscalPositionFormView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.manage', tab: { viewId: 'fiscal-position-new', title: 'New Fiscal Position', icon: 'mdi-plus-box-outline' } },
+    },
+    {
+      path: '/invoicing/fiscal-positions/:id',
+      name: 'invoicing-fiscal-position',
+      component: FiscalPositionFormView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'fiscal-position', title: 'Fiscal Position', icon: 'mdi-swap-horizontal' } },
     },
     {
       path: '/invoicing/withholding-taxes/new',

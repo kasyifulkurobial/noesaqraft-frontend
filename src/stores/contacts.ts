@@ -36,6 +36,7 @@ export interface ExtraAddressPayload {
 }
 
 export interface CreateContactPayload {
+  fiscalPositionId?: string | null;
   tagIds?: string[];
   /** Further addresses (invoice, delivery, other) besides the main one */
   extraAddresses?: ExtraAddressPayload[];
@@ -69,6 +70,7 @@ export interface CreateContactPayload {
 }
 
 export interface UpdateContactPayload {
+  fiscalPositionId?: string | null;
   tagIds?: string[];
   extraAddresses?: ExtraAddressPayload[];
   type?: ContactType;

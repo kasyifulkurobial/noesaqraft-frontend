@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFiscalTaxes } from '@/features/taxes/useFiscalTaxes';
 import { computeTaxedLine, sumLineAmounts } from '@nusa-erp/core-manifest';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -167,6 +168,13 @@ async function onSubmitSearch(value: string) {
 
 const cart = ref<CartLine[]>([]);
 const customerId = ref<string | null>(null);
+// Same swap the server applies at checkout, so the payable amount shown is the one charged
+const { fiscal } = useFiscalTaxes(customerId);
+function taxOf(l: CartLine): CartLine['tax'] {
+  const changed = l.tax ? fiscal.value.taxes[l.tax.id] : undefined;
+  if (changed === undefined) return l.tax;
+  return changed && { id: changed.id, name: changed.name, rule: changed };
+}
 const cartKey = computed(() => `pos:cart:${registerId.value}`);
 const pendingKey = computed(() => `pos:pending:${registerId.value}`);
 
@@ -242,14 +250,14 @@ const cents = (v: string | number) => Math.round(Number(v) * 100);
 function lineAmountsWith(l: CartLine, share: number) {
   const pct = Math.min(l.discountPercent, maxDiscount.value);
   // The loyalty share lowers every line the same way the server does (cashier discount first, then the reward share)
-  return computeTaxedLine({ quantity: l.quantity, unitPrice: l.unitPrice, discountPercent: 100 - ((100 - pct) * (100 - share)) / 100, tax: l.tax?.rule ?? null });
+  return computeTaxedLine({ quantity: l.quantity, unitPrice: l.unitPrice, discountPercent: 100 - ((100 - pct) * (100 - share)) / 100, tax: taxOf(l)?.rule ?? null });
 }
 const lineAmounts = (l: CartLine) => lineAmountsWith(l, 0);
 function totalsWith(share: number) {
   const amounts = cart.value.map((l) => lineAmountsWith(l, share));
   const t = sumLineAmounts(amounts);
   // PPN added on top of shelf prices (codes that exclude it); included PPN is already inside the subtotal
-  const added = cart.value.reduce((acc, l, i) => acc + (l.tax && !l.tax.rule.priceIncluded ? cents(amounts[i]!.taxAmount) : 0), 0);
+  const added = cart.value.reduce((acc, l, i) => acc + (taxOf(l)?.rule.priceIncluded === false ? cents(amounts[i]!.taxAmount) : 0), 0);
   return { subtotal: cents(t.subtotal), discount: cents(t.discountTotal), tax: cents(t.taxTotal), taxAdded: added, total: cents(t.totalAmount) };
 }
 /** Before any promotion, voucher or points: what the shelf prices add up to */

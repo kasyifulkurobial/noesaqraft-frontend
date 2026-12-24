@@ -49,6 +49,8 @@ const props = withDefaults(
     currencyCode?: string;
     /** Purchase tax codes (empty for a non-PKP company: no tax column) */
     taxCodes?: TaxCodeDto[];
+    /** The vendor's fiscal position applied to a product's default tax */
+    mapTax?: (taxId: string | null) => string | null;
     /** Purchase withholding tax codes (PPh 21/22/23/4(2)) */
     withholdingCodes?: WithholdingTaxCodeDto[];
     /** Analytic accounts for the Analytic column (hidden when empty and no line is tagged) */
@@ -59,6 +61,7 @@ const props = withDefaults(
     vendorId: null,
     currencyCode: 'IDR',
     taxCodes: () => [],
+    mapTax: (taxId: string | null) => taxId,
     withholdingCodes: () => [],
     analyticAccounts: () => [],
     readonly: false,
@@ -199,7 +202,7 @@ async function onProductSelected(index: number, productId: string | null) {
     line.unitPrice = selected.costPrice || 0;
     line.suggestedUnitPrice = undefined;
     // The product's default purchase tax, when the company may use it
-    if (selected.taxCodeId && codeById.value.get(selected.taxCodeId)?.isActive) line.taxCodeId = selected.taxCodeId;
+    if (selected.taxCodeId && codeById.value.get(selected.taxCodeId)?.isActive) line.taxCodeId = props.mapTax(selected.taxCodeId);
 
     // Check vendor price list if vendor is selected
     if (props.vendorId) {

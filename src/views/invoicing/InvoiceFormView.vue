@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFiscalTaxes } from '@/features/taxes/useFiscalTaxes';
 import { addDaysIso, todayIso } from '@/lib/date';
 import { computed, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
@@ -220,11 +221,18 @@ function defaultTax(id: string | null): string | null {
   return id && companyTaxes.codes.value.some((c) => c.id === id && c.isActive) ? id : null;
 }
 
+const { mapTax, remapLines } = useFiscalTaxes(partnerId);
+function pickPartner(id: string | null) {
+  partnerId.value = id;
+  void remapLines(id, lines, isVendor.value ? 'purchase' : 'sale', (taxId) => defaultTax(taxId) !== null);
+}
+
 function onProductSelected(productId: string, key: number) {
   const p = products.value.find((x) => x.id === productId);
   if (!p) return;
+  const tax = defaultTax(isVendor.value ? p.purchaseTaxCodeId : p.saleTaxCodeId);
   lines.value = lines.value.map((l) =>
-    l.key === key ? { ...l, uomId: p.baseUomId, unitPrice: Number(isVendor.value ? p.purchasePrice : p.salePrice), taxCodeId: defaultTax(isVendor.value ? p.purchaseTaxCodeId : p.saleTaxCodeId) ?? l.taxCodeId } : l,
+    l.key === key ? { ...l, uomId: p.baseUomId, unitPrice: Number(isVendor.value ? p.purchasePrice : p.salePrice), taxCodeId: tax ? mapTax(tax) : l.taxCodeId } : l,
   );
 }
 
@@ -343,7 +351,8 @@ function stayOnForm() {
       <section class="form-card mb-4" aria-label="Document information">
         <div class="form-grid">
           <v-autocomplete
-            v-model="partnerId"
+            :model-value="partnerId"
+            @update:model-value="pickPartner"
             :items="partnerOptions"
             :label="isVendor ? 'Vendor *' : 'Customer *'"
             :disabled="isLinked"

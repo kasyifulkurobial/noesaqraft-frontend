@@ -376,9 +376,21 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
       navigation: [
         { id: 'invoicing-invoices', label: 'Invoices', path: '/invoicing/invoices', icon: 'mdi-receipt-text-outline', order: 10 },
         { id: 'invoicing-payments', label: 'Payments', path: '/invoicing/payments', icon: 'mdi-cash-check', order: 20 },
-        { id: 'invoicing-payment-terms', label: 'Payment Terms', path: '/invoicing/payment-terms', icon: 'mdi-calendar-clock-outline', order: 30 },
-        { id: 'invoicing-tax-codes', label: 'Taxes', path: '/invoicing/tax-codes', icon: 'mdi-percent-outline', order: 40 },
-        { id: 'invoicing-efaktur', label: 'E-Faktur', path: '/invoicing/efaktur', icon: 'mdi-file-certificate-outline', order: 50 },
+        { id: 'invoicing-efaktur', label: 'E-Faktur', path: '/invoicing/efaktur', icon: 'mdi-file-certificate-outline', order: 30 },
+        {
+          id: 'invoicing-configuration-group',
+          label: 'Configuration',
+          icon: 'mdi-cog-outline',
+          path: '/invoicing/taxes',
+          order: 40,
+          children: [
+            { id: 'invoicing-taxes', label: 'Taxes', path: '/invoicing/taxes', icon: 'mdi-percent-outline', order: 10 },
+            { id: 'invoicing-journals', label: 'Journals', path: '/invoicing/journals', icon: 'mdi-book-outline', order: 20 },
+            { id: 'invoicing-fiscal-positions', label: 'Fiscal Positions', path: '/invoicing/fiscal-positions', icon: 'mdi-swap-horizontal', order: 25 },
+            { id: 'invoicing-payment-terms', label: 'Payment Terms', path: '/invoicing/payment-terms', icon: 'mdi-calendar-clock-outline', order: 30 },
+            { id: 'invoicing-settings', label: 'Accounts & Withholding', path: '/invoicing/configuration', icon: 'mdi-tune-variant', order: 40 },
+          ],
+        },
       ],
     },
     {

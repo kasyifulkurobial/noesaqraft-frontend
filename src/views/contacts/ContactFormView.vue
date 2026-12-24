@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { taxesApi } from '@/features/taxes/taxes.service';
 import { CONTACT_ADDRESS_TYPES, TAX_ID_TYPES, TAX_ID_TYPE_LABELS, validateTaxIdentity, type ContactAddressType, type ContactType, type TagDto, type TaxIdType } from '@nusa-erp/core-manifest';
 import { commercialApi } from '@/features/commercial/api';
 import { contactsApiService } from '@/features/contacts/contacts.service';
@@ -39,6 +40,14 @@ const taxIdType = ref<TaxIdType | null>(null);
 const taxIdNumber = ref('');
 const nitku = ref('');
 const isPkp = ref(false);
+const fiscalPositionId = ref<string | null>(null);
+const fiscalPositions = ref<{ value: string; title: string }[]>([]);
+onMounted(() =>
+  taxesApi
+    .listFiscalPositions()
+    .then((rows) => (fiscalPositions.value = rows.filter((p) => p.isActive).map((p) => ({ value: p.id, title: p.name }))))
+    .catch(() => {}),
+);
 const taxIdTypeItems = TAX_ID_TYPES.map((value) => ({ value, title: TAX_ID_TYPE_LABELS[value] }));
 const hasTin = computed(() => taxIdType.value === 'NPWP' || taxIdType.value === 'NIK');
 
@@ -174,6 +183,7 @@ onMounted(async () => {
         taxIdNumber.value = contact.taxIdNumber || '';
         nitku.value = contact.nitku || '';
         isPkp.value = contact.isPkp;
+        fiscalPositionId.value = contact.fiscalPositionId ?? null;
         creditLimit.value = Number(contact.creditLimit ?? 0) || 0;
         bankAccounts.value = (contact.bankAccounts ?? []).map((b) => ({
           bankName: b.bankName,
@@ -337,6 +347,7 @@ async function handleSave() {
         notes: notes.value.trim() || null,
         ...(canFinancial.value ? { creditLimit: isCustomer.value ? Math.max(0, Number(creditLimit.value) || 0) : 0, bankAccounts: cleanBankAccounts } : {}),
         ...taxPayload,
+        fiscalPositionId: fiscalPositionId.value,
         address: addressData,
         extraAddresses: extraPayload,
         tagIds: tagIds.value,
@@ -364,6 +375,7 @@ async function handleSave() {
         notes: notes.value.trim() || undefined,
         ...(canFinancial.value ? { creditLimit: isCustomer.value ? Math.max(0, Number(creditLimit.value) || 0) : 0, bankAccounts: cleanBankAccounts } : {}),
         ...taxPayload,
+        fiscalPositionId: fiscalPositionId.value ?? undefined,
         address: addressData ?? undefined,
         extraAddresses: extraPayload,
         tagIds: tagIds.value,
@@ -532,6 +544,20 @@ async function handleSave() {
           density="compact"
           hide-details="auto"
           :error-messages="formErrors.isPkp"
+          @update:model-value="onFormChanged"
+        />
+        <v-select
+          v-model="fiscalPositionId"
+          :items="fiscalPositions"
+          label="Fiscal position"
+          placeholder="Detected automatically"
+          persistent-placeholder
+          clearable
+          variant="outlined"
+          density="comfortable"
+          class="mt-3"
+          hint="Replaces the default taxes on this contact's documents"
+          persistent-hint
           @update:model-value="onFormChanged"
         />
       </section>

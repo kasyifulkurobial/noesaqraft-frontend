@@ -40,6 +40,23 @@ async function handleLogin() {
   }
 }
 
+/** Honeycomb on the brand panel (2-3-2), the shape of the logo; the empty entry is the logo itself. */
+const honeycomb = [
+  [
+    { icon: 'mdi-cart-outline', name: 'Sales' },
+    { icon: 'mdi-truck-outline', name: 'Purchase' },
+  ],
+  [
+    { icon: 'mdi-package-variant-closed', name: 'Inventory' },
+    { icon: '', name: 'logo' },
+    { icon: 'mdi-calculator-variant-outline', name: 'Accounting' },
+  ],
+  [
+    { icon: 'mdi-point-of-sale', name: 'Point of Sale' },
+    { icon: 'mdi-receipt-text-outline', name: 'Invoicing' },
+  ],
+];
+
 function fillCredentials(fillEmail: string, fillPass: string) {
   email.value = fillEmail;
   password.value = fillPass;
@@ -48,274 +65,347 @@ function fillCredentials(fillEmail: string, fillPass: string) {
 </script>
 
 <template>
-  <div class="login-canvas d-flex align-center justify-center pa-4">
-    <div class="login-container">
-      <!-- Brand & Security Header -->
-      <div class="text-center mb-6">
-        <div class="login-brand-icon mx-auto mb-3 d-flex align-center justify-center">
-          <v-icon icon="mdi-shield-lock-outline" size="28" color="#FFFFFF" />
+  <main class="login-canvas">
+    <div class="login">
+      <aside class="brand-side">
+        <div>
+          <p class="brand-title">Every part of your business, connected.</p>
+          <p class="brand-text">One flow from quotation to journal entry.</p>
         </div>
-        <h1 class="login-title mb-1">{{ APP_NAME }}</h1>
-        <p class="login-subtitle mb-0">Integrated business operations for Indonesian companies</p>
-      </div>
-
-      <!-- Login Card -->
-      <div class="login-card pa-6 pa-sm-8">
-        <h2 class="form-heading mb-1">Sign in to your workspace</h2>
-        <p class="form-subheading mb-5">Use your company account to continue</p>
-
-        <!-- Error Alert -->
-        <v-alert
-          v-if="errorMessage"
-          type="error"
-          variant="tonal"
-          density="comfortable"
-          class="mb-4 text-caption rounded-lg"
-          closable
-          @click:close="errorMessage = null"
-        >
-          {{ errorMessage }}
-        </v-alert>
-
-        <!-- Form -->
-        <form @submit.prevent="handleLogin">
-          <!-- Email Field -->
-          <div class="form-group mb-4">
-            <label for="login-email" class="form-label mb-1">Work email</label>
-            <div class="input-wrapper d-flex align-center">
-              <v-icon icon="mdi-email-outline" size="18" class="input-icon ml-3 text-muted" />
-              <input
-                id="login-email"
-                v-model="email"
-                type="email"
-                required
-                autocomplete="email"
-                placeholder="name@company.co.id"
-                class="field-input px-3 py-2 flex-grow-1"
-                :disabled="isLoading"
-              />
+        <div class="honeycomb">
+          <div v-for="(row, i) in honeycomb" :key="i" class="hex-row">
+            <div v-for="(item, j) in row" :key="item.name" class="hex" :class="{ 'hex--logo': !item.icon }" :style="{ '--delay': `${(i + j) * 90}ms` }">
+              <img v-if="!item.icon" src="/logo.jpeg" alt="" />
+              <template v-else>
+                <v-icon :icon="item.icon" size="28" />
+                <span>{{ item.name }}</span>
+              </template>
             </div>
           </div>
+        </div>
+      </aside>
 
-          <!-- Password Field -->
-          <div class="form-group mb-5">
-            <label for="login-password" class="form-label mb-1">Password</label>
-            <div class="input-wrapper d-flex align-center">
-              <v-icon icon="mdi-lock-outline" size="18" class="input-icon ml-3 text-muted" />
-              <input
-                id="login-password"
-                v-model="password"
-                :type="showPassword ? 'text' : 'password'"
-                required
-                autocomplete="current-password"
-                placeholder="Enter your password"
-                class="field-input px-3 py-2 flex-grow-1"
-                :disabled="isLoading"
-              />
-              <button
-                type="button"
-                class="btn-toggle-eye mr-2 px-2 py-1 text-muted cursor-pointer"
-                aria-label="Show or hide password"
-                @click="showPassword = !showPassword"
-              >
-                <v-icon :icon="showPassword ? 'mdi-eye-off-outline' : 'mdi-eye-outline'" size="18" />
+      <section class="form-side">
+        <div class="form-box">
+          <div class="brand-logo"><img src="/logo_text.jpeg" :alt="APP_NAME" /></div>
+
+          <h1 class="heading">Sign in to {{ APP_NAME }}</h1>
+          <p class="subheading">Use your registered company email.</p>
+
+          <v-alert v-if="errorMessage" type="error" variant="tonal" density="comfortable" class="mb-4" closable @click:close="errorMessage = null">
+            {{ errorMessage }}
+          </v-alert>
+
+          <form @submit.prevent="handleLogin">
+            <label for="login-email" class="field-label">Work email</label>
+            <div class="field">
+              <input id="login-email" v-model="email" type="email" required autocomplete="email" placeholder="name@company.co.id" :disabled="isLoading" />
+            </div>
+
+            <label for="login-password" class="field-label">Password</label>
+            <div class="field">
+              <input id="login-password" v-model="password" :type="showPassword ? 'text' : 'password'" required autocomplete="current-password" placeholder="Enter your password" :disabled="isLoading" />
+              <button type="button" class="eye" aria-label="Show or hide password" :aria-pressed="showPassword" @click="showPassword = !showPassword">
+                <v-icon :icon="showPassword ? 'mdi-eye-off-outline' : 'mdi-eye-outline'" size="20" />
               </button>
             </div>
-          </div>
 
-          <!-- Submit Button -->
-          <button
-            type="submit"
-            class="btn-submit w-100 py-3 d-flex align-center justify-center font-weight-semibold cursor-pointer"
-            :disabled="isLoading"
-          >
-            <v-progress-circular
-              v-if="isLoading"
-              indeterminate
-              size="20"
-              width="2"
-              color="#FFFFFF"
-              class="mr-2"
-            />
-            <span>{{ isLoading ? 'Signing in…' : 'Sign in' }}</span>
-          </button>
-        </form>
-
-        <!-- Demo Accounts Helper -->
-        <div v-if="isDev" class="demo-helpers mt-6 pt-5 border-t">
-          <p class="text-caption text-muted mb-2 font-weight-medium">Demo accounts (development only):</p>
-          <div class="d-flex flex-column ga-2">
-            <button
-              type="button"
-              class="btn-demo-account pa-2 d-flex align-center justify-space-between text-start cursor-pointer"
-              @click="fillCredentials('admin@nusa.erp', 'Admin123!')"
-            >
-              <div>
-                <div class="font-weight-semibold text-caption text-primary">System Administrator</div>
-                <div class="text-caption text-muted">admin@nusa.erp (all companies)</div>
-              </div>
-              <span class="btn-demo-badge">Use account</span>
+            <button type="submit" class="submit" :disabled="isLoading">
+              <v-progress-circular v-if="isLoading" indeterminate size="18" width="2" class="mr-2" />
+              {{ isLoading ? 'Signing in…' : 'Sign in' }}
             </button>
+          </form>
 
-            <button
-              type="button"
-              class="btn-demo-account pa-2 d-flex align-center justify-space-between text-start cursor-pointer"
-              @click="fillCredentials('staff@nusa.erp', 'Staff123!')"
-            >
-              <div>
-                <div class="font-weight-semibold text-caption text-primary">Operations Staff</div>
-                <div class="text-caption text-muted">staff@nusa.erp (Jakarta branch)</div>
-              </div>
-              <span class="btn-demo-badge">Use account</span>
-            </button>
+          <div v-if="isDev" class="demo">
+            <span>Demo (development only):</span>
+            <button type="button" @click="fillCredentials('admin@nusa.erp', 'Admin123!')">Administrator</button>
+            <button type="button" @click="fillCredentials('staff@nusa.erp', 'Staff123!')">Staff</button>
           </div>
         </div>
-      </div>
-
-      <!-- Footer Info -->
-      <div class="text-center mt-4">
-        <p class="text-caption text-muted mb-0">
-          {{ APP_NAME }} Core Security &bull; Multi-Tenant Isolated &bull; Encrypted HttpOnly Session
-        </p>
-      </div>
+      </section>
     </div>
-  </div>
+  </main>
 </template>
 
 <style scoped>
 .login-canvas {
-  width: 100vw;
-  min-height: 100vh;
-  background-color: var(--erp-background);
-  box-sizing: border-box;
-}
-
-.login-container {
   width: 100%;
-  max-width: 440px;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  position: relative;
+  isolation: isolate;
+  /* soft logo-blue light in two opposite corners */
+  background:
+    radial-gradient(60% 70% at 0% 0%, rgba(47, 107, 239, 0.22), transparent 70%),
+    radial-gradient(55% 65% at 100% 100%, rgba(22, 60, 156, 0.2), transparent 70%),
+    var(--erp-background);
 }
 
-.login-brand-icon {
-  width: 52px;
-  height: 52px;
-  background-color: var(--erp-action);
-  border-radius: var(--erp-radius-lg);
-  box-shadow: 0 4px 12px rgba(121, 168, 139, 0.3);
+/* honeycomb lines, faded out behind the card */
+.login-canvas::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97'%3E%3Cpath d='M28 0V16L56 32V65L28 81V97M28 16L0 32V65L28 81' fill='none' stroke='%232f6bef' stroke-opacity='.18'/%3E%3C/svg%3E");
+  mask-image: radial-gradient(closest-side, transparent 45%, #000);
 }
 
-.login-title {
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--erp-text-primary);
+.login {
+  box-shadow: 0 24px 60px rgba(22, 60, 156, 0.14);
+  width: 100%;
+  max-width: 1120px;
+  min-height: 640px;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  background: #fff; /* the logo file has a white background */
+  border: 1px solid var(--erp-border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.brand-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 48px;
+  padding: 48px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(160deg, #2f6bef, #163c9c); /* logo blue */
+  color: #fff;
+  text-align: center;
+}
+
+.brand-title {
+  max-width: 420px;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.3;
   letter-spacing: -0.02em;
 }
 
-.login-subtitle {
-  font-size: 13px;
-  color: var(--erp-text-secondary);
+/* two large faint hexagons bleeding off the corners */
+.brand-side::before,
+.brand-side::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 320px;
+  height: 370px;
+  background: rgba(255, 255, 255, 0.06);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
 }
 
-.login-card {
-  background-color: var(--erp-surface);
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-radius-lg);
-  box-shadow: 0 10px 30px rgba(14, 27, 51, 0.05);
+.brand-side::before {
+  top: -190px;
+  right: -120px;
 }
 
-.form-heading {
-  font-size: 18px;
-  font-weight: 600;
+.brand-side::after {
+  bottom: -200px;
+  left: -140px;
+}
+
+.brand-text {
+  margin-top: 10px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.honeycomb {
+  background: radial-gradient(closest-side, rgba(147, 197, 253, 0.35), transparent);
+}
+
+.hex-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* pointy-top hexagons nest into each other */
+.hex-row + .hex-row {
+  margin-top: -24px;
+}
+
+.hex {
+  width: 116px;
+  height: 134px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.13);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+
+.hex {
+  animation: hex-in 0.45s ease-out var(--delay) backwards;
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.hex:hover {
+  background: rgba(255, 255, 255, 0.24);
+  transform: translateY(-4px);
+}
+
+.hex--logo,
+.hex--logo:hover {
+  background: #fff;
+}
+
+/* logo.jpeg has wide white margins around the mark */
+.hex--logo img {
+  width: 210px;
+  max-width: none;
+  flex-shrink: 0;
+}
+
+@keyframes hex-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hex {
+    animation: none;
+    transition: none;
+  }
+}
+
+.form-side {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 32px;
+}
+
+.form-box {
+  width: 100%;
+  max-width: 460px;
+}
+
+/* logo_text.jpeg has wide white margins: show only the mark and the name */
+.brand-logo {
+  width: 190px;
+  height: 56px;
+  overflow: hidden;
+}
+
+.brand-logo img {
+  display: block;
+  width: 273px;
+  max-width: none;
+  margin: -49px 0 0 -41px;
+}
+
+.heading {
+  margin: 32px 0 6px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--erp-text-primary);
 }
 
-.form-subheading {
-  font-size: 13px;
+.subheading {
+  margin-bottom: 24px;
+  font-size: 14px;
   color: var(--erp-text-secondary);
 }
 
-.form-label {
+.field-label {
   display: block;
-  font-size: 13px;
+  margin-bottom: 6px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--erp-text-primary);
 }
 
-.input-wrapper {
-  background-color: var(--erp-background);
+.field {
+  display: flex;
+  align-items: center;
+  margin-bottom: 18px;
   border: 1px solid var(--erp-border);
   border-radius: var(--erp-radius-md);
-  transition: all 0.2s ease;
+  background: #fff;
 }
 
-.input-wrapper:focus-within {
-  border-color: var(--erp-primary);
-  box-shadow: 0 0 0 2px rgba(121, 168, 139, 0.2);
-  background-color: var(--erp-surface);
+.field:focus-within {
+  border-color: var(--erp-action);
+  box-shadow: 0 0 0 2px var(--erp-primary-soft);
+  background: #fff;
 }
 
-.field-input {
-  border: none;
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 0;
+  outline: 0;
   background: transparent;
-  outline: none;
   font-size: 14px;
   color: var(--erp-text-primary);
+}
+
+.eye {
+  padding: 8px 12px;
+  color: var(--erp-text-secondary);
+}
+
+.submit {
   width: 100%;
-}
-
-.field-input::placeholder {
-  color: var(--erp-text-muted);
-}
-
-.btn-toggle-eye {
-  background: transparent;
-  border: none;
-}
-
-.btn-submit {
-  background-color: var(--erp-action);
-  color: #FFFFFF;
-  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 6px;
+  padding: 13px;
   border-radius: var(--erp-radius-md);
+  background: var(--erp-action);
+  color: #fff;
   font-size: 14px;
-  transition: background-color 0.2s ease, transform 0.1s ease;
+  font-weight: 600;
 }
 
-.btn-submit:hover:not(:disabled) {
-  background-color: var(--erp-action);
-}
-
-.btn-submit:active:not(:disabled) {
-  transform: scale(0.99);
-}
-
-.btn-submit:disabled {
+.submit:disabled {
   opacity: 0.7;
   cursor: not-allowed;
 }
 
-.btn-demo-account {
-  background-color: var(--erp-surface-raised);
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-radius-md);
-  transition: all 0.15s ease;
+.demo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+  font-size: 12px;
+  color: var(--erp-text-secondary);
 }
 
-.btn-demo-account:hover {
-  background-color: var(--erp-primary-soft);
-  border-color: var(--erp-primary);
-}
-
-.btn-demo-badge {
-  font-size: 11px;
-  font-weight: 600;
-  background-color: var(--erp-surface);
+.demo button {
   color: var(--erp-link);
-  padding: 2px 8px;
-  border-radius: 4px;
-  border: 1px solid var(--erp-border);
+  font-weight: 600;
 }
 
-.border-t {
-  border-top: 1px solid var(--erp-border);
+@media (max-width: 900px) {
+  .login {
+    grid-template-columns: 1fr;
+    max-width: 480px;
+    min-height: 0;
+  }
+
+  .brand-side {
+    display: none;
+  }
 }
 </style>

@@ -65,6 +65,8 @@ const props = withDefaults(
     readonly?: boolean;
     /** Sale tax codes (empty for a non-PKP company: no tax column) */
     taxCodes?: TaxCodeDto[];
+    /** The customer's fiscal position applied to a product's default tax */
+    mapTax?: (taxId: string | null) => string | null;
     /** Analytic accounts for the Analytic column (hidden when empty and no line is tagged) */
     analyticAccounts?: AnalyticAccountDto[];
     priceListId?: string | null;
@@ -76,6 +78,7 @@ const props = withDefaults(
     rewardsRemovable?: boolean;
   }>(),
   {
+    mapTax: (taxId: string | null) => taxId,
     readonly: false,
     taxCodes: () => [],
     analyticAccounts: () => [],
@@ -308,7 +311,7 @@ async function fillPrices() {
         ...(!current.uomId && product ? { uomId: product.baseUomId } : {}),
         ...(current.reprice.price && !sameTier ? { unitPrice: now.unitPrice } : {}),
         ...(current.reprice.discount && !sameTier ? { discountPercent: now.discountPercent ?? 0 } : {}),
-        ...(tax && codeById.value.get(tax)?.isActive ? { taxCodeId: tax } : {}),
+        ...(tax && codeById.value.get(tax)?.isActive ? { taxCodeId: props.mapTax(tax) } : {}),
       });
     } catch {
       // The line stays marked, and the form refuses to save it with a price nobody computed
@@ -388,7 +391,7 @@ function handleProductChange(lineIndex: number, productId: string | null) {
   line.reprice = reprice({ price: true, discount: true });
   line.autoCost = autoCostOf(line, selected.cost);
   // The product's default sale tax, when the company may use it
-  if (selected.taxCodeId && codeById.value.get(selected.taxCodeId)?.isActive) line.taxCodeId = selected.taxCodeId;
+  if (selected.taxCodeId && codeById.value.get(selected.taxCodeId)?.isActive) line.taxCodeId = props.mapTax(selected.taxCodeId);
   const updated = [...props.modelValue];
   updated[lineIndex] = line;
   emit('update:modelValue', updated);
