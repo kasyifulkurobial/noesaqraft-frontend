@@ -143,7 +143,7 @@ const lines = computed(() =>
 );
 const pathOf = (pts: { x: number; y: number }[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
-// ----- donut (first series only)
+// donut (first series only)
 const slices = computed(() => {
   const values = props.categories.map((c, i) => ({ label: c, value: Math.max(0, colored.value[0]?.values[i] ?? 0), color: chartColor(i) }));
   const total = values.reduce((a, s) => a + s.value, 0);
@@ -168,7 +168,6 @@ const slices = computed(() => {
   };
 });
 
-// ----- tooltip
 const active = ref<{ ci: number; x: number; y: number } | null>(null);
 function show(ci: number) {
   active.value = { ci, x: centerX(ci), y: PAD.t };
@@ -209,7 +208,6 @@ const donutSlices = computed(() => slices.value.items.filter((s) => s.value > 0)
         <span v-for="s in colored" :key="s.name" class="legend-item"><i class="swatch" :style="{ background: s.color }" />{{ s.name }}</span>
       </div>
 
-      <!-- Bar and line -->
       <div v-if="type !== 'donut'" class="plot" @mouseleave="hide">
         <svg :width="width" :height="height" :viewBox="`0 0 ${width} ${height}`" role="group" :aria-label="label">
           <title>{{ label }}</title>
@@ -254,7 +252,6 @@ const donutSlices = computed(() => slices.value.items.filter((s) => s.value > 0)
         </svg>
       </div>
 
-      <!-- Donut -->
       <div v-else class="donut-row">
         <div class="plot donut-plot" @mouseleave="hide">
           <svg width="240" height="240" viewBox="0 0 240 240" role="group" :aria-label="label">

@@ -107,6 +107,10 @@ import LandedCostFormView from '@/views/inventory/LandedCostFormView.vue';
 import InventoryReportsView from '@/views/inventory/InventoryReportsView.vue';
 import InvoicingOverviewView from '@/views/invoicing/InvoicingOverviewView.vue';
 import InvoicesListView from '@/views/invoicing/InvoicesListView.vue';
+import VendorDocumentsListView from '@/views/invoicing/VendorDocumentsListView.vue';
+import VendorsListView from '@/views/invoicing/VendorsListView.vue';
+import BatchPaymentsListView from '@/views/invoicing/BatchPaymentsListView.vue';
+import BatchPaymentView from '@/views/invoicing/BatchPaymentView.vue';
 import InvoiceDetailView from '@/views/invoicing/InvoiceDetailView.vue';
 import InvoiceFormView from '@/views/invoicing/InvoiceFormView.vue';
 import PaymentsListView from '@/views/invoicing/PaymentsListView.vue';
@@ -262,7 +266,7 @@ const router = createRouter({
       component: CompanyFormView,
       meta: { permission: 'companies.manage', tab: { viewId: 'company-edit', title: 'Edit Company', icon: 'mdi-pencil-outline' } },
     },
-    // Licensing (Phase 15): workspace settings, deployment-wide
+    // Licensing: workspace settings, deployment-wide
     {
       path: '/admin/license',
       name: 'admin-license',
@@ -287,7 +291,6 @@ const router = createRouter({
       component: ModuleNotInstalledView,
       meta: { tab: { viewId: 'module-not-installed', title: 'App Not Installed', icon: 'mdi-puzzle-outline' } },
     },
-    // Contacts Module Routes
     {
       path: '/contacts',
       name: 'contacts-list',
@@ -322,7 +325,6 @@ const router = createRouter({
       component: TagsListView,
       meta: { moduleId: 'contacts', permission: 'contacts.create', tab: { viewId: 'contacts-tags', title: 'Contact Tags', icon: 'mdi-tag-multiple-outline' } },
     },
-    // Products Module Routes
     {
       path: '/products',
       name: 'products-list',
@@ -383,7 +385,6 @@ const router = createRouter({
       component: ProductDetailView,
       meta: { moduleId: 'products', permission: 'products.read' },
     },
-    // Sales Module Routes
     {
       path: '/sales/overview',
       name: 'sales-overview',
@@ -796,7 +797,7 @@ const router = createRouter({
       component: PriceListFormView,
       meta: { moduleId: 'sales', permission: 'sales.read', tab: { viewId: 'sales-price-list', title: 'Pricelist', icon: 'mdi-tag-multiple-outline' } },
     },
-    // Inventory Module Routes (Phase 10). `meta.tab` drives the generic workspace-tab branch in afterEach.
+    // Inventory Module Routes. `meta.tab` drives the generic workspace-tab branch in afterEach.
     { path: '/inventory', redirect: '/inventory/overview' },
     { path: '/inventory/stock', redirect: '/inventory/products' },
     {
@@ -1049,7 +1050,6 @@ const router = createRouter({
       component: StockRevaluationFormView,
       meta: { moduleId: 'inventory', permission: 'inventory.manage', tab: { viewId: 'stock-revaluation-new', title: 'Revalue Stock', icon: 'mdi-scale-unbalanced' } },
     },
-    // CRM Module Routes
     {
       path: '/crm/overview',
       name: 'crm-overview',
@@ -1277,7 +1277,6 @@ const router = createRouter({
       component: UtmConfigView,
       meta: { moduleId: 'crm', permission: 'crm.manage', tab: { viewId: 'crm-utm', title: 'UTM Tracking', icon: 'mdi-bullhorn-outline' } },
     },
-    // Purchase Module Routes (Phase 9)
     {
       path: '/purchase/overview',
       name: 'purchase-overview',
@@ -1379,7 +1378,7 @@ const router = createRouter({
       component: PurchasePriceComparisonView,
       meta: { moduleId: 'purchase', permission: 'purchase.read' },
     },
-    // Invoicing Module Routes (Phase 11), declarative tabs like Inventory
+    // Invoicing Module Routes, declarative tabs like Inventory
     { path: '/invoicing', redirect: '/invoicing/overview' },
     {
       path: '/invoicing/overview',
@@ -1396,14 +1395,57 @@ const router = createRouter({
     {
       path: '/invoicing/vendor-bills',
       name: 'invoicing-vendor-bills',
-      component: InvoicesListView,
-      meta: { moduleId: 'invoicing', permission: 'invoicing.read', documentGroup: 'vendor', tab: { viewId: 'vendor-bills', title: 'Vendor Bills', icon: 'mdi-file-document-arrow-right-outline' } },
+      component: VendorDocumentsListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', documentType: 'VENDOR_BILL', tab: { viewId: 'vendor-bills', title: 'Vendor Bills', icon: 'mdi-file-document-arrow-right-outline' } },
     },
     {
       path: '/invoicing/credit-notes',
       name: 'invoicing-credit-notes',
       component: InvoicesListView,
-      meta: { moduleId: 'invoicing', permission: 'invoicing.read', documentGroup: 'credit', tab: { viewId: 'credit-notes', title: 'Credit Notes', icon: 'mdi-file-undo-outline' } },
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', documentGroup: 'customer-credit', tab: { viewId: 'credit-notes', title: 'Credit Notes', icon: 'mdi-file-undo-outline' } },
+    },
+    {
+      path: '/invoicing/vendor-refunds',
+      name: 'invoicing-vendor-refunds',
+      component: VendorDocumentsListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', documentType: 'VENDOR_CREDIT_NOTE', tab: { viewId: 'vendor-refunds', title: 'Vendor Refunds', icon: 'mdi-file-undo-outline' } },
+    },
+    {
+      path: '/invoicing/vendor-payments',
+      name: 'invoicing-vendor-payments',
+      component: PaymentsListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.payments.read', partnerType: 'VENDOR', tab: { viewId: 'vendor-payments', title: 'Vendor Payments', icon: 'mdi-cash-multiple' } },
+    },
+    {
+      path: '/invoicing/batch-payments',
+      name: 'invoicing-batch-payments',
+      component: BatchPaymentsListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.payments.read', tab: { viewId: 'batch-payments', title: 'Batch Payments', icon: 'mdi-bank-transfer-out' } },
+    },
+    {
+      path: '/invoicing/batch-payments/new',
+      name: 'invoicing-batch-payment-new',
+      component: BatchPaymentView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.payments.register', tab: { viewId: 'batch-payment-new', title: 'New Batch Payment', icon: 'mdi-plus-box-outline' } },
+    },
+    {
+      path: '/invoicing/batch-payments/:id',
+      name: 'invoicing-batch-payment-detail',
+      component: BatchPaymentView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.payments.read', tab: { viewId: 'batch-payment', title: 'Batch Payment', icon: 'mdi-bank-transfer-out' } },
+    },
+    {
+      path: '/invoicing/vendor-products',
+      name: 'invoicing-vendor-products',
+      component: ProductsListView,
+      props: { preset: 'can_purchase' },
+      meta: { moduleId: 'invoicing', permission: 'products.read', tab: { viewId: 'vendor-products', title: 'Products', icon: 'mdi-package-variant-closed' } },
+    },
+    {
+      path: '/invoicing/vendors',
+      name: 'invoicing-vendors',
+      component: VendorsListView,
+      meta: { moduleId: 'invoicing', permission: 'contacts.read', tab: { viewId: 'vendors', title: 'Vendors', icon: 'mdi-store-outline' } },
     },
     {
       path: '/invoicing/invoices/new',
@@ -1434,6 +1476,12 @@ const router = createRouter({
       name: 'invoicing-payment-new',
       component: PaymentFormView,
       meta: { moduleId: 'invoicing', permission: 'invoicing.payments.register', tab: { viewId: 'payment-new', title: 'New Payment', icon: 'mdi-cash-plus' } },
+    },
+    {
+      path: '/invoicing/payments/:id/edit',
+      name: 'invoicing-payment-edit',
+      component: PaymentFormView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.payments.register', tab: { viewId: 'payment-edit', title: 'Edit Payment', icon: 'mdi-pencil-outline' } },
     },
     {
       path: '/invoicing/payments/:id',
@@ -1702,7 +1750,7 @@ const router = createRouter({
       component: PaymentProviderFormView,
       meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'invoicing-payment-provider-detail', title: 'Payment Provider', icon: 'mdi-credit-card-settings-outline' } },
     },
-    // Accounting Module Routes (Phase 12), declarative tabs
+    // Accounting Module Routes, declarative tabs
     { path: '/accounting', redirect: '/accounting/overview' },
     {
       path: '/accounting/overview',
@@ -1873,7 +1921,7 @@ const router = createRouter({
       component: AccountingConfigurationView,
       meta: { moduleId: 'accounting', permission: 'accounting.read', tab: { viewId: 'configuration', title: 'Configuration', icon: 'mdi-cog-outline' } },
     },
-    // Point of Sale Module Routes (Phase 13). The register screen uses the focus layout (no ERP shell, no tab).
+    // Point of Sale Module Routes. The register screen uses the focus layout (no ERP shell, no tab).
     { path: '/pos', redirect: '/pos/overview' },
     {
       path: '/pos/overview',
@@ -1971,7 +2019,7 @@ const router = createRouter({
       component: PosRegisterFormView,
       meta: { moduleId: 'pos', permission: 'pos.config.manage', tab: { viewId: 'register-edit', title: 'Edit Register', icon: 'mdi-pencil-outline' } },
     },
-    // Phase 14: product variants (Products) and the optional UMKM apps, declarative tabs
+    // Product variants (Products) and the optional UMKM apps, declarative tabs
     {
       path: '/products/variants',
       name: 'products-variants',
@@ -2335,7 +2383,7 @@ function resolveProductHostApp(
   if (activeApp && activeApp !== 'workspace' && activeApp !== 'products') {
     return activeApp;
   }
-  for (const candidate of ['sales', 'purchase', 'inventory', 'pos', 'manufacturing']) {
+  for (const candidate of ['sales', 'purchase', 'inventory', 'pos', 'manufacturing', 'invoicing']) {
     if (moduleRegistry.isModuleInstalled(candidate)) return candidate;
   }
   return 'workspace';

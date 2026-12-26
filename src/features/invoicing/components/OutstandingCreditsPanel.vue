@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { InvoiceDetailDto, OutstandingCreditDto } from '@nusa-erp/core-manifest';
+import type { ApplyCreditPayload, InvoiceDetailDto, OutstandingCreditDto } from '@nusa-erp/core-manifest';
 import { invoicingApi } from '../api/invoicing.service';
 import { formatDate, formatIdr } from '../invoicing.meta';
 
@@ -19,10 +19,12 @@ const error = ref<string | null>(null);
 const eligible = computed(
   () =>
     props.invoice.status === 'POSTED' &&
-    !props.invoice.documentType.endsWith('CREDIT_NOTE') &&
     Number(props.invoice.amountDue) > 0,
 );
-const outbound = computed(() => props.invoice.documentType === 'VENDOR_BILL');
+const vendor = computed(() => props.invoice.documentType.startsWith('VENDOR'));
+/** A credit note or refund looks the other way: which open documents it can settle */
+const isCredit = computed(() => props.invoice.documentType.endsWith('CREDIT_NOTE'));
+const TYPE = computed(() => ({ PAYMENT: 'Payment', CREDIT_NOTE: vendor.value ? 'Refund' : 'Credit note', INVOICE: vendor.value ? 'Bill' : 'Invoice' }));
 
 async function load() {
   credits.value = [];
@@ -40,7 +42,14 @@ async function add(c: OutstandingCreditDto) {
   busyId.value = c.id;
   error.value = null;
   try {
-    emit('updated', await invoicingApi.applyCredit(props.invoice.id, c.kind === 'PAYMENT' ? { paymentId: c.id } : { creditNoteId: c.id }));
+    if (c.kind === 'INVOICE') {
+      // It is the open document that gets settled, with this credit note
+      await invoicingApi.applyCredit(c.id, { creditNoteId: props.invoice.id });
+      emit('updated', await invoicingApi.getInvoice(props.invoice.id));
+    } else {
+      const payload: ApplyCreditPayload = c.kind === 'PAYMENT' ? { paymentId: c.id } : { creditNoteId: c.id };
+      emit('updated', await invoicingApi.applyCredit(props.invoice.id, payload));
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'The credit could not be applied';
   } finally {
@@ -50,27 +59,28 @@ async function add(c: OutstandingCreditDto) {
 </script>
 
 <template>
-  <section v-if="credits.length" class="card mb-4" aria-label="Outstanding credits">
-    <h2 class="section-title">{{ outbound ? 'Outstanding debits' : 'Outstanding credits' }}</h2>
+  <section v-if="credits.length" class="card mb-4" :aria-label="isCredit ? 'Open documents' : 'Outstanding credits'">
+    <h2 class="section-title">{{ isCredit ? `Use it on an open ${vendor ? 'bill' : 'invoice'}` : `Credit you ${vendor ? 'have' : 'gave'}` }}</h2>
     <p class="hint">
-      Payments and credit notes of this {{ outbound ? 'vendor' : 'customer' }} that are not applied yet. Adding one settles this document
-      with it; no journal entry is made.
+      <template v-if="isCredit">Open documents of this {{ vendor ? 'vendor' : 'customer' }} that this one can settle.</template>
+      <template v-else>Payments and {{ vendor ? 'refunds' : 'credit notes' }} of this {{ vendor ? 'vendor' : 'customer' }} that are not used yet.</template>
+      Applying one lowers what is due on both.
     </p>
     <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-3">{{ error }}</v-alert>
     <div class="table-scroll">
       <v-table class="wp-table lines">
         <thead>
-          <tr><th>Document</th><th>Type</th><th>Date</th><th class="num">Available</th><th /></tr>
+          <tr><th>Document</th><th>Type</th><th>Date</th><th class="num">{{ isCredit ? 'Amount due' : 'Available' }}</th><th /></tr>
         </thead>
         <tbody>
           <tr v-for="c in credits" :key="`${c.kind}-${c.id}`">
             <td class="strong">{{ c.number ?? '—' }}</td>
-            <td>{{ c.kind === 'PAYMENT' ? 'Payment' : 'Credit note' }}</td>
+            <td>{{ TYPE[c.kind] }}</td>
             <td>{{ formatDate(c.date) }}</td>
             <td class="num">{{ formatIdr(c.available) }}<span v-if="c.available !== c.amount" class="muted"> of {{ formatIdr(c.amount) }}</span></td>
             <td class="act">
               <v-btn size="small" variant="tonal" color="primary" class="text-none" prepend-icon="mdi-plus" :loading="busyId === c.id" :disabled="busyId !== null" @click="add(c)">
-                Add
+                Apply
               </v-btn>
             </td>
           </tr>

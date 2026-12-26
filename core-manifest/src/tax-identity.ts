@@ -1,5 +1,5 @@
 /**
- * Indonesian tax identity (Phase 17.1). Pure functions shared by the API (authoritative validation and normalisation)
+ * Indonesian tax identity. Pure functions shared by the API (authoritative validation and normalisation)
  * and the web (inline feedback). Values are stored as digits only.
  *
  * - NPWP: 16 digits. A legacy 15-digit NPWP becomes "0" + the 15 digits (DJP conversion rule).
@@ -108,9 +108,7 @@ export function describeTaxId(type: TaxIdType | null | undefined, number: string
   return `${TAX_ID_TYPE_LABELS[type]} ${number}`;
 }
 
-// -------------------------------------------------------------
 // Company profile (seller identity printed on documents)
-// -------------------------------------------------------------
 
 export interface CompanyProfileDto {
   id: string;

@@ -32,7 +32,6 @@ const registry = useModuleRegistryStore();
 const genealogyVisible = computed(() => registry.isModuleInstalled('manufacturing') && auth.hasPermission('manufacturing.read'));
 const canManage = computed(() => auth.hasPermission('inventory.warehouses.manage'));
 
-// Edit dates dialog
 const isEditOpen = ref(false);
 const editLoading = ref(false);
 const editError = ref<string | null>(null);
@@ -201,7 +200,6 @@ function getStatusLabel(status: LotExpirationStatus) {
         </dl>
       </div>
 
-      <!-- Location breakdown -->
       <div class="doc-card mb-6">
         <h2 class="section-title">On-Hand Location Breakdown</h2>
         <div v-if="!lot.locations || lot.locations.length === 0" class="text-medium-emphasis py-2">
@@ -249,7 +247,6 @@ function getStatusLabel(status: LotExpirationStatus) {
         </section>
       </div>
 
-      <!-- Upstream, stock now and downstream (Odoo traceability) -->
       <div class="doc-card chain">
         <h2 class="section-title">Where it came from and where it went</h2>
         <div class="chain-grid">
@@ -290,7 +287,6 @@ function getStatusLabel(status: LotExpirationStatus) {
         </div>
       </div>
 
-      <!-- Upstream & Downstream Traceability Ledger -->
       <div class="doc-card">
         <h2 class="section-title">Traceability Ledger (Audit Trail)</h2>
         <div v-if="!traceability?.movements || traceability.movements.length === 0" class="text-medium-emphasis py-2">
@@ -340,7 +336,6 @@ function getStatusLabel(status: LotExpirationStatus) {
         </div>
       </div>
 
-      <!-- Edit Modal -->
       <v-dialog v-model="isEditOpen" max-width="500" persistent>
         <v-card class="pa-4">
           <v-card-title class="text-h6 font-weight-bold px-0 pt-0">

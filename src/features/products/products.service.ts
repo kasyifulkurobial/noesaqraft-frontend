@@ -75,7 +75,6 @@ export const productsApiService = {
     return apiClient.delete(`/products/${id}`);
   },
 
-  // Categories
   async getCategories(): Promise<ProductCategoryDto[]> {
     return apiClient.get<ProductCategoryDto[]>('/product-categories');
   },
@@ -100,7 +99,6 @@ export const productsApiService = {
     return apiClient.post<AvataxCategoryDto>('/product-categories/avatax-categories', payload);
   },
 
-  // UoM
   async getUomCategories(): Promise<UomCategoryDto[]> {
     return apiClient.get<UomCategoryDto[]>('/uom/categories');
   },
@@ -133,7 +131,6 @@ export const productsApiService = {
     return apiClient.post<UomConversionResultDto>('/uom/convert', payload);
   },
 
-  // Product Packaging (Phase 18.5d)
   async getProductPackagings(productId: string): Promise<ProductPackagingDto[]> {
     return apiClient.get<ProductPackagingDto[]>(`/products/${productId}/packagings`);
   },

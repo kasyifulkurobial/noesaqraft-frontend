@@ -22,7 +22,6 @@ const dragOverStageId = ref<string | null>(null);
 const isMovingStage = ref(false);
 const moveErrorMessage = ref<string | null>(null);
 
-// Filters
 const myOnly = ref(false);
 const selectedTeamId = ref<string | null>(null);
 const salesTeams = ref<SalesTeamDto[]>([]);
@@ -59,7 +58,6 @@ async function loadPipeline() {
     myOnly: myOnly.value,
   });
 
-  // Initialize folded columns based on stage.isFolded from backend
   if (crmStore.pipelineBoard) {
     const set = new Set<string>();
     for (const col of crmStore.pipelineBoard.stages) {
@@ -186,7 +184,6 @@ const formatClosing = (iso: string | null | undefined) =>
       </template>
     </PageHeader>
 
-    <!-- Top Filter Controls Bar -->
     <div class="kanban-filters">
       <div class="filter-left">
         <v-btn
@@ -228,7 +225,6 @@ const formatClosing = (iso: string | null | undefined) =>
 
     <div v-else-if="crmStore.pipelineBoard" class="kanban-board" :aria-busy="isMovingStage">
       <template v-for="col in crmStore.pipelineBoard.stages" :key="col.stage.id">
-        <!-- Folded (Collapsed) Column Strip -->
         <div
           v-if="foldedStageIds.has(col.stage.id)"
           class="kanban-column is-folded"
@@ -254,7 +250,6 @@ const formatClosing = (iso: string | null | undefined) =>
           <div class="folded-total">{{ formatIdr(col.totalRevenue) }}</div>
         </div>
 
-        <!-- Normal (Expanded) Column -->
         <section
           v-else
           class="kanban-column"
@@ -316,7 +311,6 @@ const formatClosing = (iso: string | null | undefined) =>
               @click="openOppDetail(opp)"
               @keydown.enter.self="openOppDetail(opp)"
             >
-              <!-- Card Top Header -->
               <div class="card-top">
                 <div class="card-title">{{ opp.title }}</div>
                 <div class="card-badges">
@@ -330,7 +324,6 @@ const formatClosing = (iso: string | null | undefined) =>
                 </div>
               </div>
 
-              <!-- Contact & Team Info -->
               <div class="card-meta">
                 <div class="card-contact">
                   <v-icon icon="mdi-domain" size="13" class="meta-icon" />
@@ -342,7 +335,6 @@ const formatClosing = (iso: string | null | undefined) =>
                 </div>
               </div>
 
-              <!-- Multi-Tag Badges -->
               <div v-if="opp.tags && opp.tags.length > 0" class="card-tags">
                 <span
                   v-for="tag in opp.tags"
@@ -354,7 +346,6 @@ const formatClosing = (iso: string | null | undefined) =>
                 </span>
               </div>
 
-              <!-- Revenue & Probability -->
               <div class="card-figures">
                 <span class="wp-num wp-strong revenue-val">{{ formatIdr(opp.expectedRevenue) }}</span>
                 <span class="wp-num wp-muted prob-val">{{ opp.probability }}%</span>
@@ -507,7 +498,6 @@ const formatClosing = (iso: string | null | undefined) =>
   align-items: flex-start;
 }
 
-/* Normal Expanded Column */
 .kanban-column {
   display: flex;
   flex-direction: column;
@@ -528,7 +518,6 @@ const formatClosing = (iso: string | null | undefined) =>
   border-color: var(--erp-primary, #1664C0);
 }
 
-/* Folded Column */
 .kanban-column.is-folded {
   flex: 0 0 46px;
   width: 46px;
@@ -585,7 +574,6 @@ const formatClosing = (iso: string | null | undefined) =>
   white-space: nowrap;
 }
 
-/* Column Head */
 .column-head {
   display: flex;
   align-items: flex-start;
@@ -649,7 +637,6 @@ const formatClosing = (iso: string | null | undefined) =>
   gap: 2px;
 }
 
-/* Cards List */
 .cards {
   display: flex;
   flex-direction: column;

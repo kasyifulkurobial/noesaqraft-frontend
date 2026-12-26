@@ -26,7 +26,6 @@ const expirationStatus = ref<LotExpirationStatus | ''>('');
 const page = ref(1);
 const limit = ref(25);
 
-// New lot modal
 const isCreateOpen = ref(false);
 const createLoading = ref(false);
 const createError = ref<string | null>(null);
@@ -252,7 +251,6 @@ function getStatusLabel(status: LotExpirationStatus) {
       </template>
     </DataTable>
 
-    <!-- Create Lot Modal -->
     <v-dialog v-model="isCreateOpen" max-width="540" persistent>
       <v-card class="pa-4">
         <v-card-title class="text-h6 font-weight-bold px-0 pt-0">

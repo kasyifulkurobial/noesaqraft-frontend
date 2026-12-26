@@ -60,19 +60,16 @@ const source = ref('Website');
 const description = ref('');
 const loadedTitle = ref('');
 
-// Marketing / UTM
 const utmCampaignId = ref<string | null>(null);
 const utmMediumId = ref<string | null>(null);
 const utmSourceId = ref<string | null>(null);
 
-// Auxiliary lists
 const salesTeams = ref<SalesTeamDto[]>([]);
 const availableTags = ref<TagDto[]>([]);
 const campaigns = ref<UtmCampaignDto[]>([]);
 const mediums = ref<UtmMediumDto[]>([]);
 const utmSources = ref<UtmSourceDto[]>([]);
 
-// Duplicate detection
 const duplicateRecords = ref<any[]>([]);
 let duplicateCheckTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -135,7 +132,6 @@ onMounted(async () => {
   try {
     if (crmStore.stages.length === 0) await crmStore.fetchStages();
 
-    // Load commercial dropdown metadata in parallel
     const [teamsRes, tagsRes, campaignsRes, mediumsRes, sourcesRes] = await Promise.allSettled([
       commercialApi.listSalesTeams(),
       commercialApi.listTags(),
@@ -360,7 +356,6 @@ async function handleSave() {
       {{ submitError }}
     </v-alert>
 
-    <!-- Duplicate Detection Warning Banner -->
     <v-alert
       v-if="duplicateRecords.length > 0"
       type="warning"
@@ -395,7 +390,6 @@ async function handleSave() {
     <LoadingState v-if="loading" :rows="4" :columns="2" />
 
     <form v-else class="wp-card" @submit.prevent="handleSave">
-      <!-- General Section -->
       <section class="wp-doc-section">
         <h2 class="wp-doc-section-title">{{ isOpportunity ? 'Opportunity' : 'Lead' }}</h2>
         <v-text-field
@@ -454,7 +448,6 @@ async function handleSave() {
         </div>
       </section>
 
-      <!-- Contact & Address Section -->
       <section class="wp-doc-section">
         <h2 class="wp-doc-section-title">Contact & Address</h2>
         <div class="wp-form-grid mb-3">
@@ -470,7 +463,6 @@ async function handleSave() {
         </div>
       </section>
 
-      <!-- Value and Priority Section -->
       <section class="wp-doc-section">
         <h2 class="wp-doc-section-title">Value and Priority</h2>
         <div class="wp-form-grid">
@@ -509,7 +501,6 @@ async function handleSave() {
         </div>
       </section>
 
-      <!-- Marketing / UTM Section -->
       <section class="wp-doc-section">
         <h2 class="wp-doc-section-title">Marketing & UTM Tracking</h2>
         <div class="wp-form-grid">
@@ -543,7 +534,6 @@ async function handleSave() {
         </div>
       </section>
 
-      <!-- Notes Section -->
       <section class="wp-doc-section">
         <h2 class="wp-doc-section-title">Internal Notes</h2>
         <v-textarea v-model="description" label="Requirements, client background and meeting notes" rows="4" auto-grow />

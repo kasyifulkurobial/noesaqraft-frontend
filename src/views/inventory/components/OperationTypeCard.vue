@@ -104,7 +104,6 @@ function handleConfigure() {
 
 <template>
   <div class="operation-type-card">
-    <!-- Header -->
     <div class="card-header">
       <div class="card-title-group" @click="handleOpenAll">
         <h3 class="card-title">{{ card.title }}</h3>
@@ -152,9 +151,7 @@ function handleConfigure() {
       </v-menu>
     </div>
 
-    <!-- Body -->
     <div class="card-body">
-      <!-- Main Action Button -->
       <div class="action-section">
         <v-btn
           :color="card.readyCount > 0 || card.toProcessCount > 0 ? 'primary' : undefined"
@@ -167,7 +164,6 @@ function handleConfigure() {
         </v-btn>
       </div>
 
-      <!-- Metric Indicators -->
       <div class="metrics-section">
         <div
           v-if="card.waitingCount > 0"
@@ -215,7 +211,6 @@ function handleConfigure() {
       </div>
     </div>
 
-    <!-- Schedule Bar Graph (Odoo 19 kanban_dashboard_graph parity) -->
     <OperationScheduleGraph
       v-if="card.graph?.length"
       :points="card.graph"

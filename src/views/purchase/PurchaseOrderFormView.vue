@@ -38,7 +38,6 @@ const loadedStatus = ref<string | null>(null);
 const isConfirmedOrder = computed(() => loadedStatus.value === 'CONFIRMED');
 const orderId = computed(() => route.params.id as string);
 
-// Form State
 const vendorId = ref<string>('');
 const vendorReference = ref<string>('');
 const orderDate = ref<string>(todayIso());
@@ -63,11 +62,9 @@ function pickVendor(id: string | null) {
   void remapLines(vendorId.value, lines, 'purchase', (taxId) => companyTaxes.codes.value.some((c) => c.id === taxId && c.isActive));
 }
 
-// Concurrency versioning
 const version = ref<number>(1);
 const documentNumber = ref<string>('');
 
-// UI States
 const isSubmitting = ref(false);
 const isLoadingOrder = ref(isEditMode.value);
 const formError = ref<string | null>(null);
@@ -138,7 +135,6 @@ onMounted(async () => {
         isLoadingOrder.value = false;
       }
     } else {
-      // Initial empty line
       lines.value = [
         {
           productId: null,
@@ -212,7 +208,6 @@ async function handleSave() {
     return;
   }
 
-  // Validate each line
   for (let i = 0; i < lines.value.length; i++) {
     const l = lines.value[i];
     if (!l) continue;

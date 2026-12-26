@@ -111,7 +111,6 @@ const lineColumns: DataTableColumn[] = [
   { key: 'remaining', label: 'Remaining', width: '150px' },
 ];
 
-// Candidates for the selected statement line
 const candidates = useRequest((id: string) => accountingApi.getCandidates(id));
 const amounts = ref<Record<string, number | null>>({});
 const remaining = computed(() => Number(selected.value?.remaining ?? 0));

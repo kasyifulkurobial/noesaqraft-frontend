@@ -37,6 +37,9 @@ export interface ExtraAddressPayload {
 
 export interface CreateContactPayload {
   fiscalPositionId?: string | null;
+  internalReference?: string | null;
+  vendorPaymentTermId?: string | null;
+  vendorPaymentMethod?: string | null;
   tagIds?: string[];
   /** Further addresses (invoice, delivery, other) besides the main one */
   extraAddresses?: ExtraAddressPayload[];
@@ -50,7 +53,7 @@ export interface CreateContactPayload {
   isCustomer?: boolean;
   isVendor?: boolean;
   notes?: string;
-  /** Tax identity (Phase 17.1); null clears it */
+  /** Tax identity; null clears it */
   taxIdType?: TaxIdType | null;
   taxIdNumber?: string | null;
   nitku?: string | null;
@@ -71,6 +74,9 @@ export interface CreateContactPayload {
 
 export interface UpdateContactPayload {
   fiscalPositionId?: string | null;
+  internalReference?: string | null;
+  vendorPaymentTermId?: string | null;
+  vendorPaymentMethod?: string | null;
   tagIds?: string[];
   extraAddresses?: ExtraAddressPayload[];
   type?: ContactType;
@@ -84,7 +90,7 @@ export interface UpdateContactPayload {
   isCustomer?: boolean;
   isVendor?: boolean;
   notes?: string | null;
-  /** Tax identity (Phase 17.1); null clears it */
+  /** Tax identity; null clears it */
   taxIdType?: TaxIdType | null;
   taxIdNumber?: string | null;
   nitku?: string | null;
@@ -115,9 +121,6 @@ export const useContactsStore = defineStore('contacts', () => {
   const isSaving = ref<boolean>(false);
   const error = ref<string | null>(null);
 
-  /**
-   * Fetch contacts list with server-side filters and pagination
-   */
   async function fetchContacts(params: ContactsQueryParams = {}): Promise<void> {
     isLoading.value = true;
     error.value = null;
@@ -136,9 +139,6 @@ export const useContactsStore = defineStore('contacts', () => {
     }
   }
 
-  /**
-   * Fetch single contact detail by ID
-   */
   async function fetchContactDetail(id: string): Promise<ContactDetailDto | null> {
     isLoading.value = true;
     error.value = null;
@@ -155,9 +155,6 @@ export const useContactsStore = defineStore('contacts', () => {
     }
   }
 
-  /**
-   * Fetch parent company options for dropdown
-   */
   async function fetchCompanyOptions(): Promise<void> {
     try {
       const result = await contactsApiService.getContacts({
@@ -171,9 +168,6 @@ export const useContactsStore = defineStore('contacts', () => {
     }
   }
 
-  /**
-   * Create a new contact
-   */
   async function createContact(payload: CreateContactPayload): Promise<{ success: boolean; contact?: ContactDetailDto; message?: string }> {
     isSaving.value = true;
     error.value = null;
@@ -189,9 +183,6 @@ export const useContactsStore = defineStore('contacts', () => {
     }
   }
 
-  /**
-   * Update an existing contact
-   */
   async function updateContact(id: string, payload: UpdateContactPayload): Promise<{ success: boolean; contact?: ContactDetailDto; message?: string }> {
     isSaving.value = true;
     error.value = null;
@@ -210,9 +201,6 @@ export const useContactsStore = defineStore('contacts', () => {
     }
   }
 
-  /**
-   * Archive contact
-   */
   async function archiveContact(id: string): Promise<{ success: boolean; message?: string }> {
     try {
       await contactsApiService.archiveContact(id);
@@ -222,9 +210,6 @@ export const useContactsStore = defineStore('contacts', () => {
     }
   }
 
-  /**
-   * Restore archived contact
-   */
   async function restoreContact(id: string): Promise<{ success: boolean; message?: string }> {
     try {
       await contactsApiService.restoreContact(id);

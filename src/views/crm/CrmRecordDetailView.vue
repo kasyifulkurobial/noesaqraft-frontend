@@ -277,7 +277,6 @@ const OVERDUE_TONE = { label: 'Overdue', color: 'var(--erp-status-error)', bg: '
       />
 
       <v-alert v-if="crmStore.error" type="error" variant="tonal" density="compact" class="mb-4">{{ crmStore.error }}</v-alert>
-      <!-- Won Alert Banner -->
       <v-alert v-if="record.status === 'WON'" type="success" variant="tonal" density="comfortable" class="mb-4">
         <div class="d-flex align-center">
           <v-icon icon="mdi-trophy" class="mr-2" />
@@ -288,7 +287,6 @@ const OVERDUE_TONE = { label: 'Overdue', color: 'var(--erp-status-error)', bg: '
         </div>
       </v-alert>
 
-      <!-- Lost Reason Alert Banner -->
       <v-alert v-if="record.status === 'LOST'" type="error" variant="tonal" density="comfortable" class="mb-4">
         <div class="d-flex flex-column">
           <div class="d-flex align-center">
@@ -436,7 +434,6 @@ const OVERDUE_TONE = { label: 'Overdue', color: 'var(--erp-status-error)', bg: '
 
       </article>
 
-      <!-- Universal Collaboration: Activities & Chatter -->
       <div ref="activitiesEl">
         <RecordChatter
           document-type="CRM_RECORD"

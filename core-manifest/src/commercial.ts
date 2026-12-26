@@ -1,5 +1,5 @@
 /**
- * Commercial Foundations (Phase 18.1a)
+ * Commercial Foundations
  * Shared contracts for Sales Teams, Shared Tags, UTM Tracking, and CRM Lost Reasons.
  */
 

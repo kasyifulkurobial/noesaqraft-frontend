@@ -115,7 +115,6 @@ onMounted(loadData);
       </template>
     </DataTable>
 
-    <!-- Dialog Create -->
     <v-dialog v-model="dialogOpen" max-width="450">
       <v-card class="pa-4">
         <h3 class="text-subtitle-1 font-weight-bold mb-3">

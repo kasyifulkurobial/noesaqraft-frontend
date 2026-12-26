@@ -153,7 +153,6 @@ async function handleConvert() {
         </div>
 
         <v-form @submit.prevent="handleConvert">
-          <!-- Contact Options -->
           <div class="mb-4">
             <div class="text-subtitle-2 font-weight-bold mb-2">Contact</div>
             <v-radio-group v-model="contactMode" density="compact" hide-details>
@@ -201,7 +200,6 @@ async function handleConvert() {
 
           <v-divider class="my-4" />
 
-          <!-- Opportunity Parameters -->
           <div class="text-subtitle-2 font-weight-bold mb-3">Opportunity</div>
 
           <v-row dense>

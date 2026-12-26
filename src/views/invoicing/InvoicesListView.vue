@@ -79,15 +79,13 @@ const filters = computed<FilterOption[]>(() => [
 
 const titles: Record<DocumentGroup, { title: string; subtitle: string }> = {
   customer: { title: 'Customer Invoices', subtitle: 'Sales invoices and down payments. Drafts have no journal impact until they are posted.' },
-  vendor: { title: 'Vendor Bills', subtitle: 'Purchase bills from vendors, numbered separately from the vendor reference.' },
-  credit: { title: 'Credit Notes', subtitle: 'Corrections of posted invoices and bills, created from the origin document.' },
+  'customer-credit': { title: 'Credit Notes', subtitle: 'Corrections of posted customer invoices, created from the origin document.' },
 };
 
-const canCreate = computed(() => auth.hasPermission('invoicing.create') && group.value !== 'credit');
+const canCreate = computed(() => auth.hasPermission('invoicing.create') && group.value === 'customer');
 const columns = computed<DataTableColumn[]>(() => [
   { key: 'documentNumber', label: 'Number', width: '170px' },
-  { key: 'partnerName', label: group.value === 'vendor' ? 'Vendor' : 'Partner' },
-  ...(group.value === 'vendor' ? [{ key: 'vendorReference', label: 'Vendor reference', width: '150px' }] : []),
+  { key: 'partnerName', label: 'Customer' },
   { key: 'invoiceDate', label: 'Date', width: '120px' },
   { key: 'dueDate', label: 'Due date', width: '120px' },
   { key: 'originDocumentNumber', label: 'Source', width: '150px' },
@@ -111,9 +109,9 @@ function clearLink() {
           elevation="0"
           class="text-none"
           prepend-icon="mdi-plus"
-          @click="nav.newInvoice(group === 'vendor' ? 'VENDOR_BILL' : 'CUSTOMER_INVOICE')"
+          @click="nav.newInvoice('CUSTOMER_INVOICE')"
         >
-          {{ group === 'vendor' ? 'New vendor bill' : 'New invoice' }}
+          New invoice
         </v-btn>
       </template>
     </PageHeader>
@@ -140,9 +138,9 @@ function clearLink() {
       :total="list.data.value?.total ?? 0"
       :page="page"
       :limit="limit"
-      :empty-icon="group === 'vendor' ? DOCUMENT_META.VENDOR_BILL.icon : DOCUMENT_META.CUSTOMER_INVOICE.icon"
+      :empty-icon="DOCUMENT_META.CUSTOMER_INVOICE.icon"
       empty-title="No documents yet"
-      :empty-description="group === 'credit' ? 'Credit notes are created from a posted invoice or bill.' : 'Create a document manually or invoice a confirmed order directly.'"
+      :empty-description="group === 'customer-credit' ? 'Credit notes are created from a posted invoice.' : 'Create a document manually or invoice a confirmed order directly.'"
       @update:page="page = $event"
       @update:limit="limit = $event"
       @row-click="(row: InvoiceListItemDto) => nav.openInvoice(row)"
@@ -162,7 +160,6 @@ function clearLink() {
         </v-btn>
         <span v-else>{{ item.partnerName }}</span>
       </template>
-      <template #cell:vendorReference="{ item }"><span class="muted">{{ item.vendorReference || '—' }}</span></template>
       <template #cell:invoiceDate="{ item }">{{ formatDate(item.invoiceDate) }}</template>
       <template #cell:dueDate="{ item }">
         <span :class="{ overdue: isOverdue(item.dueDate, item.amountDue) }">{{ formatDate(item.dueDate) }}</span>

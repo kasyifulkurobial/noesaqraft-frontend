@@ -61,9 +61,6 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = null;
   }
 
-  /**
-   * Check active session on app load using HttpOnly cookies
-   */
   async function fetchMe(): Promise<boolean> {
     isInitializing.value = true;
     try {
@@ -83,9 +80,6 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /**
-   * Log in user with email & password
-   */
   async function login(email: string, password: string): Promise<{ success: boolean; message?: string }> {
     error.value = null;
     try {
@@ -99,9 +93,6 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /**
-   * Switch active company
-   */
   async function switchCompany(companyId: string): Promise<boolean> {
     try {
       const res = await authApiService.switchCompany(companyId);
@@ -115,9 +106,6 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /**
-   * Log out user and clear sensitive state
-   */
   async function logout(): Promise<void> {
     try {
       await authApiService.logout();
@@ -125,7 +113,6 @@ export const useAuthStore = defineStore('auth', () => {
       // Ignore network errors on logout
     } finally {
       clearSessionData();
-      // Forget this user's workspace tabs
       workspaceStore.resetToDefault();
     }
   }

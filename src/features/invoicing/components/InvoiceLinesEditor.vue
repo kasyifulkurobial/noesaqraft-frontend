@@ -24,11 +24,11 @@ export interface EditableInvoiceLine {
   uomId: string | null;
   unitPrice: number | null;
   discountPercent: number | null;
-  /** PPN code (Phase 17.2); null = no tax */
+  /** PPN code; null = no tax */
   taxCodeId: string | null;
-  /** PPh Withholding code (Phase 18.4a); null = no withholding */
+  /** PPh Withholding code; null = no withholding */
   withholdingTaxCodeId: string | null;
-  /** Analytic distribution { accountId: percent } (Phase 18.8) */
+  /** Analytic distribution { accountId: percent } */
   analyticDistribution?: Record<string, number> | null;
   /** Quantity the draft was loaded with, to tell whether a credit note still credits everything it was created for */
   loadedQuantity?: number | null;

@@ -3,7 +3,7 @@ import { useModuleRegistryStore } from '@/stores/moduleRegistry';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useTabNavigation } from './useTabNavigation';
 
-const PRODUCT_HOST_APPS = ['sales', 'purchase', 'inventory', 'pos', 'manufacturing'] as const;
+const PRODUCT_HOST_APPS = ['sales', 'purchase', 'inventory', 'pos', 'manufacturing', 'invoicing'] as const;
 
 /**
  * Universal Master Data Navigation Composable

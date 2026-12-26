@@ -30,7 +30,6 @@ const TYPES: Record<string, { title: string; icon: string }> = {
 };
 const TYPE_ITEMS = Object.entries(TYPES).map(([value, t]) => ({ value, title: t.title }));
 
-// ----- list
 type Preset = 'all' | 'pending' | 'overdue' | 'completed';
 const preset = ref<Preset>('all');
 const presetOptions: FilterOption[] = [
@@ -68,7 +67,6 @@ function openRecord(a: CrmActivityDto) {
   else open(`/crm/opportunities/${a.crmRecordId}`, a.crmRecordTitle || 'Opportunity', 'mdi-handshake-outline', 'opportunity-detail', a.crmRecordId);
 }
 
-// ----- graph
 const chartType = ref<'bar' | 'line' | 'pie'>('bar');
 const measure = ref<ActivityMeasure>('count');
 const rowBy = ref<CrmActivitiesDimension>('type');

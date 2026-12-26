@@ -150,7 +150,6 @@ function stayOnForm() {
 
       <v-divider class="my-4" />
 
-      <!-- Shipment Routing (Odoo 19 stock.warehouse parity) -->
       <div class="mb-4">
         <h3 class="text-subtitle-1 font-weight-bold mb-1">Shipment Routing & Steps</h3>
         <p class="text-caption text-medium-emphasis mb-3">

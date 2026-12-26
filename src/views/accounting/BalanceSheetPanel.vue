@@ -87,7 +87,6 @@ const compareAsOf = computed<string | undefined>(() => {
     return `${year - 1}-${pad2(month0 + 1)}-${pad2(Math.min(day, maxDay))}`;
   }
 
-  // previous_period
   if (dateMode.value === 'month' || dateMode.value === 'custom') return endOfMonthIso(year, month0 - 1);
   if (dateMode.value === 'quarter') return endOfMonthIso(year, Math.floor(month0 / 3) * 3 - 1);
   return endOfYearIso(year - 1); // 'year' and 'today' shift to previous fiscal year end
@@ -298,7 +297,6 @@ function exportFile(format: 'pdf' | 'xlsx') {
       </div>
 
       <div class="bs-filters">
-        <!-- 1. Date Filter (As of ...) -->
         <v-menu :close-on-content-click="false" location="bottom start">
           <template #activator="{ props: menuProps }">
             <v-btn v-bind="menuProps" variant="outlined" prepend-icon="mdi-calendar-outline" append-icon="mdi-menu-down">
@@ -378,7 +376,6 @@ function exportFile(format: 'pdf' | 'xlsx') {
           </v-card>
         </v-menu>
 
-        <!-- 2. % Comparison Filter -->
         <v-menu :close-on-content-click="false" location="bottom start">
           <template #activator="{ props: menuProps }">
             <v-btn v-bind="menuProps" variant="outlined" prepend-icon="mdi-percent" append-icon="mdi-menu-down">
@@ -427,7 +424,6 @@ function exportFile(format: 'pdf' | 'xlsx') {
           </v-card>
         </v-menu>
 
-        <!-- 3. All Journals Filter -->
         <v-menu :close-on-content-click="false" location="bottom start">
           <template #activator="{ props: menuProps }">
             <v-btn v-bind="menuProps" variant="outlined" prepend-icon="mdi-book-open-page-variant-outline" append-icon="mdi-menu-down" :disabled="!journals.length">
@@ -458,7 +454,6 @@ function exportFile(format: 'pdf' | 'xlsx') {
           </v-card>
         </v-menu>
 
-        <!-- 4. Options Filter -->
         <v-menu :close-on-content-click="false" location="bottom start">
           <template #activator="{ props: menuProps }">
             <v-btn v-bind="menuProps" variant="outlined" prepend-icon="mdi-tune-variant" append-icon="mdi-menu-down">
@@ -490,7 +485,6 @@ function exportFile(format: 'pdf' | 'xlsx') {
           </v-card>
         </v-menu>
 
-        <!-- 5. Report Variant Filter -->
         <v-menu location="bottom start">
           <template #activator="{ props: menuProps }">
             <v-btn v-bind="menuProps" variant="outlined" prepend-icon="mdi-book-outline" append-icon="mdi-menu-down">
@@ -515,7 +509,6 @@ function exportFile(format: 'pdf' | 'xlsx') {
           </v-card>
         </v-menu>
 
-        <!-- 6. Rounding Unit Filter (In .Rp / In Rp / In KRp / In MRp) -->
         <v-menu location="bottom end">
           <template #activator="{ props: menuProps }">
             <v-btn v-bind="menuProps" variant="outlined" append-icon="mdi-menu-down">
@@ -541,7 +534,6 @@ function exportFile(format: 'pdf' | 'xlsx') {
       </div>
     </section>
 
-    <!-- Odoo 19 Unposted Entries Warning Banner -->
     <v-alert
       v-if="data && (data.unpostedEntriesCount ?? 0) > 0"
       type="info"

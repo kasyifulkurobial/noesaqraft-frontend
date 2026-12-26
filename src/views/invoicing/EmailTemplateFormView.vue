@@ -102,8 +102,6 @@ async function reset() {
   });
 }
 
-// ---------------------------------------------------------------- files
-
 async function attach(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -149,8 +147,6 @@ async function removeFile(f: MailTemplateAttachmentDto) {
     fileError.value = err instanceof Error ? err.message : 'The file could not be removed';
   }
 }
-
-// ---------------------------------------------------------------- preview
 
 const previewOpen = ref(false);
 const customers = ref<FollowUpPartnerDto[]>([]);

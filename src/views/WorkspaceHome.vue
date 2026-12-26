@@ -161,14 +161,12 @@ onUnmounted(() => {
 
 <template>
   <div class="home">
-    <!-- Top Bar with Search (Odoo Enterprise Parity) -->
     <header class="home-head">
       <div>
         <h1 class="home-title">Hello, {{ firstName }}</h1>
         <p class="home-sub">{{ auth.activeCompany?.name ?? 'No active company' }}, {{ today }}</p>
       </div>
 
-      <!-- Odoo-Style Route Omni-Search Bar (Gambar 1 Parity) -->
       <div ref="searchWrapperRef" class="home-search-container">
         <div class="home-search-box" :class="{ 'has-focus': isSearchOpen }">
           <span class="search-prefix">/</span>
@@ -186,7 +184,6 @@ onUnmounted(() => {
           <v-icon icon="mdi-magnify" size="20" class="search-icon" />
         </div>
 
-        <!-- Live Dropdown Results -->
         <div
           v-if="isSearchOpen && (searchQuery.trim().length > 0 || searchResults.length > 0)"
           class="home-search-dropdown"
@@ -216,7 +213,6 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Odoo tip footer -->
           <div class="search-dropdown-footer">
             <span class="tip-text">TIP — open me anywhere with <kbd>CONTROL + K</kbd></span>
           </div>

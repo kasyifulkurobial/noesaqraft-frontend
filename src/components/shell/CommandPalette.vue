@@ -154,7 +154,6 @@ onUnmounted(() => {
     class="command-palette-modal"
   >
     <div class="palette-card pa-0">
-      <!-- Search Input Line -->
       <div class="search-line px-4 py-3 d-flex align-center">
         <v-icon icon="mdi-magnify" size="20" color="var(--erp-text-muted)" class="mr-3" />
         <input
@@ -169,7 +168,6 @@ onUnmounted(() => {
         <kbd class="esc-kbd">ESC</kbd>
       </div>
 
-      <!-- Action Items List -->
       <div class="results-list py-2" role="listbox">
         <div v-if="actions.length === 0" class="pa-6 text-center text-caption text-muted">
           No results for "{{ query }}"
@@ -200,7 +198,6 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Footer Help -->
       <div class="palette-footer px-4 py-2 d-flex align-center justify-space-between text-caption text-muted">
         <span>Use <kbd class="key-hint">↑</kbd> <kbd class="key-hint">↓</kbd> to select, <kbd class="key-hint">↵</kbd> to open</span>
         <span>{{ APP_NAME }}</span>

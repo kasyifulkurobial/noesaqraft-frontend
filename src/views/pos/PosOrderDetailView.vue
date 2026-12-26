@@ -315,7 +315,6 @@ const actions = computed<RecordAction[]>(() => {
 
       <JournalEntriesPanel :entries="[...order.journalEntries, ...order.refunds.flatMap((r) => r.journalEntries)]" />
 
-      <!-- Hidden thermal receipt used for printing -->
       <div class="print-source"><PosReceipt ref="receipt" :order="order" /></div>
 
       <ConfirmDialog

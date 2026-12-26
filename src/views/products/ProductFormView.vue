@@ -56,7 +56,6 @@ const productId = computed(() => (isEditMode.value ? (route.params.id as string)
 type FormTab = 'general' | 'attributes' | 'sales' | 'prices' | 'purchase' | 'inventory' | 'accounting';
 const activeTab = ref<FormTab>('general');
 
-// Form States
 const name = ref('');
 const isFavorite = ref(false);
 const internalReference = ref('');
@@ -116,19 +115,16 @@ const currentImageSrc = computed(() => {
   return null;
 });
 
-// Variant / Attribute State
 const templateDetail = ref<ProductTemplateDetailDto | null>(null);
 const allAttributes = ref<ProductAttributeDto[]>([]);
 const variantSelection = ref<'CONFIGURATOR' | 'GRID'>('CONFIGURATOR');
 const pendingAttributeLines = ref<PendingAttributeLine[]>([]);
 
-// Inline Create Avatax Category Modal
 const avataxDialogOpen = ref(false);
 const avataxSaving = ref(false);
 const avataxError = ref<string | null>(null);
 const avataxDraft = ref({ code: '', description: '' });
 
-// Inline Create Email Template Modal
 const mailDialogOpen = ref(false);
 const mailSaving = ref(false);
 const mailError = ref<string | null>(null);
@@ -144,7 +140,6 @@ const combos = ref<ProductComboDto[]>([]);
 const mailTemplates = ref<MailTemplateDto[]>([]);
 const allProducts = ref<ProductListItemDto[]>([]);
 
-// UI States
 const loadedName = ref('');
 // Sent back on save, so a form opened before someone else's change does not overwrite it
 const loadedUpdatedAt = ref<string | undefined>(undefined);
@@ -662,7 +657,6 @@ async function handleSave() {
     <LoadingState v-if="isLoading" :rows="5" :columns="2" />
 
     <form v-else class="wp-card" @submit.prevent="handleSave">
-      <!-- Odoo Header -->
       <div class="odoo-form-head mb-4">
         <div class="d-flex align-start justify-space-between ga-4">
           <div class="flex-grow-1 min-width-0">
@@ -698,7 +692,6 @@ async function handleSave() {
             </div>
           </div>
 
-          <!-- Odoo Product Image Box -->
           <div class="odoo-image-wrap">
             <input
               ref="imageInput"
@@ -759,7 +752,6 @@ async function handleSave() {
 
       <div class="odoo-tab-panel">
         <v-window v-model="activeTab">
-        <!-- Tab 1: General Information (Balanced 2-column layout) -->
         <v-window-item value="general" class="pt-4">
           <v-row>
             <v-col cols="12" md="6">
@@ -949,7 +941,6 @@ async function handleSave() {
           </section>
         </v-window-item>
 
-        <!-- Tab 2: Attributes & Variants -->
         <v-window-item v-if="!isChildVariant" value="attributes" class="pt-1">
           <ProductAttributesSection
             v-model:variant-selection="variantSelection"
@@ -963,7 +954,6 @@ async function handleSave() {
           />
         </v-window-item>
 
-        <!-- Tab 3: Sales (Odoo balanced 2x2 grid) -->
         <v-window-item value="sales" class="pt-1">
           <v-row>
             <v-col cols="12" md="6">
@@ -1048,7 +1038,6 @@ async function handleSave() {
           </v-row>
         </v-window-item>
 
-        <!-- Tab 4: Prices -->
         <v-window-item v-if="isEditMode && hasPriceLists" value="prices" class="pt-1">
           <ProductPricesSection
             :product-id="productId"
@@ -1060,7 +1049,6 @@ async function handleSave() {
           />
         </v-window-item>
 
-        <!-- Tab 5: Purchase -->
         <v-window-item v-if="hasPurchase" value="purchase" class="pt-4">
           <v-row class="mb-4">
             <v-col cols="12" md="6">
@@ -1121,7 +1109,6 @@ async function handleSave() {
           />
         </v-window-item>
 
-        <!-- Tab 6: Inventory -->
         <v-window-item v-if="hasInventory && productType === 'GOODS'" value="inventory" class="pt-4">
           <section class="wp-doc-section mb-4">
             <h2 class="wp-doc-section-title">LOGISTICS</h2>
@@ -1201,7 +1188,6 @@ async function handleSave() {
           </section>
         </v-window-item>
 
-        <!-- Tab 7: Accounting (with Searchable Email Template + Create New) -->
         <v-window-item v-if="hasInvoicing || hasAccounting" value="accounting" class="pt-4">
           <section class="wp-doc-section">
             <h2 class="wp-doc-section-title">AUTOMATIC EMAIL AT INVOICE</h2>
@@ -1239,7 +1225,6 @@ async function handleSave() {
       </div>
     </form>
 
-    <!-- Create Avatax Category Modal -->
     <v-dialog v-model="avataxDialogOpen" max-width="460" persistent>
       <v-card>
         <v-card-title class="pt-4 px-5">New Avatax Category</v-card-title>
@@ -1256,7 +1241,6 @@ async function handleSave() {
       </v-card>
     </v-dialog>
 
-    <!-- Create Email Template Modal -->
     <v-dialog v-model="mailDialogOpen" max-width="520" persistent>
       <v-card>
         <v-card-title class="pt-4 px-5">New Email Template</v-card-title>

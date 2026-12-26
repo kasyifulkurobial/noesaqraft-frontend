@@ -16,37 +16,26 @@ import type {
 } from '@nusa-erp/core-manifest';
 
 export const useCrmStore = defineStore('crm', () => {
-  // Leads state
   const leads = ref<CrmRecordListItemDto[]>([]);
   const leadsMeta = ref({ total: 0, page: 1, limit: 20, totalPages: 1 });
 
-  // Opportunities state
   const opportunities = ref<CrmRecordListItemDto[]>([]);
   const oppsMeta = ref({ total: 0, page: 1, limit: 20, totalPages: 1 });
 
-  // Pipeline board state
   const pipelineBoard = ref<PipelineBoardResponse | null>(null);
 
-  // Detail / Single record state
   const currentRecord = ref<CrmRecordDetailDto | null>(null);
 
-  // Stages state
   const stages = ref<CrmStageDto[]>([]);
 
-  // Dashboard metrics state
   const dashboardMetrics = ref<CrmDashboardMetricsDto | null>(null);
 
-  // Activities state
   const activities = ref<CrmActivityDto[]>([]);
   const activitiesMeta = ref({ total: 0, page: 1, limit: 20, totalPages: 1 });
 
-  // Loading & error
   const isLoading = ref(false);
   const error = ref<string | null>(null);
 
-  // -------------------------------------------------------------
-  // LEADS ACTIONS
-  // -------------------------------------------------------------
   async function fetchLeads(params?: CrmQueryParams) {
     isLoading.value = true;
     error.value = null;
@@ -138,9 +127,6 @@ export const useCrmStore = defineStore('crm', () => {
     }
   }
 
-  // -------------------------------------------------------------
-  // OPPORTUNITIES ACTIONS
-  // -------------------------------------------------------------
   async function fetchOpportunities(params?: CrmQueryParams) {
     isLoading.value = true;
     error.value = null;
@@ -239,7 +225,6 @@ export const useCrmStore = defineStore('crm', () => {
       }
       return res;
     } catch (err: any) {
-      // Rollback optimistic state
       if (boardSnapshot) {
         pipelineBoard.value = boardSnapshot;
       }
@@ -317,9 +302,6 @@ export const useCrmStore = defineStore('crm', () => {
     }
   }
 
-  // -------------------------------------------------------------
-  // PIPELINE BOARD
-  // -------------------------------------------------------------
   async function fetchPipeline(params?: { teamId?: string; myOnly?: boolean }) {
     isLoading.value = true;
     error.value = null;
@@ -335,9 +317,6 @@ export const useCrmStore = defineStore('crm', () => {
     }
   }
 
-  // -------------------------------------------------------------
-  // ACTIVITIES ACTIONS
-  // -------------------------------------------------------------
   async function fetchActivities(params?: ActivityQueryParams) {
     isLoading.value = true;
     error.value = null;
@@ -378,10 +357,8 @@ export const useCrmStore = defineStore('crm', () => {
     error.value = null;
     try {
       const res = await crmApiService.updateActivity(id, payload);
-      // Update in activity list
       const idx = activities.value.findIndex((a) => a.id === id);
       if (idx !== -1) activities.value[idx] = res;
-      // Update in currentRecord timeline
       if (currentRecord.value?.activities) {
         const cIdx = currentRecord.value.activities.findIndex((a) => a.id === id);
         if (cIdx !== -1) currentRecord.value.activities[cIdx] = res;
@@ -395,9 +372,6 @@ export const useCrmStore = defineStore('crm', () => {
     }
   }
 
-  // -------------------------------------------------------------
-  // STAGES ACTIONS
-  // -------------------------------------------------------------
   async function fetchStages() {
     try {
       const res = await crmApiService.getStages();
@@ -442,9 +416,6 @@ export const useCrmStore = defineStore('crm', () => {
     }
   }
 
-  // -------------------------------------------------------------
-  // DASHBOARD / REPORTING
-  // -------------------------------------------------------------
   async function fetchDashboard() {
     isLoading.value = true;
     error.value = null;
@@ -473,7 +444,6 @@ export const useCrmStore = defineStore('crm', () => {
     activitiesMeta,
     isLoading,
     error,
-    // Actions
     fetchLeads,
     fetchLeadById,
     createLead,

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { useFiscalTaxes } from '@/features/taxes/useFiscalTaxes';
 import { addDaysIso, todayIso } from '@/lib/date';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
 import { useRecordTitle } from '@/composables/useRecordTitle';
-import { computePaymentSchedule, type CashRoundingDto, type ContactInvoicingSummaryDto, type ContactListItemDto, type InvoiceDetailDto, type PaymentTermDto, type ProductListItemDto, type UomDto } from '@nusa-erp/core-manifest';
+import { computePaymentSchedule, type CashRoundingDto, type ContactDetailDto, type ContactInvoicingSummaryDto, type ContactListItemDto, type InvoiceDetailDto, type PaymentTermDto, type ProductListItemDto, type UomDto, type VendorDocumentFields as VendorFields } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
@@ -20,6 +20,10 @@ import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
 import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvoicingNavigation';
 import { DOCUMENT_META, isDiscountLine } from '@/features/invoicing/invoicing.meta';
 import { useCompanyTaxes } from '@/features/taxes/useCompanyTaxes';
+import DocumentPreview from '@/features/invoicing/components/DocumentPreview.vue';
+import VendorDocumentFields from '@/features/invoicing/components/VendorDocumentFields.vue';
+import { useBillDocument } from '@/features/invoicing/composables/useBillDocument';
+import { DOCUMENT_ACCEPT, documentFileError, setPendingUpload, takePendingUpload } from '@/features/invoicing/pending-upload';
 
 const route = useRoute();
 const router = useRouter();
@@ -29,7 +33,7 @@ const tabBack = useTabBack();
 
 const id = computed(() => route.params.id as string | undefined);
 const isEdit = computed(() => Boolean(id.value));
-const documentType = ref<'CUSTOMER_INVOICE' | 'VENDOR_BILL' | InvoiceDetailDto['documentType']>(route.query.type === 'VENDOR_BILL' ? 'VENDOR_BILL' : 'CUSTOMER_INVOICE');
+const documentType = ref<InvoiceDetailDto['documentType']>(route.query.type === 'VENDOR_BILL' || route.query.type === 'VENDOR_CREDIT_NOTE' ? route.query.type : 'CUSTOMER_INVOICE');
 const meta = computed(() => DOCUMENT_META[documentType.value]);
 const isVendor = computed(() => meta.value.side === 'VENDOR');
 
@@ -42,6 +46,18 @@ const paymentTerms = ref<PaymentTermDto[]>([]);
 // A due date typed by the user wins over the one computed from the payment term
 const dueManual = ref(false);
 const vendorReference = ref('');
+// What only bills and refunds have (accounting date, bank account, fiscal position, …)
+const vendor = ref<VendorFields>({
+  accountingDate: null,
+  paymentReference: '',
+  partnerBankAccountId: null,
+  preferredMethod: null,
+  fiscalPositionId: null,
+  incoterm: null,
+  incotermLocation: '',
+  autoPost: 'no',
+  autoPostUntil: null,
+});
 const notes = ref('');
 const lines = ref<EditableInvoiceLine[]>([
   {
@@ -93,6 +109,21 @@ onMounted(async () => {
       paymentTermId.value = inv.paymentTerm?.id ?? null;
       dueManual.value = true;
       vendorReference.value = inv.vendorReference ?? '';
+      vendor.value = {
+        accountingDate: inv.accountingDate?.slice(0, 10) ?? null,
+        paymentReference: inv.paymentReference ?? '',
+        partnerBankAccountId: inv.partnerBankAccountId,
+        preferredMethod: inv.preferredMethod,
+        fiscalPositionId: inv.fiscalPositionId,
+        incoterm: inv.incoterm,
+        incotermLocation: inv.incotermLocation ?? '',
+        autoPost: inv.autoPost,
+        autoPostUntil: inv.autoPostUntil?.slice(0, 10) ?? null,
+      };
+      if (isVendor.value) {
+        void original.load(inv.id);
+        void loadVendor(inv.partnerId);
+      }
       notes.value = inv.notes ?? '';
       cashRoundingId.value = inv.cashRoundingId;
       lines.value = inv.lines.map((l, i) => ({
@@ -126,15 +157,16 @@ onMounted(async () => {
     partners.value = c.data;
     products.value = p.data;
     uoms.value = u;
+    if (!isEdit.value && typeof route.query.partnerId === 'string') pickPartner(route.query.partnerId);
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'The form data could not be loaded';
   } finally {
     loading.value = false;
-    setTimeout(() => (isDirty.value = false));
+    setTimeout(() => (isDirty.value = Boolean(newFile.value)));
   }
 });
 
-watch([partnerId, invoiceDate, dueDate, paymentTermId, vendorReference, notes, lines, cashRoundingId], () => (isDirty.value = true), { deep: true });
+watch([partnerId, invoiceDate, dueDate, paymentTermId, vendorReference, vendor, notes, lines, cashRoundingId], () => (isDirty.value = true), { deep: true });
 
 const paymentTermOptions = computed(() => {
   const options = paymentTerms.value.map((t) => ({ value: t.id, title: t.name }));
@@ -238,10 +270,78 @@ function defaultTax(id: string | null): string | null {
   return id && companyTaxes.codes.value.some((c) => c.id === id && c.isActive) ? id : null;
 }
 
-const { mapTax, remapLines } = useFiscalTaxes(partnerId);
+const { fiscal, mapTax, remapLines } = useFiscalTaxes(partnerId, computed(() => vendor.value.fiscalPositionId ?? null));
 function pickPartner(id: string | null) {
   partnerId.value = id;
+  if (isVendor.value) {
+    vendor.value.partnerBankAccountId = null;
+    void loadVendor(id, true);
+  }
+  remapTaxes();
+}
+function remapTaxes() {
+  const id = partnerId.value;
   void remapLines(id, lines, isVendor.value ? 'purchase' : 'sale', (taxId) => defaultTax(taxId) !== null);
+}
+
+// The vendor's bank accounts and what their bills start with. Accounts need contacts.financial; without it the list stays empty
+const vendorContact = ref<ContactDetailDto | null>(null);
+async function loadVendor(id: string | null, applyDefaults = false) {
+  vendorContact.value = null;
+  if (!id) return;
+  const contact = await contactsApiService.getContactById(id).catch(() => null);
+  if (!contact || partnerId.value !== id) return;
+  vendorContact.value = contact;
+  if (!applyDefaults) return;
+  vendor.value.preferredMethod = contact.vendorPaymentMethod ?? null;
+  vendor.value.partnerBankAccountId = (contact.bankAccounts?.find((b) => b.isPrimary) ?? contact.bankAccounts?.[0])?.id ?? null;
+  if (contact.vendorPaymentTermId && !documentType.value.endsWith('CREDIT_NOTE')) {
+    paymentTermId.value = contact.vendorPaymentTermId;
+    onPaymentTermChange();
+  }
+}
+const bankAccounts = computed(() => {
+  const options = (vendorContact.value?.bankAccounts ?? []).flatMap((b) => (b.id ? [{ value: b.id, title: `${b.bankName} ${b.accountNumber} (${b.accountHolder})` }] : []));
+  const stored = existing.value;
+  if (stored?.partnerBankAccountId && stored.partnerId === partnerId.value && !options.some((o) => o.value === stored.partnerBankAccountId)) {
+    options.unshift({ value: stored.partnerBankAccountId, title: stored.partnerBankAccountLabel ?? 'Saved account' });
+  }
+  return options;
+});
+
+// The server refuses the same vendor reference twice; saying so while it is typed saves entering the whole bill
+const duplicate = ref<{ id: string; documentNumber: string | null; documentType: InvoiceDetailDto['documentType'] } | null>(null);
+let duplicateTimer: ReturnType<typeof setTimeout> | undefined;
+watch([partnerId, vendorReference], ([pid, reference]) => {
+  clearTimeout(duplicateTimer);
+  duplicate.value = null;
+  const wanted = reference.trim().toLowerCase();
+  if (!isVendor.value || !pid || !wanted) return;
+  duplicateTimer = setTimeout(async () => {
+    const found = await invoicingApi.getInvoices({ documentType: documentType.value, partnerId: pid, search: reference.trim(), limit: 20 }).catch(() => null);
+    if (vendorReference.value !== reference || partnerId.value !== pid) return;
+    duplicate.value = found?.items.find((d) => d.id !== id.value && d.status !== 'CANCELLED' && d.vendorReference?.trim().toLowerCase() === wanted) ?? null;
+  }, 500);
+});
+onBeforeUnmount(() => clearTimeout(duplicateTimer));
+
+// The PDF or photo the bill is typed from: shown beside the form, stored with the bill once that is saved
+const original = useBillDocument();
+const newFile = ref<File | null>(null);
+const fileInput = ref<HTMLInputElement | null>(null);
+function useFile(file: File | null | undefined) {
+  if (!file) return;
+  const problem = documentFileError(file);
+  if (problem) return void (error.value = problem);
+  newFile.value = file;
+  original.show(file, file.name);
+  isDirty.value = true;
+}
+if (isVendor.value && !isEdit.value) useFile(takePendingUpload());
+function removeFile() {
+  newFile.value = null;
+  if (id.value) void original.load(id.value);
+  else original.clear();
 }
 
 function onProductSelected(productId: string, key: number) {
@@ -290,7 +390,17 @@ async function save() {
           analyticDistribution: l.analyticDistribution ?? null,
         },
   );
+  const iso = (day: string | null | undefined) => (day ? new Date(day).toISOString() : null);
   const header = {
+    ...(isVendor.value
+      ? {
+          ...vendor.value,
+          accountingDate: iso(vendor.value.accountingDate),
+          autoPostUntil: iso(vendor.value.autoPostUntil),
+          paymentReference: vendor.value.paymentReference?.trim() || null,
+          incotermLocation: vendor.value.incotermLocation?.trim() || null,
+        }
+      : {}),
     invoiceDate: new Date(invoiceDate.value).toISOString(),
     paymentTermId: paymentTermId.value,
     dueDate: dueDate.value ? new Date(dueDate.value).toISOString() : null,
@@ -301,8 +411,13 @@ async function save() {
   try {
     const saved = isEdit.value
       ? await invoicingApi.updateInvoice(id.value!, { version: existing.value!.version, ...(isLinked.value ? {} : { partnerId: partnerId.value! }), ...header, lines: payloadLines })
-      : await invoicingApi.createInvoice({ documentType: documentType.value as 'CUSTOMER_INVOICE' | 'VENDOR_BILL', partnerId: partnerId.value!, ...header, lines: payloadLines });
+      : await invoicingApi.createInvoice({ documentType: documentType.value as 'CUSTOMER_INVOICE' | 'VENDOR_BILL' | 'VENDOR_CREDIT_NOTE', partnerId: partnerId.value!, ...header, lines: payloadLines });
     isDirty.value = false;
+    if (newFile.value) {
+      const file = newFile.value;
+      // The bill is saved either way: its page offers to attach the file again
+      await original.upload(saved.id, file).catch(() => setPendingUpload(file));
+    }
     nav.openInvoice(saved);
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'The document could not be saved';
@@ -366,7 +481,19 @@ const headerActions = computed<RecordAction[]>(() => {
         This document comes from {{ existing?.originDocumentNumber ?? 'another document' }}. Products, units and partner are fixed; quantity, price and discount can be adjusted. Quantity limits are checked again when posting.
       </v-alert>
 
+      <v-alert v-if="duplicate" type="warning" variant="tonal" density="compact" class="mb-4">
+        {{ duplicate.documentNumber ?? 'A draft' }} of this vendor already has this reference.
+        <v-btn variant="text" class="link-btn" @click="nav.openInvoice(duplicate)">Open it</v-btn>
+      </v-alert>
+
+      <div class="layout" :class="{ split: original.view.value }">
+      <div class="fields">
       <section class="form-card mb-4" aria-label="Document information">
+        <button v-if="isVendor && !original.view.value" type="button" class="attach" @click="fileInput?.click()" @dragover.prevent @drop.prevent="useFile($event.dataTransfer?.files[0])">
+          <v-icon icon="mdi-file-upload-outline" size="20" />
+          <span><strong>Attach the original</strong> PDF or photo, to read it while you type</span>
+        </button>
+        <input v-if="isVendor" ref="fileInput" type="file" :accept="DOCUMENT_ACCEPT" class="d-none" @change="useFile(($event.target as HTMLInputElement).files?.[0]); ($event.target as HTMLInputElement).value = ''" />
         <div class="form-grid">
           <v-autocomplete
             :model-value="partnerId"
@@ -379,8 +506,9 @@ const headerActions = computed<RecordAction[]>(() => {
             hide-details="auto"
             :error-messages="fieldErrors.partner"
           />
-          <v-text-field v-if="isVendor" v-model="vendorReference" label="Vendor bill number" hint="External reference; a duplicate for the same vendor is rejected" persistent-hint density="comfortable" variant="outlined" maxlength="100" />
-          <AppDatePicker v-model="invoiceDate" :label="isVendor ? 'Bill date' : 'Invoice date'" hide-details="auto" />
+          <v-text-field v-if="isVendor" v-model="vendorReference" :label="documentType === 'VENDOR_CREDIT_NOTE' ? 'Refund reference' : 'Bill reference'" placeholder="The number on the vendor's document" hide-details="auto" density="comfortable" variant="outlined" maxlength="100" />
+          <AppDatePicker v-model="invoiceDate" :label="documentType === 'VENDOR_CREDIT_NOTE' ? 'Refund date' : isVendor ? 'Bill date' : 'Invoice date'" hide-details="auto" />
+          <AppDatePicker v-if="isVendor" v-model="vendor.accountingDate" label="Accounting date" placeholder="Same as the date" hide-details="auto" />
           <v-autocomplete
             v-model="paymentTermId"
             :items="paymentTermOptions"
@@ -392,6 +520,19 @@ const headerActions = computed<RecordAction[]>(() => {
             @update:model-value="onPaymentTermChange"
           />
           <AppDatePicker v-model="dueDate" label="Due date" hide-details="auto" @update:model-value="dueManual = true" />
+          <template v-if="isVendor">
+            <v-select
+              v-model="vendor.partnerBankAccountId"
+              :items="bankAccounts"
+              :label="documentType === 'VENDOR_CREDIT_NOTE' ? 'Vendor bank account' : 'Pay to account'"
+              :no-data-text="partnerId ? 'This vendor has no bank account yet' : 'Select a vendor first'"
+              clearable
+              density="comfortable"
+              variant="outlined"
+              hide-details="auto"
+            />
+            <v-text-field v-model="vendor.paymentReference" label="Payment reference" :placeholder="vendorReference || 'Same as the reference'" maxlength="60" density="comfortable" variant="outlined" hide-details="auto" />
+          </template>
           <v-autocomplete
             v-if="showCashRounding"
             v-model="cashRoundingId"
@@ -405,6 +546,7 @@ const headerActions = computed<RecordAction[]>(() => {
             hide-details="auto"
           />
         </div>
+        <VendorDocumentFields v-if="isVendor" v-model="vendor" :detected-position="fiscal.fiscalPositionName" :refund="documentType === 'VENDOR_CREDIT_NOTE'" @fiscal-position="remapTaxes" />
         <v-textarea v-model="notes" label="Notes" rows="2" auto-grow density="comfortable" variant="outlined" hide-details class="mt-4" />
       </section>
 
@@ -426,6 +568,9 @@ const headerActions = computed<RecordAction[]>(() => {
           @product-selected="onProductSelected"
         />
       </section>
+      </div>
+      <DocumentPreview v-if="original.view.value" :view="original.view.value" removable class="original" @remove="removeFile" />
+      </div>
     </template>
 
     <ConfirmDialog
@@ -453,6 +598,56 @@ const headerActions = computed<RecordAction[]>(() => {
   border: 1px solid var(--erp-border);
   border-radius: var(--erp-radius-lg);
   padding: 20px;
+}
+
+.fields {
+  min-width: 0;
+}
+
+.original {
+  margin-top: 16px;
+}
+
+@media (min-width: 1200px) {
+  .layout.split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 38%);
+    align-items: start;
+    gap: 16px;
+  }
+
+  .original {
+    position: sticky;
+    top: 12px;
+    margin-top: 0;
+  }
+}
+
+.attach {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px dashed var(--erp-border-control);
+  border-radius: var(--erp-radius-md);
+  font-size: 13px;
+  color: var(--erp-text-secondary);
+}
+
+.attach strong {
+  font-weight: 600;
+  color: var(--erp-link);
+}
+
+.attach:hover {
+  background-color: var(--erp-hover);
+}
+
+.attach:focus-visible {
+  outline: 2px solid var(--erp-focus-ring);
+  outline-offset: 2px;
 }
 
 .form-grid {

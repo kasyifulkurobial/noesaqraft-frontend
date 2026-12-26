@@ -153,7 +153,6 @@ async function go(item: ContextualMenuItem) {
     </div>
 
     <template v-for="item in visible" :key="item.id">
-      <!-- Grouped Dropdown Menu -->
       <v-menu v-if="item.children?.length" location="bottom start">
         <template #activator="{ props }">
           <button
@@ -184,7 +183,6 @@ async function go(item: ContextualMenuItem) {
         </v-list>
       </v-menu>
 
-      <!-- Single Action Button -->
       <button
         v-else
         type="button"
@@ -197,7 +195,6 @@ async function go(item: ContextualMenuItem) {
       </button>
     </template>
 
-    <!-- Overflow More Menu -->
     <v-menu v-if="overflow.length" location="bottom start">
       <template #activator="{ props }">
         <button v-bind="props" type="button" class="nav-item more" :class="{ active: Boolean(overflowActive) }" :aria-label="`More menu items: ${overflow.length}`">

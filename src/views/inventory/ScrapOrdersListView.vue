@@ -31,7 +31,6 @@ const page = ref(1);
 const limit = ref(25);
 const actionError = ref<string | null>(null);
 
-// New Scrap Dialog
 const isNewModalOpen = ref(false);
 const modalLoading = ref(false);
 const modalError = ref<string | null>(null);
@@ -51,11 +50,9 @@ const availableLots = ref<LotSerialDto[]>([]);
 const lotsLoading = ref(false);
 const selectedProductStock = ref<ProductStockSummaryDto | null>(null);
 
-// Detail Modal
 const isDetailOpen = ref(false);
 const detailOrder = ref<ScrapOrderDto | null>(null);
 
-// Action Confirm Dialogs
 const isValidateConfirmOpen = ref(false);
 const isValidating = ref(false);
 const orderToValidate = ref<ScrapOrderDto | null>(null);
@@ -434,7 +431,6 @@ watch([statusFilter, productId, locationId, search, page, limit], () => {
       </template>
     </DataTable>
 
-    <!-- Create Scrap Dialog -->
     <v-dialog v-model="isNewModalOpen" max-width="620" persistent>
       <v-card class="pa-2">
         <v-card-title class="d-flex align-center justify-space-between pt-4 px-4">
@@ -571,7 +567,6 @@ watch([statusFilter, productId, locationId, search, page, limit], () => {
       </v-card>
     </v-dialog>
 
-    <!-- Detail Modal -->
     <v-dialog v-model="isDetailOpen" max-width="580">
       <v-card v-if="detailOrder" class="pa-2">
         <v-card-title class="d-flex align-center justify-space-between pt-4 px-4">

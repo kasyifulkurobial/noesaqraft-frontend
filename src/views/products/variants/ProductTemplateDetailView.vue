@@ -77,7 +77,6 @@ const confirmOpen = ref(false);
 const busy = ref(false);
 const archiveConfirmOpen = ref(false);
 
-// Inline Create Email Template Modal
 const mailDialogOpen = ref(false);
 const mailSaving = ref(false);
 const mailError = ref<string | null>(null);
@@ -444,7 +443,6 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
 
           <div class="odoo-tab-panel">
             <v-window v-model="activeTab">
-            <!-- Tab 1: General Information -->
             <v-window-item value="general" class="pt-4">
               <ProductTemplateFields v-model="form" :uoms="uoms" :categories="categories" existing class="mb-4" />
               <div class="wp-form-grid mb-4">
@@ -506,7 +504,6 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
               </section>
             </v-window-item>
 
-            <!-- Tab 2: Attributes & Variants (Odoo 19 style) -->
             <v-window-item value="attributes" class="pt-1">
               <ProductAttributesSection
                 :variant-selection="form.variantSelection ?? 'CONFIGURATOR'"
@@ -565,7 +562,6 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
               <p class="wp-hint mt-2">Open a variant to change its barcode, price, tags, or status on the variant page.</p>
             </v-window-item>
 
-            <!-- Tab 3: Sales (Odoo balanced 2x2 grid) -->
             <v-window-item value="sales" class="pt-1">
               <v-row>
                 <v-col cols="12" md="6">
@@ -636,7 +632,6 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
               </v-row>
             </v-window-item>
 
-            <!-- Tab 4: Prices -->
             <v-window-item v-if="hasPriceLists" value="prices" class="pt-1">
               <ProductPricesSection
                 :template-id="t.id"
@@ -647,7 +642,6 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
               />
             </v-window-item>
 
-            <!-- Tab 5: Purchase -->
             <v-window-item v-if="hasPurchase" value="purchase" class="pt-4">
               <div class="wp-form-grid">
                 <v-autocomplete
@@ -660,7 +654,6 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
               </div>
             </v-window-item>
 
-            <!-- Tab 6: Inventory -->
             <v-window-item v-if="hasInventory && t.productType === 'GOODS'" value="inventory" class="pt-4">
               <section class="wp-doc-section">
                 <h2 class="wp-doc-section-title">LOGISTICS</h2>
@@ -671,7 +664,6 @@ const ARCHIVED_TONE = { label: 'Archived', color: 'var(--erp-text-secondary)', b
               </section>
             </v-window-item>
 
-            <!-- Tab 7: Accounting -->
             <v-window-item v-if="hasInvoicing || hasAccounting" value="accounting" class="pt-4">
               <section class="wp-doc-section">
                 <h2 class="wp-doc-section-title">AUTOMATIC EMAIL AT INVOICE</h2>

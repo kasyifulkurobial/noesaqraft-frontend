@@ -65,7 +65,6 @@ const columns: DataTableColumn[] = [
   { key: 'actions', label: '', width: '56px' },
 ];
 
-// Manual statement entry
 let nextKey = 2;
 const blank = (key: number): DraftLine => ({ key, transactionDate: todayIso(), description: '', reference: '', externalId: '', amount: null });
 const drafts = ref<DraftLine[]>([blank(1)]);
@@ -329,7 +328,6 @@ function openReconcile(row: StatementLineDto) {
       </template>
     </DataTable>
 
-    <!-- CSV IMPORT DIALOG -->
     <v-dialog v-model="csvDialog" max-width="860" persistent>
       <v-card>
         <v-card-title class="d-flex align-center justify-space-between py-3 px-4">

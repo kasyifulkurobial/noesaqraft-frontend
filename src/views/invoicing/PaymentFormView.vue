@@ -1,276 +1,331 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { onBeforeRouteLeave, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
-import type { ContactListItemDto, FinancialAccountDto, FinancialJournalDto, InvoiceListItemDto, PaymentMethod } from '@nusa-erp/core-manifest';
-import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
-import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
+import { computed, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import type { FinancialAccountDto, InvoiceListItemDto, PaymentDetailDto, RegisterPaymentPayload } from '@nusa-erp/core-manifest';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
-import { useWorkspaceStore } from '@/stores/workspace';
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import ContactSelect from '@/components/common/ContactSelect.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
+import LoadingState from '@/components/common/LoadingState.vue';
+import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
+import { useLeaveGuard } from '@/composables/useLeaveGuard';
 import { useTabBack } from '@/composables/useTabNavigation';
 import { contactsApiService } from '@/features/contacts/contacts.service';
 import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
+import DueDate from '@/features/invoicing/components/DueDate.vue';
 import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvoicingNavigation';
-import { METHOD_LABELS, formatDate, formatIdr, isControlRole, newKey } from '@/features/invoicing/invoicing.meta';
+import { usePaymentJournals } from '@/features/invoicing/composables/usePaymentJournals';
+import { formatIdr, isControlRole, newKey } from '@/features/invoicing/invoicing.meta';
+import { todayIso } from '@/lib/date';
 
-/** One payment settling several posted documents of the same partner (full-page form). */
+/** One payment settling several posted documents of the same partner: registered right away, or kept as a draft to confirm later */
 const route = useRoute();
 const router = useRouter();
-const workspace = useWorkspaceStore();
 const nav = useInvoicingNavigation();
 const tabBack = useTabBack();
 
+const draftId = route.params.id as string | undefined;
+const existing = ref<PaymentDetailDto | null>(null);
 const side = ref<'CUSTOMER' | 'VENDOR'>(route.query.side === 'VENDOR' ? 'VENDOR' : 'CUSTOMER');
+const isVendor = computed(() => side.value === 'VENDOR');
 const partnerId = ref<string | null>((route.query.partnerId as string) || null);
-const partners = ref<ContactListItemDto[]>([]);
-const journals = ref<FinancialJournalDto[]>([]);
-const journalId = ref<string | null>(null);
-const method = ref<PaymentMethod>('BANK_TRANSFER');
-const paymentDate = ref(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()));
+const { journalId, journal, methodLine, methodLines, method, options: journalOptions, load: loadJournals } = usePaymentJournals(() => isVendor.value);
+const paymentDate = ref<string | null>(todayIso());
 const reference = ref('');
+const bankAccounts = ref<Array<{ value: string; title: string }>>([]);
+const bankAccountId = ref<string | null>(null);
 const documents = ref<InvoiceListItemDto[]>([]);
 const amounts = ref<Record<string, number | null>>({});
+const accounts = ref<FinancialAccountDto[]>([]);
+const loading = ref(true);
+const loadError = ref<string | null>(null);
 const loadingDocs = ref(false);
-const saving = ref(false);
+const saving = ref<'register' | 'draft' | null>(null);
 const error = ref<string | null>(null);
-const discardOpen = ref(false);
-let pendingTarget: string | null = null;
 const idempotencyKey = newKey();
 
 onMounted(async () => {
-  journals.value = (await invoicingApi.getJournals()).filter((j) => j.isActive && (j.type === 'CASH' || j.type === 'BANK'));
-  journalId.value = journals.value.find((j) => j.type === 'BANK')?.id ?? journals.value[0]?.id ?? null;
-  accounts.value = (await invoicingApi.getAccounts()).filter((a) => a.isActive && !isControlRole(a.role));
-  await loadPartners();
-  await loadDocuments();
+  try {
+    const [allAccounts, draft] = await Promise.all([invoicingApi.getAccounts(), draftId ? invoicingApi.getPayment(draftId) : null, loadJournals()]);
+    accounts.value = allAccounts.filter((a) => a.isActive && !isControlRole(a.role));
+    if (draft) {
+      if (!draft.draft) throw new Error('This payment is already confirmed and cannot be edited');
+      existing.value = draft;
+      side.value = draft.partnerType;
+      partnerId.value = draft.partnerId;
+    }
+    await loadPartner();
+    if (draft?.draft) {
+      const d = draft.draft;
+      journalId.value = d.journalId;
+      methodLine.value = d.methodLine ?? null;
+      paymentDate.value = draft.paymentDate.slice(0, 10);
+      reference.value = d.reference ?? '';
+      bankAccountId.value = d.partnerBankAccountId ?? null;
+      handling.value = d.differenceHandling === 'WRITE_OFF' ? 'WRITE_OFF' : 'OPEN';
+      writeoffAccountId.value = d.writeoffAccountId ?? null;
+      amounts.value = Object.fromEntries((d.allocations ?? []).map((a) => [a.invoiceId, a.amount]));
+      amountInput.value = d.amount ?? null;
+    }
+  } catch (err) {
+    loadError.value = err instanceof Error ? err.message : 'The payment could not be loaded';
+  } finally {
+    loading.value = false;
+    baseline.value = snapshot.value;
+  }
 });
 
-async function loadPartners() {
-  const res = await contactsApiService.getContacts({ isActive: true, limit: 100, ...(side.value === 'CUSTOMER' ? { isCustomer: true } : { isVendor: true }) });
-  partners.value = res.data;
-}
-
-async function loadDocuments() {
+/** The open documents and bank accounts of the chosen partner */
+async function loadPartner() {
+  const id = partnerId.value;
   documents.value = [];
   amounts.value = {};
-  if (!partnerId.value) return;
+  bankAccounts.value = [];
+  bankAccountId.value = null;
+  if (!id) return;
   loadingDocs.value = true;
   try {
-    const type = side.value === 'CUSTOMER' ? 'CUSTOMER_INVOICE' : 'VENDOR_BILL';
-    const [notPaid, partial] = await Promise.all([
-      invoicingApi.getInvoices({ documentType: type, partnerId: partnerId.value, paymentState: 'NOT_PAID', limit: 200 }),
-      invoicingApi.getInvoices({ documentType: type, partnerId: partnerId.value, paymentState: 'PARTIAL', limit: 200 }),
+    const [open, contact] = await Promise.all([
+      invoicingApi.getInvoices({ documentType: isVendor.value ? 'VENDOR_BILL' : 'CUSTOMER_INVOICE', partnerId: id, due: 'OPEN', limit: 200 }),
+      // Account numbers need contacts.financial: without it the choice stays out
+      isVendor.value ? contactsApiService.getContactById(id).catch(() => null) : null,
     ]);
-    documents.value = [...notPaid.items, ...partial.items].sort((a, b) => (a.dueDate ?? a.invoiceDate).localeCompare(b.dueDate ?? b.invoiceDate));
+    if (partnerId.value !== id) return;
+    documents.value = open.items.sort((a, b) => (a.dueDate ?? a.invoiceDate).localeCompare(b.dueDate ?? b.invoiceDate));
+    const known = contact?.bankAccounts ?? [];
+    bankAccounts.value = known.flatMap((b) => (b.id ? [{ value: b.id, title: `${b.bankName} ${b.accountNumber} (${b.accountHolder})` }] : []));
+    bankAccountId.value = (known.find((b) => b.isPrimary) ?? known[0])?.id ?? null;
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'The open documents could not be loaded';
   } finally {
     loadingDocs.value = false;
   }
 }
-
-watch(side, async () => {
+function changeSide() {
   partnerId.value = null;
-  await loadPartners();
-  await loadDocuments();
-});
-watch(partnerId, loadDocuments);
+  void loadPartner();
+}
+function changePartner(id: string | null) {
+  partnerId.value = id;
+  void loadPartner();
+}
+const canPickBank = computed(() => isVendor.value && journal.value?.type !== 'CASH' && bankAccounts.value.length > 0);
 
-const total = computed(() => Object.values(amounts.value).reduce<number>((acc, v) => acc + (v ?? 0), 0));
+const round = (n: number) => Math.round(n * 100) / 100;
+const total = computed(() => round(documents.value.reduce((sum, d) => sum + (amounts.value[d.id] ?? 0), 0)));
 // The amount received or paid (Odoo Register Payment: Amount): the total of the documents unless it is typed. More than the
 // documents stays open as a credit of the partner ("Keep open"); with no document at all it is an advance payment.
 const amountInput = ref<number | null>(null);
 const handling = ref<'OPEN' | 'WRITE_OFF'>('OPEN');
 const writeoffAccountId = ref<string | null>(null);
-const accounts = ref<FinancialAccountDto[]>([]);
-const amount = computed(() => Math.round((amountInput.value ?? total.value) * 100) / 100);
-const difference = computed(() => Math.round((amount.value - total.value) * 100) / 100);
-const isDirty = computed(() => amount.value > 0);
+const amount = computed(() => round(amountInput.value ?? total.value));
+const difference = computed(() => round(amount.value - total.value));
 
-function payAll() {
-  amounts.value = Object.fromEntries(documents.value.map((d) => [d.id, Number(d.amountDue)]));
+// Dirty = different from how the page opened
+const snapshot = computed(() => JSON.stringify([side.value, partnerId.value, journalId.value, methodLine.value, paymentDate.value, reference.value, bankAccountId.value, amounts.value, amountInput.value, handling.value, writeoffAccountId.value]));
+const baseline = ref('');
+const isDirty = computed({
+  get: () => !loading.value && snapshot.value !== baseline.value,
+  set: (dirty) => !dirty && (baseline.value = snapshot.value),
+});
+const discardOpen = ref(false);
+const leaveGuard = useLeaveGuard(isDirty, discardOpen);
+
+/** A typed amount goes to the documents due first; without one every document is paid in full. Those on hold are left out. */
+function distribute() {
+  let left = amountInput.value ?? Infinity;
+  const next: Record<string, number | null> = {};
+  for (const d of documents.value) {
+    if (d.paymentBlocked || left <= 0) continue;
+    next[d.id] = round(Math.min(left, Number(d.amountDue)));
+    left = round(left - next[d.id]!);
+  }
+  amounts.value = next;
 }
 
-async function submit() {
+async function submit(draft: boolean) {
   error.value = null;
-  const allocations = documents.value
-    .filter((d) => (amounts.value[d.id] ?? 0) > 0)
-    .map((d) => ({ invoiceId: d.id, amount: Math.round((amounts.value[d.id] ?? 0) * 100) / 100 }));
+  const allocations = documents.value.filter((d) => (amounts.value[d.id] ?? 0) > 0).map((d) => ({ invoiceId: d.id, amount: round(amounts.value[d.id] ?? 0) }));
   const over = documents.value.find((d) => (amounts.value[d.id] ?? 0) > Number(d.amountDue));
   if (over) return void (error.value = `The allocation for ${over.documentNumber} exceeds the amount due of ${formatIdr(over.amountDue)}`);
-  if (!partnerId.value) return void (error.value = side.value === 'CUSTOMER' ? 'Select a customer' : 'Select a vendor');
+  if (!partnerId.value) return void (error.value = isVendor.value ? 'Select a vendor' : 'Select a customer');
   if (amount.value <= 0) return void (error.value = 'Enter an amount, or an amount on at least one document');
   const writeOff = handling.value === 'WRITE_OFF' && difference.value !== 0 && allocations.length > 0;
   if (writeOff && !writeoffAccountId.value) return void (error.value = 'Choose the difference account');
   if (difference.value < 0 && !writeOff) return void (error.value = `The amount is less than the documents it pays (${formatIdr(total.value)}). Mark the difference as written off, or allocate less.`);
   if (!journalId.value) return void (error.value = 'Select a cash or bank journal');
-  saving.value = true;
+  if (!paymentDate.value) return void (error.value = 'Choose the payment date');
+  saving.value = draft ? 'draft' : 'register';
   try {
-    const payment = await invoicingApi.registerPayment({
+    const payload: RegisterPaymentPayload = {
       idempotencyKey,
       journalId: journalId.value,
       method: method.value,
+      methodLine: methodLine.value ?? undefined,
       paymentDate: new Date(paymentDate.value).toISOString(),
       reference: reference.value.trim() || null,
       allocations,
       ...(difference.value !== 0 || allocations.length === 0 ? { amount: amount.value } : {}),
       ...(writeOff ? { differenceHandling: 'WRITE_OFF' as const, writeoffAccountId: writeoffAccountId.value! } : {}),
       ...(allocations.length === 0 ? { partnerId: partnerId.value, partnerType: side.value } : {}),
-    });
-    amounts.value = {};
-    amountInput.value = null;
-    nav.openPayment(payment);
+      ...(canPickBank.value && bankAccountId.value ? { partnerBankAccountId: bankAccountId.value } : {}),
+    };
+    const saved = existing.value
+      ? await invoicingApi.updateDraftPayment(existing.value.id, { ...payload, version: existing.value.version })
+      : await invoicingApi.registerPayment({ ...payload, ...(draft ? { draft: true } : {}) });
+    isDirty.value = false;
+    nav.openPayment(saved);
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'The payment could not be registered';
+    error.value = err instanceof Error ? err.message : 'The payment could not be saved';
   } finally {
-    saving.value = false;
+    saving.value = null;
   }
 }
 
-onBeforeRouteLeave((to: RouteLocationNormalized) => {
-  if (!isDirty.value) return true;
-  pendingTarget = to.fullPath;
-  discardOpen.value = true;
-  return false;
-});
-
+const back = () => tabBack(() => router.push(draftId ? `/invoicing/payments/${draftId}` : isVendor.value ? '/invoicing/vendor-payments' : '/invoicing/payments'));
 function confirmDiscard() {
+  if (leaveGuard.leave()) return;
   discardOpen.value = false;
-  amounts.value = {};
-  amountInput.value = null;
-  const target = pendingTarget;
-  pendingTarget = null;
-  if (target) router.push(target);
+  isDirty.value = false;
+  back();
 }
 
-function stay() {
-  pendingTarget = null;
-  const own = workspace.tabs.find((t) => t.path === route.fullPath);
-  if (own) workspace.setActiveTab(own.id);
-}
 const headerActions = computed<RecordAction[]>(() => {
+  const off = saving.value !== null;
+  const nothing = amount.value <= 0;
+  const discard: RecordAction = { id: 'discard', label: 'Discard', icon: 'mdi-close', disabled: off, onClick: () => (isDirty.value ? (discardOpen.value = true) : back()) };
+  if (draftId) return [{ id: 'save', label: 'Save draft', icon: 'mdi-content-save-outline', primary: true, loading: saving.value === 'draft', disabled: off || nothing, onClick: () => void submit(true) }, discard];
   return [
-    { id: 'register', label: `Register ${formatIdr(amount.value)}`, icon: 'mdi-cash-check', primary: true, loading: saving.value, disabled: amount.value <= 0, onClick: submit },
-    { id: 'discard', label: 'Discard', icon: 'mdi-close', disabled: saving.value, onClick: () => void tabBack(() => router.push('/invoicing/payments')) },
+    { id: 'register', label: `${isVendor.value ? 'Pay' : 'Register'} ${formatIdr(amount.value)}`, icon: 'mdi-cash-check', primary: true, loading: saving.value === 'register', disabled: off || nothing, onClick: () => void submit(false) },
+    { id: 'draft', label: 'Save as draft', icon: 'mdi-file-clock-outline', loading: saving.value === 'draft', disabled: off || nothing, onClick: () => void submit(true) },
+    discard,
   ];
 });
+const partnerWord = computed(() => (isVendor.value ? 'vendor' : 'customer'));
 </script>
 
 <template>
   <div class="fin-page pa-4 pa-md-6">
-    <RecordHeader
-      title="New payment"
-      subtitle="One payment can settle several documents of the same partner. Whatever is not allocated stays open as a credit of the partner, to apply to a document later."
-      :actions="headerActions"
-    />
+    <LoadingState v-if="loading" :rows="4" :columns="3" />
+    <EmptyState v-else-if="loadError" icon="mdi-alert-circle-outline" title="The payment cannot be edited" :description="loadError" />
+    <template v-else>
+      <RecordHeader
+        :title="draftId ? 'Edit draft payment' : isVendor ? 'Pay a vendor' : 'New payment'"
+        subtitle="One payment can settle several documents of the same partner. What is not used stays open as a credit, to apply to a document later."
+        :actions="headerActions"
+      />
 
-    <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4">{{ error }}</v-alert>
+      <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4">{{ error }}</v-alert>
 
-    <section class="card mb-4">
-      <div class="grid">
-        <v-select
-          v-model="side"
-          :items="[{ value: 'CUSTOMER', title: 'Receipt from customer' }, { value: 'VENDOR', title: 'Payment to vendor' }]"
-          label="Type"
-          density="comfortable"
-          variant="outlined"
-        />
-        <v-autocomplete v-model="partnerId" :items="partners.map((c) => ({ value: c.id, title: c.name }))" :label="side === 'CUSTOMER' ? 'Customer *' : 'Vendor *'" density="comfortable" variant="outlined" />
-        <v-select v-model="journalId" :items="journals.map((j) => ({ value: j.id, title: `${j.code} — ${j.name}` }))" label="Cash or bank journal *" density="comfortable" variant="outlined" />
-        <v-select v-model="method" :items="Object.entries(METHOD_LABELS).map(([value, title]) => ({ value, title }))" label="Method" density="comfortable" variant="outlined" />
-        <v-text-field
-          :model-value="amountInput ?? (total > 0 ? total : '')"
-          type="number"
-          min="0"
-          step="any"
-          label="Amount *"
-          density="comfortable"
-          variant="outlined"
-          :hint="total > 0 ? 'Defaults to the documents below; enter more to keep the rest as a credit' : 'Without documents this is an advance payment'"
-          persistent-hint
-          @update:model-value="(v: string) => (amountInput = v === '' ? null : Number(v))"
-        />
-        <AppDatePicker v-model="paymentDate" label="Date" />
-        <v-text-field v-model="reference" label="Reference" density="comfortable" variant="outlined" maxlength="255" />
-      </div>
-      <template v-if="difference !== 0 && total > 0">
-        <v-radio-group v-model="handling" density="compact" hide-details class="mt-3" label="Payment difference">
-          <v-radio
-            value="OPEN"
-            :label="difference > 0 ? `Keep open: ${formatIdr(difference)} stays as a credit of the ${side === 'CUSTOMER' ? 'customer' : 'vendor'}, to apply to a document later` : `Keep open: not allowed, the amount is less than the documents it pays (${formatIdr(total)})`"
-            :disabled="difference < 0"
+      <section class="card mb-4">
+        <div class="grid">
+          <v-select
+            v-model="side"
+            :items="[{ value: 'CUSTOMER', title: 'Receipt from customer' }, { value: 'VENDOR', title: 'Payment to vendor' }]"
+            label="Type"
+            density="comfortable"
+            variant="outlined"
+            hide-details
+            @update:model-value="changeSide"
           />
-          <v-radio value="WRITE_OFF" :label="`Mark as fully paid: write ${formatIdr(Math.abs(difference))} off to a difference account`" />
-        </v-radio-group>
-        <v-select
-          v-if="handling === 'WRITE_OFF'"
-          v-model="writeoffAccountId"
-          :items="accounts.map((a) => ({ value: a.id, title: `${a.code} — ${a.name}` }))"
-          label="Difference account *"
-          density="comfortable"
-          variant="outlined"
-          class="mt-3"
-          hide-details
-        />
-      </template>
-      <v-alert v-else-if="difference > 0" type="info" variant="tonal" density="compact" class="mt-3">
-        {{ formatIdr(difference) }} is not allocated to a document. It stays open as a credit of the {{ side === 'CUSTOMER' ? 'customer' : 'vendor' }}
-        and can be applied to an invoice later.
-      </v-alert>
-      <v-alert v-if="total <= 0 && amount > 0" type="warning" variant="tonal" density="compact" class="mt-3">
-        An advance payment has no tax invoice. When the money is an advance for a sales or purchase order, use a down payment invoice from the order instead,
-        so that the PPN on the advance is invoiced.
-      </v-alert>
-    </section>
+          <ContactSelect :model-value="partnerId" :role="isVendor ? 'vendor' : 'customer'" :label="isVendor ? 'Vendor *' : 'Customer *'" density="comfortable" variant="outlined" hide-details @update:model-value="changePartner" />
+          <v-text-field
+            :model-value="amountInput ?? (total > 0 ? total : '')"
+            type="number"
+            min="0"
+            step="any"
+            label="Amount *"
+            prefix="Rp"
+            density="comfortable"
+            variant="outlined"
+            :hint="total > 0 ? 'Enter more than the documents to keep the rest as a credit' : 'Without documents this is an advance payment'"
+            persistent-hint
+            @update:model-value="(v: string) => (amountInput = v === '' ? null : Number(v))"
+          />
+          <AppDatePicker v-model="paymentDate" label="Date *" :clearable="false" hide-details />
+          <v-select v-model="journalId" :items="journalOptions" :label="isVendor ? 'Pay from *' : 'Receive on *'" density="comfortable" variant="outlined" hide-details />
+          <v-select v-model="methodLine" :items="methodLines" label="Payment method" density="comfortable" variant="outlined" hide-details />
+          <v-select v-if="canPickBank" v-model="bankAccountId" :items="bankAccounts" label="Pay to account" clearable density="comfortable" variant="outlined" hide-details />
+          <v-text-field v-model="reference" label="Reference" placeholder="Transfer or receipt number" density="comfortable" variant="outlined" maxlength="255" hide-details />
+        </div>
+        <template v-if="difference !== 0 && total > 0">
+          <v-radio-group v-model="handling" density="compact" hide-details class="mt-3" label="Payment difference">
+            <v-radio
+              value="OPEN"
+              :label="difference > 0 ? `Keep open: ${formatIdr(difference)} stays as a credit of the ${partnerWord}, to apply to a document later` : `Keep open: not allowed, the amount is less than the documents it pays (${formatIdr(total)})`"
+              :disabled="difference < 0"
+            />
+            <v-radio value="WRITE_OFF" :label="`Mark as fully paid: write ${formatIdr(Math.abs(difference))} off to a difference account`" />
+          </v-radio-group>
+          <v-select
+            v-if="handling === 'WRITE_OFF'"
+            v-model="writeoffAccountId"
+            :items="accounts.map((a) => ({ value: a.id, title: `${a.code} — ${a.name}` }))"
+            label="Difference account *"
+            density="comfortable"
+            variant="outlined"
+            class="mt-3"
+            hide-details
+          />
+        </template>
+        <v-alert v-if="total <= 0 && amount > 0" type="info" variant="tonal" density="compact" class="mt-3">
+          {{ formatIdr(amount) }} is an advance: it stays open as a credit of the {{ partnerWord }}. An advance has no tax invoice; when it is for a sales
+          or purchase order, use a down payment invoice from the order instead, so that the PPN on the advance is invoiced.
+        </v-alert>
+      </section>
 
-    <section class="card">
-      <div class="head">
-        <h2 class="section-title">Open documents</h2>
-        <v-btn v-if="documents.length" variant="text" size="small" color="primary" class="text-none" prepend-icon="mdi-check-all" @click="payAll">Pay all</v-btn>
-      </div>
-      <v-progress-linear v-if="loadingDocs" indeterminate color="primary" height="2" />
-      <p v-if="!partnerId" class="muted">Select a partner to show the documents that are not fully paid.</p>
-      <p v-else-if="!loadingDocs && documents.length === 0" class="muted">There are no open documents for this partner.</p>
-      <div v-else class="table-scroll">
-        <v-table class="wp-table lines">
-          <thead>
-            <tr><th>Document</th><th>Due date</th><th class="num">Total</th><th class="num">Amount due</th><th class="num">Pay now</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="d in documents" :key="d.id">
-              <td class="strong">{{ d.documentNumber }}</td>
-              <td>{{ formatDate(d.dueDate) }}</td>
-              <td class="num">{{ formatIdr(d.totalAmount) }}</td>
-              <td class="num">{{ formatIdr(d.amountDue) }}</td>
-              <td class="num input">
-                <v-text-field
-                  :model-value="amounts[d.id] ?? ''"
-                  type="number"
-                  min="0"
-                  step="any"
-                  density="compact"
-                  variant="outlined"
-                  hide-details
-                  class="right"
-                  :aria-label="`Amount for ${d.documentNumber}`"
-                  @update:model-value="(v: string) => (amounts = { ...amounts, [d.id]: v === '' ? null : Number(v) })"
-                />
-              </td>
-            </tr>
-          </tbody>
-        </v-table>
-      </div>
-    </section>
+      <section class="card">
+        <div class="head">
+          <h2 class="section-title">Open documents</h2>
+          <v-btn v-if="documents.length" variant="text" size="small" color="primary" class="text-none" prepend-icon="mdi-check-all" @click="distribute">
+            {{ amountInput ? `Spread ${formatIdr(amountInput)}, oldest first` : 'Pay all' }}
+          </v-btn>
+        </div>
+        <v-progress-linear v-if="loadingDocs" indeterminate color="primary" height="2" />
+        <p v-if="!partnerId" class="muted">Select a {{ partnerWord }} to show the documents that are not fully paid.</p>
+        <p v-else-if="!loadingDocs && documents.length === 0" class="muted">There are no open documents for this {{ partnerWord }}.</p>
+        <div v-else-if="documents.length" class="table-scroll">
+          <v-table class="wp-table lines">
+            <thead>
+              <tr><th>Document</th><th>Due date</th><th>Total</th><th>Amount due</th><th>Pay now</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="d in documents" :key="d.id">
+                <td class="strong">{{ d.documentNumber }}<span v-if="d.vendorReference" class="muted d-block">{{ d.vendorReference }}</span></td>
+                <td><DueDate :date="d.dueDate" open /></td>
+                <td class="num">{{ formatIdr(d.totalAmount) }}</td>
+                <td class="num">{{ formatIdr(d.amountDue) }}</td>
+                <td class="num input">
+                  <span v-if="d.paymentBlocked" class="muted">On hold</span>
+                  <v-text-field
+                    v-else
+                    :model-value="amounts[d.id] ?? ''"
+                    type="number"
+                    min="0"
+                    step="any"
+                    density="compact"
+                    variant="outlined"
+                    hide-details
+                    :aria-label="`Amount for ${d.documentNumber}`"
+                    @update:model-value="(v: string) => (amounts = { ...amounts, [d.id]: v === '' ? null : Number(v) })"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </v-table>
+        </div>
+      </section>
+    </template>
 
     <ConfirmDialog
       v-model="discardOpen"
-      title="Discard allocations?"
-      message="The amounts you entered are not registered yet."
+      title="Discard changes?"
+      message="What you entered is not saved yet."
       confirm-text="Discard"
-      cancel-text="Stay here"
+      cancel-text="Keep editing"
       color="error"
       icon="mdi-alert-outline"
       @confirm="confirmDiscard"
-      @cancel="stay"
     />
   </div>
 </template>
@@ -290,7 +345,8 @@ const headerActions = computed<RecordAction[]>(() => {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  align-items: start;
   gap: 12px 16px;
 }
 
@@ -335,9 +391,5 @@ const headerActions = computed<RecordAction[]>(() => {
 
 .strong {
   font-weight: 600;
-}
-
-.right :deep(input) {
-  text-align: left;
 }
 </style>

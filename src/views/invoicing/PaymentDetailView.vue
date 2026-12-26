@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
-import type { PaymentDetailDto } from '@nusa-erp/core-manifest';
+import { useRoute, useRouter } from 'vue-router';
+import type { AllocationDto, InvoiceDocumentType, PaymentDetailDto } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
-import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
+import RecordChatter from '@/components/common/RecordChatter.vue';
+import RecordHeader, { type RecordAction, type RecordStep } from '@/components/common/RecordHeader.vue';
 import type { SmartButtonItem } from '@/components/common/RecordSmartButtons.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useWorkspaceStore } from '@/stores/workspace';
@@ -14,9 +15,14 @@ import RefundPaymentDialog from '@/features/invoicing/components/RefundPaymentDi
 import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
 import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvoicingNavigation';
 import { useMasterDataNavigation } from '@/composables/useMasterDataNavigation';
-import { METHOD_LABELS, formatDate, formatIdr } from '@/features/invoicing/invoicing.meta';
+import { useRouteTab } from '@/composables/useRouteTab';
+import { useTabBack } from '@/composables/useTabNavigation';
+import { METHOD_LABELS, PAYMENT_TONE, formatDate, formatIdr } from '@/features/invoicing/invoicing.meta';
 
 const route = useRoute();
+const router = useRouter();
+const tabBack = useTabBack();
+const openRoute = useRouteTab();
 const auth = useAuthStore();
 const workspace = useWorkspaceStore();
 const nav = useInvoicingNavigation();
@@ -28,13 +34,17 @@ const error = ref<string | null>(null);
 const busy = ref(false);
 const cancelOpen = ref(false);
 const reason = ref('');
+const rejecting = ref(false);
+const deleteOpen = ref(false);
+
+const titleOf = (d: PaymentDetailDto) => (d.status === 'DRAFT' ? 'Draft payment' : d.paymentNumber);
 
 async function load() {
   loading.value = true;
   error.value = null;
   try {
     p.value = await invoicingApi.getPayment(route.params.id as string);
-    workspace.updateTabTitle(`invoicing:payment:${p.value.id}`, p.value.paymentNumber);
+    workspace.updateTabTitle(`invoicing:payment:${p.value.id}`, titleOf(p.value));
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'The payment could not be loaded';
   } finally {
@@ -51,16 +61,46 @@ function onRefunded(refund: PaymentDetailDto) {
 const canRefund = computed(() => p.value?.status === 'POSTED' && Number(p.value.unallocatedAmount) > 0 && !p.value.refundOfId && auth.hasPermission('invoicing.payments.register'));
 const canCancel = computed(() => p.value?.status === 'POSTED' && auth.hasPermission('invoicing.cancel') && auth.hasPermission('invoicing.payments.register'));
 
-async function cancel() {
-  if (reason.value.trim().length < 3 || !p.value) return;
+async function run(action: (d: PaymentDetailDto) => Promise<PaymentDetailDto>) {
+  if (!p.value) return false;
   busy.value = true;
   error.value = null;
   try {
-    p.value = await invoicingApi.cancelPayment(p.value.id, { version: p.value.version, reason: reason.value.trim() });
-    cancelOpen.value = false;
-    reason.value = '';
+    p.value = await action(p.value);
+    workspace.updateTabTitle(`invoicing:payment:${p.value.id}`, titleOf(p.value));
+    return true;
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'The payment could not be cancelled';
+    error.value = err instanceof Error ? err.message : 'The payment could not be changed';
+    return false;
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function cancel() {
+  const text = reason.value.trim();
+  if (text.length < 3) return;
+  const done = await run((d) => invoicingApi.cancelPayment(d.id, { version: d.version, reason: text, ...(rejecting.value ? { rejected: true } : {}) }));
+  cancelOpen.value = false;
+  if (done) reason.value = '';
+}
+function askCancel(rejected: boolean) {
+  rejecting.value = rejected;
+  cancelOpen.value = true;
+}
+
+async function deleteDraft() {
+  if (!p.value) return;
+  const list = p.value.partnerType === 'VENDOR' ? '/invoicing/vendor-payments' : '/invoicing/payments';
+  busy.value = true;
+  error.value = null;
+  try {
+    await invoicingApi.deleteDraftPayment(p.value.id);
+    deleteOpen.value = false;
+    tabBack(() => router.push(list));
+  } catch (err) {
+    deleteOpen.value = false;
+    error.value = err instanceof Error ? err.message : 'The draft could not be deleted';
   } finally {
     busy.value = false;
   }
@@ -72,30 +112,54 @@ function openPdf() {
 
 /** The paid document, when the payment settles exactly one (several are listed in the allocation table). */
 const smartButtons = computed<SmartButtonItem[]>(() => {
-  if (!p.value || p.value.allocations.length !== 1) return [];
-  const a = p.value.allocations[0]!;
-  const documentType = p.value.partnerType === 'CUSTOMER' ? 'CUSTOMER_INVOICE' : 'VENDOR_BILL';
-  return [
-    {
-      id: `pay-doc-${p.value.id}`,
-      icon: 'mdi-receipt-text-outline',
-      label: p.value.partnerType === 'CUSTOMER' ? 'Invoice' : 'Vendor Bill',
-      count: a.invoiceNumber,
-      onClick: () => nav.openInvoice({ id: a.invoiceId, documentNumber: a.invoiceNumber, documentType }),
-    },
-  ];
+  const d = p.value;
+  if (!d) return [];
+  const items: SmartButtonItem[] = [];
+  const only = d.allocations.length === 1 ? d.allocations[0]! : null;
+  if (only) items.push({ id: `pay-doc-${d.id}`, icon: 'mdi-receipt-text-outline', label: DOCUMENT_LABEL[documentType(d)], count: only.invoiceNumber, onClick: () => openDocument(only) });
+  if (d.batchId) items.push({ id: `batch-${d.batchId}`, icon: 'mdi-bank-transfer-out', label: 'Batch', count: d.batchName, onClick: () => nav.openBatch({ id: d.batchId!, name: d.batchName ?? 'Batch' }) });
+  return items;
 });
 
-const RECORDED_TONE = { label: 'Recorded', color: 'var(--erp-status-success)', bg: 'var(--erp-status-success-bg)' };
-const CANCELLED_TONE = { label: 'Cancelled', color: 'var(--erp-status-error)', bg: 'var(--erp-status-error-bg)' };
+/** Money in from a customer (or out to a vendor) settles an invoice (or a bill), the other way round a credit note (or a refund) */
+const documentType = (d: PaymentDetailDto): InvoiceDocumentType =>
+  d.partnerType === 'CUSTOMER' ? (d.direction === 'INBOUND' ? 'CUSTOMER_INVOICE' : 'CUSTOMER_CREDIT_NOTE') : d.direction === 'OUTBOUND' ? 'VENDOR_BILL' : 'VENDOR_CREDIT_NOTE';
+const DOCUMENT_LABEL: Record<InvoiceDocumentType, string> = { CUSTOMER_INVOICE: 'Invoice', CUSTOMER_CREDIT_NOTE: 'Credit Note', VENDOR_BILL: 'Vendor Bill', VENDOR_CREDIT_NOTE: 'Vendor Refund' };
+type SettledDocument = Pick<AllocationDto, 'id' | 'invoiceId' | 'invoiceNumber' | 'amount' | 'status'>;
+const openDocument = (a: SettledDocument) => nav.openInvoice({ id: a.invoiceId, documentNumber: a.invoiceNumber, documentType: documentType(p.value!) });
+/** What it settled, or for a draft what it will settle */
+const documents = computed<SettledDocument[]>(() =>
+  p.value?.status === 'DRAFT' ? p.value.draftDocuments.map((d) => ({ id: d.id, invoiceId: d.id, invoiceNumber: d.documentNumber, amount: d.amount, status: 'ACTIVE' })) : (p.value?.allocations ?? []),
+);
+
+const STEPS: RecordStep[] = [
+  { key: 'DRAFT', label: 'Draft' },
+  { key: 'IN_PROCESS', label: 'In process' },
+  { key: 'PAID', label: 'Paid' },
+];
 
 const actions = computed<RecordAction[]>(() => {
   if (!p.value) return [];
+  const d = p.value;
+  const register = auth.hasPermission('invoicing.payments.register');
+  if (d.status === 'DRAFT') {
+    if (!register) return [];
+    return [
+      { id: 'confirm', label: 'Confirm', icon: 'mdi-check', primary: true, loading: busy.value, onClick: () => void run((x) => invoicingApi.confirmPayment(x.id, x.version)) },
+      { id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', disabled: busy.value, onClick: () => void openRoute(`/invoicing/payments/${d.id}/edit`) },
+      { id: 'delete', label: 'Delete', icon: 'mdi-delete-outline', danger: true, disabled: busy.value, onClick: () => (deleteOpen.value = true) },
+    ];
+  }
   const list: RecordAction[] = [
     { id: 'pdf', label: p.value.direction === 'INBOUND' ? 'Payment receipt' : 'Payment voucher', icon: 'mdi-printer-outline', secondary: true, onClick: openPdf },
   ];
   if (canRefund.value) list.push({ id: 'refund', label: 'Refund open credit', icon: 'mdi-cash-refund', primary: true, onClick: () => (refundOpen.value = true) });
-  if (canCancel.value) list.push({ id: 'cancel', label: 'Cancel', icon: 'mdi-cancel', danger: true, onClick: () => (cancelOpen.value = true) });
+  // Payments of a batch are sent, and taken back, together
+  if (register && d.status === 'POSTED' && d.journalType === 'BANK' && !d.batchId && d.state === 'IN_PROCESS') {
+    list.push({ id: 'sent', label: d.sentAt ? 'Mark as not sent' : 'Mark as sent', icon: d.sentAt ? 'mdi-undo' : 'mdi-send-outline', loading: busy.value, onClick: () => void run((x) => invoicingApi.markPaymentSent(x.id, !x.sentAt)) });
+  }
+  if (canCancel.value && d.sentAt) list.push({ id: 'reject', label: 'Rejected by the bank', icon: 'mdi-bank-remove', danger: true, onClick: () => askCancel(true) });
+  if (canCancel.value) list.push({ id: 'cancel', label: 'Cancel', icon: 'mdi-cancel', danger: true, onClick: () => askCancel(false) });
   return list;
 });
 </script>
@@ -106,19 +170,26 @@ const actions = computed<RecordAction[]>(() => {
     <EmptyState v-else-if="error && !p" icon="mdi-alert-circle-outline" title="The payment could not be loaded" :description="error" />
     <template v-else-if="p">
       <RecordHeader
-        :title="p.paymentNumber"
+        :title="titleOf(p)"
         :subtitle="p.direction === 'INBOUND' ? 'Incoming payment' : 'Outgoing payment'"
-        :status="p.status === 'CANCELLED' ? CANCELLED_TONE : RECORDED_TONE"
+        :status="p.status === 'CANCELLED' ? PAYMENT_TONE[p.state] : null"
+        :steps="p.status === 'CANCELLED' ? [] : STEPS"
+        :current-step="p.state"
         :actions="actions"
         :smart-buttons="smartButtons"
       />
 
       <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4">{{ error }}</v-alert>
       <v-alert v-if="p.status === 'CANCELLED'" type="warning" variant="tonal" density="compact" class="mb-4">
-        Cancelled on {{ formatDate(p.cancelledAt) }}: {{ p.cancelReason }}. A reversing journal entry was posted and the amounts due were restored.
+        {{ p.state === 'REJECTED' ? 'Rejected by the bank' : 'Cancelled' }} on {{ formatDate(p.cancelledAt) }}: {{ p.cancelReason }}. A reversing journal entry was posted and the amounts due were restored.
       </v-alert>
-      <v-alert v-else type="info" variant="tonal" density="compact" class="mb-4">
-        Recorded in the system. There is no bank reconciliation yet, so this record does not prove that the money was received or sent.
+      <v-alert v-else-if="p.status === 'DRAFT'" type="info" variant="tonal" density="compact" class="mb-4">
+        A draft books nothing: the documents stay unpaid until you confirm it.
+      </v-alert>
+      <v-alert v-if="p.possibleDuplicates.length && p.status !== 'CANCELLED'" type="warning" variant="tonal" density="compact" class="mb-4">
+        Same partner, amount and date as
+        <template v-for="(d, i) in p.possibleDuplicates" :key="d.id"><template v-if="i">, </template><v-btn variant="text" class="link-btn" @click="nav.openPayment(d)">{{ d.paymentNumber }}</v-btn></template>.
+        Check that it is not paid twice.
       </v-alert>
 
       <section class="card mb-4">
@@ -151,51 +222,56 @@ const actions = computed<RecordAction[]>(() => {
           </div>
           <div><dt>Date</dt><dd>{{ formatDate(p.paymentDate) }}</dd></div>
           <div><dt>Journal</dt><dd>{{ p.journalCode }} — {{ p.journalName }}</dd></div>
-          <div><dt>Method</dt><dd>{{ METHOD_LABELS[p.method] }}<template v-if="p.methodLine"> · {{ p.methodLine }}</template></dd></div>
+          <div><dt>Method</dt><dd>{{ p.methodLine ?? METHOD_LABELS[p.method] }}</dd></div>
+          <div v-if="p.partnerBankAccountLabel"><dt>Paid to account</dt><dd>{{ p.partnerBankAccountLabel }}</dd></div>
+          <div v-if="p.sentAt"><dt>Sent to the bank</dt><dd>{{ formatDate(p.sentAt) }}</dd></div>
           <div><dt>Reference</dt><dd>{{ p.reference || '—' }}</dd></div>
           <div><dt>Recorded by</dt><dd>{{ p.createdByName || 'System' }}</dd></div>
         </dl>
       </section>
 
-      <section class="card mb-4">
-        <h2 class="section-title">Allocations</h2>
+      <section v-if="documents.length" class="card mb-4">
+        <h2 class="section-title">{{ p.status === 'DRAFT' ? 'Will pay' : 'Documents' }}</h2>
         <div class="table-scroll">
           <v-table class="wp-table lines">
             <thead><tr><th>Document</th><th class="num">Amount</th><th>Status</th></tr></thead>
             <tbody>
               <tr
-                v-for="a in p.allocations"
+                v-for="a in documents"
                 :key="a.id"
                 class="clickable"
                 tabindex="0"
-                @click="nav.openInvoice({ id: a.invoiceId, documentNumber: a.invoiceNumber, documentType: p.partnerType === 'CUSTOMER' ? 'CUSTOMER_INVOICE' : 'VENDOR_BILL' })"
-                @keydown.enter="nav.openInvoice({ id: a.invoiceId, documentNumber: a.invoiceNumber, documentType: p.partnerType === 'CUSTOMER' ? 'CUSTOMER_INVOICE' : 'VENDOR_BILL' })"
+                @click="openDocument(a)"
+                @keydown.enter="openDocument(a)"
               >
                 <td class="strong">{{ a.invoiceNumber }}</td>
                 <td class="num">{{ formatIdr(a.amount) }}</td>
-                <td>{{ a.status === 'ACTIVE' ? 'Active' : 'Cancelled' }}</td>
+                <td>{{ p.status === 'DRAFT' ? 'Not paid yet' : a.status === 'ACTIVE' ? 'Settled' : 'Cancelled' }}</td>
               </tr>
             </tbody>
           </v-table>
         </div>
       </section>
 
-      <JournalEntriesPanel :entries="p.journalEntries" />
+      <JournalEntriesPanel v-if="p.status !== 'DRAFT'" :entries="p.journalEntries" />
+
+      <RecordChatter class="mt-4" document-type="PAYMENT_RECEIPT" :document-id="p.id" :document-number="titleOf(p)" />
 
       <RefundPaymentDialog v-model="refundOpen" :payment="p" @refunded="onRefunded" />
       <ConfirmDialog
         v-model="cancelOpen"
-        title="Cancel payment?"
+        :title="rejecting ? 'Did the bank reject this payment?' : 'Cancel payment?'"
         message="A reversing journal entry will be posted and the amounts due on the related documents are restored."
-        confirm-text="Cancel payment"
+        :confirm-text="rejecting ? 'Mark as rejected' : 'Cancel payment'"
         cancel-text="Back"
         color="error"
         icon="mdi-cancel"
         :loading="busy"
         @confirm="cancel"
       >
-        <v-textarea v-model="reason" label="Cancellation reason *" rows="2" auto-grow density="compact" variant="outlined" class="mt-3" :hint="reason.trim().length < 3 ? 'At least 3 characters' : ''" persistent-hint />
+        <v-textarea v-model="reason" :label="rejecting ? 'Reason given by the bank *' : 'Cancellation reason *'" rows="2" auto-grow density="compact" variant="outlined" class="mt-3" :hint="reason.trim().length < 3 ? 'At least 3 characters' : ''" persistent-hint />
       </ConfirmDialog>
+      <ConfirmDialog v-model="deleteOpen" title="Delete this draft?" message="Nothing was booked for it. This cannot be undone." confirm-text="Delete" cancel-text="Back" color="error" icon="mdi-delete-outline" :loading="busy" @confirm="deleteDraft" />
     </template>
   </div>
 </template>

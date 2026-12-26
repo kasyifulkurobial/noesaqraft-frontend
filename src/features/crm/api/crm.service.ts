@@ -124,9 +124,6 @@ export interface CrmActivityPlanInput {
   templates: CrmActivityPlanTemplate[];
 }
 
-// ---------------------------------------------------------------
-// REPORT ANALYSIS (GET /crm/reports/analysis, /crm/reports/activities-analysis)
-// ---------------------------------------------------------------
 export type CrmAnalysisDataset = 'pipeline' | 'leads' | 'forecast';
 export type CrmAnalysisDimension =
   | 'stage' | 'salesperson' | 'team' | 'source' | 'campaign' | 'tag' | 'lostReason'
@@ -213,9 +210,6 @@ export const crmApiService = {
     return apiClient.get<CrmCustomersResponse>(`/crm/customers${qs ? `?${qs}` : ''}`);
   },
 
-  // -------------------------------------------------------------
-  // LEADS
-  // -------------------------------------------------------------
   async getLeads(params?: CrmQueryParams): Promise<PaginatedCrmRecordsResponse> {
     const query = new URLSearchParams();
     if (params) {
@@ -257,9 +251,6 @@ export const crmApiService = {
     return apiClient.post(`/crm/leads/${id}/archive`);
   },
 
-  // -------------------------------------------------------------
-  // OPPORTUNITIES
-  // -------------------------------------------------------------
   async getOpportunities(params?: CrmQueryParams): Promise<PaginatedCrmRecordsResponse> {
     const query = new URLSearchParams();
     if (params) {
@@ -319,9 +310,6 @@ export const crmApiService = {
     return apiClient.post(`/crm/opportunities/${id}/archive`);
   },
 
-  // -------------------------------------------------------------
-  // PIPELINE (KANBAN)
-  // -------------------------------------------------------------
   async getPipeline(params?: { teamId?: string; myOnly?: boolean }): Promise<PipelineBoardResponse> {
     const query = new URLSearchParams();
     if (params) {
@@ -332,9 +320,6 @@ export const crmApiService = {
     return apiClient.get<PipelineBoardResponse>(`/crm/pipeline${qs ? `?${qs}` : ''}`);
   },
 
-  // -------------------------------------------------------------
-  // DUPLICATES
-  // -------------------------------------------------------------
   async checkDuplicates(params: {
     email?: string;
     phone?: string;
@@ -350,9 +335,6 @@ export const crmApiService = {
     return apiClient.get<any[]>(`/crm/check-duplicate${qs ? `?${qs}` : ''}`);
   },
 
-  // -------------------------------------------------------------
-  // ACTIVITIES
-  // -------------------------------------------------------------
   async getActivities(params?: ActivityQueryParams): Promise<PaginatedCrmActivitiesResponse> {
     const query = new URLSearchParams();
     if (params) {
@@ -380,9 +362,6 @@ export const crmApiService = {
     return apiClient.patch<CrmActivityDto>(`/crm/activities/${id}`, payload);
   },
 
-  // -------------------------------------------------------------
-  // STAGES
-  // -------------------------------------------------------------
   async getStages(): Promise<CrmStageDto[]> {
     return apiClient.get<CrmStageDto[]>('/crm/stages');
   },
@@ -399,9 +378,6 @@ export const crmApiService = {
     return apiClient.delete(`/crm/stages/${id}`);
   },
 
-  // -------------------------------------------------------------
-  // DASHBOARD / REPORTING & FORECAST
-  // -------------------------------------------------------------
   async getDashboard(): Promise<CrmDashboardMetricsDto> {
     return apiClient.get<CrmDashboardMetricsDto>('/crm/dashboard');
   },
@@ -418,9 +394,6 @@ export const crmApiService = {
     return apiClient.get('/crm/reports/forecast');
   },
 
-  // -------------------------------------------------------------
-  // RULE-BASED AUTO-ASSIGNMENT (Odoo 19 crm_assignment parity)
-  // -------------------------------------------------------------
   async runAutoAssignment(): Promise<any> {
     return apiClient.post('/crm/assignment/run');
   },
@@ -428,9 +401,6 @@ export const crmApiService = {
   async autoAssignSingleLead(id: string): Promise<any> {
     return apiClient.post(`/crm/records/${id}/auto-assign`);
   },
-  // -------------------------------------------------------------
-  // RECURRING PLANS & ACTIVITY PLANS (Odoo 19 crm configuration)
-  // -------------------------------------------------------------
   async listRecurringPlans(params: { search?: string; page?: number; limit?: number; isActive?: boolean } = {}): Promise<CrmListResponse<CrmRecurringPlan>> {
     const q = new URLSearchParams();
     if (params.search) q.set('search', params.search);
@@ -475,9 +445,7 @@ export const crmApiService = {
     return apiClient.post(`/crm/${kind}/${id}/launch-plan`, payload);
   },
 
-  // -------------------------------------------------------------
   // SETTINGS (Odoo 19 res.config.settings: lead assignment)
-  // -------------------------------------------------------------
   async getSettings(): Promise<CrmSettingsDto> {
     return apiClient.get<CrmSettingsDto>('/crm/settings');
   },

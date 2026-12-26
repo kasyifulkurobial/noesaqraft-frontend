@@ -47,11 +47,11 @@ export interface EditableOrderLine {
   autoCost?: number;
   margin?: number | string;
   marginPercent?: number | string;
-  /** PPN (Phase 17.2): code while editing; name and stored amount for read-only lines */
+  /** PPN: code while editing; name and stored amount for read-only lines */
   taxCodeId?: string | null;
   taxName?: string | null;
   taxAmount?: string | number;
-  /** Analytic distribution { accountId: percent } (Phase 18.8) */
+  /** Analytic distribution { accountId: percent } */
   analyticDistribution?: Record<string, number> | null;
   /** Confirmed orders: what has moved so far, in the unit of the line */
   deliveredQuantity?: string;
@@ -70,8 +70,8 @@ const props = withDefaults(
     /** Analytic accounts for the Analytic column (hidden when empty and no line is tagged) */
     analyticAccounts?: AnalyticAccountDto[];
     priceListId?: string | null;
-  /** Quotation date: which price list rules are valid */
-  date?: string;
+    /** Quotation date: which price list rules are valid */
+    date?: string;
     /** Lines of a confirmed order: read-only Delivered and Invoiced columns */
     showDelivery?: boolean;
     /** A discount (reward) line shows a remove button; the parent asks the server to remove it */
@@ -271,9 +271,8 @@ function handleRemoveLine(index: number) {
   emit('update:modelValue', updated);
 }
 
-// -------------------------------------------------------------
 // PRICES: always the server's, so the form and a saved line cannot disagree
-// -------------------------------------------------------------
+
 let repriceCount = 0;
 const reprice = (what: Omit<NonNullable<EditableOrderLine['reprice']>, 'n'>) => ({ ...what, n: ++repriceCount });
 const isProductLine = (line: EditableOrderLine) => !line.lineType || line.lineType === 'PRODUCT';
@@ -456,7 +455,8 @@ function setText(index: number, text: string) {
 <template>
   <div class="sales-lines">
     <div class="wp-table-scroll">
-      <v-table class="wp-table lines-table" :class="{ editable: !readonly }" :style="{ '--wp-min-width': `${tableMinWidth}px` }">
+      <v-table class="wp-table lines-table" :class="{ editable: !readonly }"
+        :style="{ '--wp-min-width': `${tableMinWidth}px` }">
         <thead>
           <tr>
             <th class="col-seq">No.</th>
@@ -475,7 +475,8 @@ function setText(index: number, text: string) {
             <th class="col-action">
               <v-menu :close-on-content-click="false" location="bottom end">
                 <template #activator="{ props: menu }">
-                  <v-btn v-bind="menu" icon="mdi-tune-variant" variant="text" size="small" aria-label="Optional columns" />
+                  <v-btn v-bind="menu" icon="mdi-tune-variant" variant="text" size="small"
+                    aria-label="Optional columns" />
                 </template>
                 <v-card min-width="180" class="pa-2">
                   <div class="columns-title">Optional columns</div>
@@ -494,7 +495,6 @@ function setText(index: number, text: string) {
           </tr>
 
           <template v-for="(line, idx) in modelValue" :key="idx">
-            <!-- SECTION ROW -->
             <tr v-if="line.lineType === 'SECTION'" class="section-row">
               <td class="col-seq seq">{{ idx + 1 }}</td>
               <td :colspan="columnCount - 2" class="section-content">
@@ -504,28 +504,21 @@ function setText(index: number, text: string) {
                 </div>
                 <div v-else class="d-flex align-center gap-2">
                   <v-icon size="small" color="primary">mdi-format-title</v-icon>
-                  <v-text-field
-                    :model-value="line.description"
-                    placeholder="Section title (e.g. Hardware, Services)..."
-                    variant="plain"
-                    density="compact"
-                    hide-details
-                    aria-label="Section title"
-                    class="section-input font-weight-bold"
-                    @update:model-value="setText(idx, $event)"
-                  />
+                  <v-text-field :model-value="line.description" placeholder="Section title (e.g. Hardware, Services)..."
+                    variant="plain" density="compact" hide-details aria-label="Section title"
+                    class="section-input font-weight-bold" @update:model-value="setText(idx, $event)" />
                 </div>
               </td>
               <td class="col-action">
                 <v-tooltip v-if="!readonly" text="Delete section" location="top">
                   <template #activator="{ props: tip }">
-                    <v-btn v-bind="tip" icon="mdi-delete-outline" variant="text" color="error" size="small" aria-label="Delete section" @click="handleRemoveLine(idx)" />
+                    <v-btn v-bind="tip" icon="mdi-delete-outline" variant="text" color="error" size="small"
+                      aria-label="Delete section" @click="handleRemoveLine(idx)" />
                   </template>
                 </v-tooltip>
               </td>
             </tr>
 
-            <!-- NOTE ROW -->
             <tr v-else-if="line.lineType === 'NOTE'" class="note-row">
               <td class="col-seq seq">{{ idx + 1 }}</td>
               <td :colspan="columnCount - 2" class="note-content">
@@ -535,24 +528,16 @@ function setText(index: number, text: string) {
                 </div>
                 <div v-else class="d-flex align-start gap-2">
                   <v-icon size="small" color="grey" class="mt-1">mdi-note-text-outline</v-icon>
-                  <v-textarea
-                    :model-value="line.description"
-                    placeholder="Add a note or special instructions..."
-                    variant="plain"
-                    density="compact"
-                    rows="1"
-                    auto-grow
-                    hide-details
-                    aria-label="Note"
-                    class="note-input font-italic"
-                    @update:model-value="setText(idx, $event)"
-                  />
+                  <v-textarea :model-value="line.description" placeholder="Add a note or special instructions..."
+                    variant="plain" density="compact" rows="1" auto-grow hide-details aria-label="Note"
+                    class="note-input font-italic" @update:model-value="setText(idx, $event)" />
                 </div>
               </td>
               <td class="col-action">
                 <v-tooltip v-if="!readonly" text="Delete note" location="top">
                   <template #activator="{ props: tip }">
-                    <v-btn v-bind="tip" icon="mdi-delete-outline" variant="text" color="error" size="small" aria-label="Delete note" @click="handleRemoveLine(idx)" />
+                    <v-btn v-bind="tip" icon="mdi-delete-outline" variant="text" color="error" size="small"
+                      aria-label="Delete note" @click="handleRemoveLine(idx)" />
                   </template>
                 </v-tooltip>
               </td>
@@ -576,44 +561,41 @@ function setText(index: number, text: string) {
               <td v-if="visible.cost" class="col-cost"><span class="wp-muted">—</span></td>
               <td v-if="visible.margin" class="col-margin"><span class="wp-muted">—</span></td>
               <td v-if="visible.tax" class="col-tax">
-                <LineTaxCell :model-value="line.taxCodeId" :codes="taxCodes" readonly :tax-name="line.taxName" :tax-amount="readonly ? line.taxAmount : amountsOf(line).taxAmount" />
+                <LineTaxCell :model-value="line.taxCodeId" :codes="taxCodes" readonly :tax-name="line.taxName"
+                  :tax-amount="readonly ? line.taxAmount : amountsOf(line).taxAmount" />
               </td>
               <td v-if="visible.analytic" class="col-analytic"><span class="wp-muted">—</span></td>
               <td class="col-total">
-                <div class="wp-num wp-strong">{{ formatIDR(readonly ? calculateLineNet(line) : Number(amountsOf(line).totalAmount)) }}</div>
+                <div class="wp-num wp-strong">{{ formatIDR(readonly ? calculateLineNet(line) :
+                  Number(amountsOf(line).totalAmount)) }}</div>
               </td>
               <td class="col-action">
                 <v-tooltip v-if="rewardsRemovable" text="Remove discount" location="top">
                   <template #activator="{ props: tip }">
-                    <v-btn v-bind="tip" icon="mdi-close" variant="text" size="small" aria-label="Remove discount" @click="emit('remove-reward', line)" />
+                    <v-btn v-bind="tip" icon="mdi-close" variant="text" size="small" aria-label="Remove discount"
+                      @click="emit('remove-reward', line)" />
                   </template>
                 </v-tooltip>
               </td>
             </tr>
 
-            <!-- REGULAR PRODUCT ROW -->
             <tr v-else :class="{ 'optional-row': line.isOptional }">
               <td class="col-seq seq">{{ idx + 1 }}</td>
 
               <td class="col-product">
                 <template v-if="readonly">
                   <div class="d-flex align-start gap-1">
-                    <span class="wp-strong line-name">{{ line.productNameSnapshot || line.description || 'Custom item' }}</span>
+                    <span class="wp-strong line-name">{{ line.productNameSnapshot || line.description || 'Custom item'
+                      }}</span>
                     <v-tooltip v-if="line.productId" text="Open master product" location="top">
                       <template #activator="{ props: tip }">
-                        <v-btn
-                          v-bind="tip"
-                          icon="mdi-arrow-top-right"
-                          variant="text"
-                          size="x-small"
-                          color="primary"
-                          class="product-link-btn"
-                          aria-label="Open master product"
-                          @click="openProductMaster(line.productId, line.productNameSnapshot)"
-                        />
+                        <v-btn v-bind="tip" icon="mdi-arrow-top-right" variant="text" size="x-small" color="primary"
+                          class="product-link-btn" aria-label="Open master product"
+                          @click="openProductMaster(line.productId, line.productNameSnapshot)" />
                       </template>
                     </v-tooltip>
-                    <v-chip v-if="line.isOptional" size="x-small" color="amber-darken-3" variant="tonal">Optional</v-chip>
+                    <v-chip v-if="line.isOptional" size="x-small" color="amber-darken-3"
+                      variant="tonal">Optional</v-chip>
                   </div>
                   <div v-if="line.productSkuSnapshot" class="wp-muted line-name">{{ line.productSkuSnapshot }}</div>
                   <div v-if="extraDescription(line)" class="wp-muted line-name">{{ extraDescription(line) }}</div>
@@ -621,65 +603,36 @@ function setText(index: number, text: string) {
                 <template v-else>
                   <div class="line-product-cell d-flex align-start gap-1">
                     <div class="line-product-inputs flex-grow-1 d-flex flex-column gap-1">
-                      <v-autocomplete
-                        :model-value="line.productId"
-                        :items="productOptions"
-                        item-title="displayName"
-                        item-value="id"
-                        placeholder="Select a product"
-                        variant="outlined"
-                        density="compact"
-                        hide-details
-                        clearable
-                        aria-label="Product"
-                        class="w-100"
-                        @update:search="onProductSearch(line, $event)"
-                        @update:model-value="handleProductChange(idx, $event)"
-                      >
+                      <v-autocomplete :model-value="line.productId" :items="productOptions" item-title="displayName"
+                        item-value="id" placeholder="Select a product" variant="outlined" density="compact" hide-details
+                        clearable aria-label="Product" class="w-100" @update:search="onProductSearch(line, $event)"
+                        @update:model-value="handleProductChange(idx, $event)">
                         <template #selection="{ item }">
-                          <span :ref="(el) => track(`product-${idx}`, el)" class="selection-text">{{ item.title }}</span>
-                          <v-tooltip :disabled="!truncated[`product-${idx}`]" activator="parent" location="top" :text="item.title" />
+                          <span :ref="(el) => track(`product-${idx}`, el)" class="selection-text">{{ item.title
+                            }}</span>
+                          <v-tooltip :disabled="!truncated[`product-${idx}`]" activator="parent" location="top"
+                            :text="item.title" />
                         </template>
                       </v-autocomplete>
-                      <v-textarea
-                        :model-value="line.description"
-                        placeholder="Description or specification"
-                        variant="outlined"
-                        density="compact"
-                        rows="1"
-                        auto-grow
-                        hide-details
-                        aria-label="Description"
-                        class="w-100"
-                        @update:model-value="patchLine(idx, { description: $event })"
-                      />
+                      <v-textarea :model-value="line.description" placeholder="Description or specification"
+                        variant="outlined" density="compact" rows="1" auto-grow hide-details aria-label="Description"
+                        class="w-100" @update:model-value="patchLine(idx, { description: $event })" />
                     </div>
                     <div class="line-product-actions d-flex align-center flex-shrink-0 pt-1">
                       <v-tooltip v-if="line.productId" text="Open master product" location="top">
                         <template #activator="{ props: tip }">
-                          <v-btn
-                            v-bind="tip"
-                            icon="mdi-arrow-top-right"
-                            variant="text"
-                            size="small"
-                            color="primary"
-                            class="product-link-btn"
-                            aria-label="Open master product"
-                            @click="openProductMaster(line.productId, line.productNameSnapshot)"
-                          />
+                          <v-btn v-bind="tip" icon="mdi-arrow-top-right" variant="text" size="small" color="primary"
+                            class="product-link-btn" aria-label="Open master product"
+                            @click="openProductMaster(line.productId, line.productNameSnapshot)" />
                         </template>
                       </v-tooltip>
-                      <v-tooltip :text="line.isOptional ? 'Optional item (excluded from order totals)' : 'Mark as optional item'" location="top">
+                      <v-tooltip
+                        :text="line.isOptional ? 'Optional item (excluded from order totals)' : 'Mark as optional item'"
+                        location="top">
                         <template #activator="{ props: tip }">
-                          <v-btn
-                            v-bind="tip"
-                            :icon="line.isOptional ? 'mdi-star' : 'mdi-star-outline'"
-                            :color="line.isOptional ? 'amber-darken-3' : 'grey'"
-                            variant="text"
-                            size="small"
-                            aria-label="Toggle optional"
-                            @click="patchLine(idx, { isOptional: !line.isOptional })"
-                          />
+                          <v-btn v-bind="tip" :icon="line.isOptional ? 'mdi-star' : 'mdi-star-outline'"
+                            :color="line.isOptional ? 'amber-darken-3' : 'grey'" variant="text" size="small"
+                            aria-label="Toggle optional" @click="patchLine(idx, { isOptional: !line.isOptional })" />
                         </template>
                       </v-tooltip>
                     </div>
@@ -689,12 +642,15 @@ function setText(index: number, text: string) {
 
               <td class="col-qty">
                 <span v-if="readonly" class="wp-num">{{ formatQuantity(line.quantity) }}</span>
-                <NumberField v-else :model-value="line.quantity" :min="0.0001" :max="QUANTITY_MAX" :decimals="quantityDecimalsOf(line)" density="compact" hide-details aria-label="Quantity" @update:model-value="handleQuantityChange(idx, $event)" />
+                <NumberField v-else :model-value="line.quantity" :min="0.0001" :max="QUANTITY_MAX"
+                  :decimals="quantityDecimalsOf(line)" density="compact" hide-details aria-label="Quantity"
+                  @update:model-value="handleQuantityChange(idx, $event)" />
               </td>
 
               <td v-if="visible.delivered" class="col-delivered">
                 <span class="wp-num">{{ formatQuantity(line.deliveredQuantity) }}</span>
-                <div v-if="Number(line.returnedQuantity) > 0" class="wp-muted wp-num note-small">Returned {{ formatQuantity(line.returnedQuantity) }}</div>
+                <div v-if="Number(line.returnedQuantity) > 0" class="wp-muted wp-num note-small">Returned {{
+                  formatQuantity(line.returnedQuantity) }}</div>
               </td>
 
               <td v-if="visible.invoiced" class="col-invoiced">
@@ -703,18 +659,9 @@ function setText(index: number, text: string) {
 
               <td class="col-uom">
                 <span v-if="readonly">{{ line.uomNameSnapshot || '—' }}</span>
-                <v-autocomplete
-                  v-else
-                  :model-value="line.uomId || null"
-                  :items="uomOptions"
-                  item-title="name"
-                  item-value="id"
-                  variant="outlined"
-                  density="compact"
-                  hide-details
-                  aria-label="Unit"
-                  @update:model-value="handleUomChange(idx, $event)"
-                >
+                <v-autocomplete v-else :model-value="line.uomId || null" :items="uomOptions" item-title="name"
+                  item-value="id" variant="outlined" density="compact" hide-details aria-label="Unit"
+                  @update:model-value="handleUomChange(idx, $event)">
                   <template #item="{ props: itemProps, item }">
                     <v-list-item v-bind="itemProps" :title="item.raw.name" :subtitle="item.raw.symbol" />
                   </template>
@@ -723,65 +670,61 @@ function setText(index: number, text: string) {
 
               <td class="col-price">
                 <span v-if="readonly" class="wp-num">{{ formatIDR(line.unitPrice) }}</span>
-                <NumberField v-else :model-value="line.unitPrice" :min="0" :max="AMOUNT_MAX" :empty-value="0" density="compact" hide-details aria-label="Unit price" @update:model-value="patchLine(idx, { unitPrice: $event ?? 0, reprice: line.reprice && { ...line.reprice, price: false } })" />
+                <NumberField v-else :model-value="line.unitPrice" :min="0" :max="AMOUNT_MAX" :empty-value="0"
+                  density="compact" hide-details aria-label="Unit price"
+                  @update:model-value="patchLine(idx, { unitPrice: $event ?? 0, reprice: line.reprice && { ...line.reprice, price: false } })" />
               </td>
 
               <td class="col-disc">
-                <span v-if="readonly" class="wp-num">{{ Number(line.discountPercent) ? `${Number(line.discountPercent)}%` : '—' }}</span>
-                <NumberField v-else :model-value="line.discountPercent" :min="0" :max="100" :empty-value="0" density="compact" hide-details aria-label="Discount percent" @update:model-value="patchLine(idx, { discountPercent: $event ?? 0 })" />
+                <span v-if="readonly" class="wp-num">{{ Number(line.discountPercent) ?
+                  `${Number(line.discountPercent)}%` : '—'
+                  }}</span>
+                <NumberField v-else :model-value="line.discountPercent" :min="0" :max="100" :empty-value="0"
+                  density="compact" hide-details aria-label="Discount percent"
+                  @update:model-value="patchLine(idx, { discountPercent: $event ?? 0 })" />
               </td>
 
               <td v-if="visible.cost" class="col-cost">
                 <span v-if="readonly" class="wp-num">{{ formatIDR(marginOf(line).cost) }}</span>
-                <NumberField
-                  v-else
-                  :model-value="lineCost(line)"
-                  :min="0"
-                  nullable
-                  aria-label="Cost price"
-                  @update:model-value="patchLine(idx, { costPrice: $event ?? undefined })"
-                />
+                <NumberField v-else :model-value="lineCost(line)" :min="0" nullable aria-label="Cost price"
+                  @update:model-value="patchLine(idx, { costPrice: $event ?? undefined })" />
               </td>
 
               <td v-if="visible.margin" class="col-margin">
-                <div class="wp-num" :class="marginOf(line).margin < 0 ? 'text-error' : marginOf(line).margin > 0 ? 'text-success' : 'wp-muted'">
-                  <v-icon v-if="marginOf(line).margin < 0" icon="mdi-alert-circle" size="14" aria-label="Selling below cost" />
+                <div class="wp-num"
+                  :class="marginOf(line).margin < 0 ? 'text-error' : marginOf(line).margin > 0 ? 'text-success' : 'wp-muted'">
+                  <v-icon v-if="marginOf(line).margin < 0" icon="mdi-alert-circle" size="14"
+                    aria-label="Selling below cost" />
                   {{ formatIDR(marginOf(line).margin) }}
                 </div>
                 <div class="wp-num wp-muted note-small">{{ marginOf(line).percent.toFixed(1) }}%</div>
               </td>
 
               <td v-if="visible.tax" class="col-tax">
-                <LineTaxCell
-                  :model-value="line.taxCodeId"
-                  :codes="taxCodes"
-                  :readonly="readonly"
-                  :tax-name="line.taxName"
-                  :tax-amount="readonly ? line.taxAmount : amountsOf(line).taxAmount"
-                  @update:model-value="patchLine(idx, { taxCodeId: $event })"
-                />
+                <LineTaxCell :model-value="line.taxCodeId" :codes="taxCodes" :readonly="readonly"
+                  :tax-name="line.taxName" :tax-amount="readonly ? line.taxAmount : amountsOf(line).taxAmount"
+                  @update:model-value="patchLine(idx, { taxCodeId: $event })" />
               </td>
 
               <td v-if="visible.analytic" class="col-analytic">
                 <span v-if="readonly && !line.analyticDistribution" class="wp-muted">—</span>
-                <AnalyticDistributionField
-                  v-else
-                  :model-value="line.analyticDistribution"
-                  :accounts="analyticAccounts"
+                <AnalyticDistributionField v-else :model-value="line.analyticDistribution" :accounts="analyticAccounts"
                   :disabled="readonly"
-                  @update:model-value="(v: Record<string, number> | null) => patchLine(idx, { analyticDistribution: v })"
-                />
+                  @update:model-value="(v: Record<string, number> | null) => patchLine(idx, { analyticDistribution: v })" />
               </td>
 
               <td class="col-total">
-                <div class="wp-num wp-strong">{{ formatIDR(readonly ? calculateLineNet(line) : Number(amountsOf(line).totalAmount)) }}</div>
-                <div v-if="Number(line.discountPercent) > 0" class="wp-muted note-small before-note">before discount {{ formatIDR(calculateLineGross(line)) }}</div>
+                <div class="wp-num wp-strong">{{ formatIDR(readonly ? calculateLineNet(line) :
+                  Number(amountsOf(line).totalAmount)) }}</div>
+                <div v-if="Number(line.discountPercent) > 0" class="wp-muted note-small before-note">before discount {{
+                  formatIDR(calculateLineGross(line)) }}</div>
               </td>
 
               <td class="col-action">
                 <v-tooltip v-if="!readonly" text="Delete line" location="top">
                   <template #activator="{ props: tip }">
-                    <v-btn v-bind="tip" icon="mdi-delete-outline" variant="text" color="error" size="small" aria-label="Delete line" @click="handleRemoveLine(idx)" />
+                    <v-btn v-bind="tip" icon="mdi-delete-outline" variant="text" color="error" size="small"
+                      aria-label="Delete line" @click="handleRemoveLine(idx)" />
                   </template>
                 </v-tooltip>
               </td>
@@ -791,9 +734,13 @@ function setText(index: number, text: string) {
           <tr v-if="!readonly" class="add-row">
             <td :colspan="columnCount">
               <div class="d-flex align-center flex-wrap gap-2">
-                <v-btn variant="text" color="primary" prepend-icon="mdi-plus" class="text-none" @click="handleAddProduct">Add a product</v-btn>
-                <v-btn variant="text" color="primary" prepend-icon="mdi-format-title" class="text-none" @click="handleAddSection">Add a section</v-btn>
-                <v-btn variant="text" color="primary" prepend-icon="mdi-note-text-outline" class="text-none" @click="handleAddNote">Add a note</v-btn>
+                <v-btn variant="text" color="primary" prepend-icon="mdi-plus" class="text-none"
+                  @click="handleAddProduct">Add a
+                  product</v-btn>
+                <v-btn variant="text" color="primary" prepend-icon="mdi-format-title" class="text-none"
+                  @click="handleAddSection">Add a section</v-btn>
+                <v-btn variant="text" color="primary" prepend-icon="mdi-note-text-outline" class="text-none"
+                  @click="handleAddNote">Add a note</v-btn>
               </div>
             </td>
           </tr>
@@ -958,7 +905,6 @@ function setText(index: number, text: string) {
 .col-analytic {
   width: 108px;
 }
-
 
 .col-delivered,
 .col-invoiced {

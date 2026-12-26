@@ -71,7 +71,6 @@ watch(
   { immediate: true },
 );
 
-// Dialogs
 const isConfirmDialogOpen = ref(false);
 const cancelAlternativesOnConfirm = ref(false);
 const isCancelModalOpen = ref(false);
@@ -80,7 +79,6 @@ const isAlternativeDialogOpen = ref(false);
 const targetVendorId = ref('');
 const alternativeNotes = ref('');
 
-// Send by email (RFQ before confirmation, purchase order after)
 const isEmailDialogOpen = ref(false);
 const emailRecipient = ref('');
 const emailSubject = ref('');
@@ -90,7 +88,6 @@ const isSendingEmail = ref(false);
 const emailError = ref<string | null>(null);
 const chatterKey = ref(0);
 
-// Permissions
 const canUpdate = computed(() => authStore.hasPermission('purchase.update'));
 const canConfirm = computed(() => authStore.hasPermission('purchase.confirm'));
 const canCancel = computed(() => authStore.hasPermission('purchase.cancel'));

@@ -12,16 +12,20 @@ import { useWorkspaceStore } from '@/stores/workspace';
 import { useTabBack } from '@/composables/useTabNavigation';
 import JournalEntriesPanel from '@/features/invoicing/components/JournalEntriesPanel.vue';
 import RecordChatter from '@/components/common/RecordChatter.vue';
+import DocumentPreview from '@/features/invoicing/components/DocumentPreview.vue';
 import EfakturPanel from '@/features/invoicing/components/EfakturPanel.vue';
 import RegisterPaymentDialog from '@/features/invoicing/components/RegisterPaymentDialog.vue';
 import OutstandingCreditsPanel from '@/features/invoicing/components/OutstandingCreditsPanel.vue';
 import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
+import { useBillDocument } from '@/features/invoicing/composables/useBillDocument';
 import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvoicingNavigation';
 import { useMasterDataNavigation } from '@/composables/useMasterDataNavigation';
 import { useOrderStockButtons } from '@/features/inventory/composables/useInventorySmartButtons';
 import { useBillMatchButtons } from '@/features/accounting/composables/useAccountingSmartButtons';
 import { useBillLandedCosts } from '@/features/inventory/composables/useBillLandedCosts';
+import { DOCUMENT_ACCEPT, documentFileError, takePendingUpload } from '@/features/invoicing/pending-upload';
 import {
+  AUTO_POST_OPTIONS,
   DOCUMENT_META,
   PAYMENT_STATE_META,
   WITHHOLDING_STATUS_META,
@@ -30,6 +34,7 @@ import {
   formatDate,
   formatIdr,
   isOverdue,
+  titleOf,
 } from '@/features/invoicing/invoicing.meta';
 
 const route = useRoute();
@@ -54,6 +59,7 @@ const resetOpen = ref(false);
 
 const meta = computed(() => (inv.value ? DOCUMENT_META[inv.value.documentType] : null));
 // Vendor bill → goods receipts of its PO (Inventory) and three-way matching (Accounting); inert when not installed
+const isVendor = computed(() => meta.value?.side === 'VENDOR');
 const isVendorBill = computed(() => inv.value?.documentType === 'VENDOR_BILL');
 const receipts = useOrderStockButtons(
   'purchase',
@@ -82,11 +88,39 @@ const steps: RecordStep[] = [
 ];
 const CANCELLED_TONE = { label: 'Cancelled', color: 'var(--erp-status-error)', bg: 'var(--erp-status-error-bg)' };
 
+// The PDF or photo of a vendor's document, beside its data
+const original = useBillDocument();
+const showOriginal = ref(true);
+const fileInput = ref<HTMLInputElement | null>(null);
+/** The form saved the bill but not its file */
+const unsavedFile = ref<File | null>(null);
+const chatterKey = ref(0);
+async function attach(file: File | null | undefined) {
+  if (!file || !inv.value) return;
+  actionError.value = documentFileError(file);
+  if (actionError.value) return;
+  busy.value = true;
+  try {
+    await original.upload(inv.value.id, file);
+    unsavedFile.value = null;
+    showOriginal.value = true;
+    chatterKey.value++;
+    await original.load(inv.value.id);
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : 'The file could not be attached';
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function load() {
   loading.value = true;
   loadError.value = null;
   try {
     set(await invoicingApi.getInvoice(route.params.id as string));
+    unsavedFile.value = takePendingUpload();
+    if (isVendor.value) void original.load(inv.value!.id);
+    else original.clear();
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : 'The document could not be loaded';
   } finally {
@@ -134,7 +168,7 @@ async function createCreditNote() {
     const res = await invoicingApi.createCreditNote(inv.value!.id);
     nav.editInvoice(res.invoice);
   } catch (err) {
-    actionError.value = err instanceof Error ? err.message : 'The credit note could not be created';
+    actionError.value = err instanceof Error ? err.message : `The ${creditWord.value} could not be created`;
   } finally {
     busy.value = false;
   }
@@ -193,7 +227,8 @@ async function removeCredit() {
   if (await run(() => invoicingApi.removeCredit(inv.value!.id, target.id))) removeTarget.value = null;
 }
 const credits = computed(() => (inv.value?.allocations ?? []).filter((a) => a.creditNoteId));
-const canPay = computed(() => inv.value?.status === 'POSTED' && Number(inv.value.amountDue) > 0 && auth.hasPermission('invoicing.payments.register'));
+const creditWord = computed(() => (isVendor.value ? 'refund' : 'credit note'));
+const canPay = computed(() => inv.value?.status === 'POSTED' && !inv.value.paymentBlocked && Number(inv.value.amountDue) > 0 && auth.hasPermission('invoicing.payments.register'));
 
 const smartButtons = computed<SmartButtonItem[]>(() => {
   const d = inv.value;
@@ -220,18 +255,18 @@ const smartButtons = computed<SmartButtonItem[]>(() => {
     onClick: () =>
       activePayments.length === 1
         ? nav.openPayment({ id: activePayments[0]!.paymentId!, paymentNumber: activePayments[0]!.paymentNumber! })
-        : nav.open(`/invoicing/payments?invoiceId=${d.id}`, `Payments ${d.documentNumber ?? ''}`.trim(), 'mdi-cash-multiple', 'payments', `invoiceId=${d.id}`),
+        : nav.open(`/invoicing/${isVendor.value ? 'vendor-payments' : 'payments'}?invoiceId=${d.id}`, `Payments ${d.documentNumber ?? ''}`.trim(), 'mdi-cash-multiple', isVendor.value ? 'vendor-payments' : 'payments', `invoiceId=${d.id}`),
   });
   if (!isCredit.value) {
     items.push({
       id: `credit-${d.id}`,
       icon: 'mdi-file-undo-outline',
-      label: 'Credit Notes',
+      label: isVendor.value ? 'Refunds' : 'Credit Notes',
       count: d.creditNotes.length,
       onClick: () =>
         d.creditNotes.length === 1
           ? nav.openInvoice(d.creditNotes[0]!)
-          : nav.open(`/invoicing/credit-notes?originInvoiceId=${d.id}`, `Credit notes ${d.documentNumber ?? ''}`.trim(), 'mdi-file-undo-outline', 'credit-notes', `originInvoiceId=${d.id}`),
+          : nav.open(`/invoicing/${isVendor.value ? 'vendor-refunds' : 'credit-notes'}?originInvoiceId=${d.id}`, `${isVendor.value ? 'Refunds' : 'Credit notes'} ${d.documentNumber ?? ''}`.trim(), 'mdi-file-undo-outline', isVendor.value ? 'vendor-refunds' : 'credit-notes', `originInvoiceId=${d.id}`),
     });
   }
   return items;
@@ -247,7 +282,7 @@ function openAllocation(a: AllocationDto) {
 }
 const hasTax = computed(() => Boolean(inv.value?.lines.some((l) => l.taxCodeId)));
 const hasWithholding = computed(() => Boolean(inv.value?.lines.some((l) => l.withholdingTaxCodeId || Number(l.withholdingTaxAmount) > 0)));
-// e-Faktur applies to posted customer invoices that carry PPN (Phase 17.3)
+// e-Faktur applies to posted customer invoices that carry PPN
 const showEfaktur = computed(() => inv.value?.documentType === 'CUSTOMER_INVOICE' && inv.value.status === 'POSTED' && Number(inv.value.taxTotal) > 0);
 function openEfakturList() {
   nav.open('/invoicing/efaktur', 'e-Faktur', 'mdi-file-certificate-outline', 'efaktur');
@@ -267,6 +302,24 @@ const statusTone = computed(() => {
   return tone;
 });
 
+function vendorActions(d: InvoiceDetailDto): RecordAction[] {
+  const list: RecordAction[] = [];
+  const add = (id: string, label: string, icon: string, call: () => Promise<InvoiceDetailDto>, rare = true) =>
+    list.push({ id, label, icon, secondary: rare, disabled: busy.value, onClick: () => void run(call) });
+  if (d.status === 'POSTED' && auth.hasPermission('invoicing.manage')) {
+    add('review', d.reviewed ? 'Needs review again' : 'Mark as reviewed', 'mdi-eye-check-outline', () => invoicingApi.setInvoiceReviewed(d.id, !d.reviewed), d.reviewed);
+  }
+  if (d.documentType === 'VENDOR_BILL' && d.status === 'POSTED' && (d.paymentBlocked || Number(d.amountDue) > 0) && auth.hasPermission('invoicing.post')) {
+    add('hold', d.paymentBlocked ? 'Release payment' : 'Hold payment', d.paymentBlocked ? 'mdi-lock-open-outline' : 'mdi-hand-back-right-outline', () => invoicingApi.setPaymentBlocked(d.id, !d.paymentBlocked), !d.paymentBlocked);
+  }
+  if (d.status === 'DRAFT' && !d.purchaseOrderId && !d.reversedInvoice && auth.hasPermission('invoicing.update')) {
+    add('switch', `Turn into a ${isCredit.value ? 'bill' : 'refund'}`, 'mdi-swap-horizontal', () => invoicingApi.switchInvoiceType(d.id, d.version));
+  }
+  if (!original.view.value) list.push({ id: 'attach', label: 'Attach the original', icon: 'mdi-file-upload-outline', secondary: true, disabled: busy.value, onClick: () => fileInput.value?.click() });
+  else if (!showOriginal.value) list.push({ id: 'original', label: 'Show the original', icon: 'mdi-file-eye-outline', onClick: () => (showOriginal.value = true) });
+  return list;
+}
+
 /** The next step is the filled button: post a draft, register a payment on a posted document with an amount due. */
 const actions = computed<RecordAction[]>(() => {
   const d = inv.value;
@@ -276,14 +329,15 @@ const actions = computed<RecordAction[]>(() => {
     if (auth.hasPermission('invoicing.post')) list.push({ id: 'post', label: 'Post', icon: 'mdi-check-decagram-outline', primary: true, disabled: busy.value, onClick: () => (postOpen.value = true) });
     if (auth.hasPermission('invoicing.update')) list.push({ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', disabled: busy.value, onClick: () => nav.editInvoice(d) });
   }
-  if (canPay.value) list.push({ id: 'pay', label: 'Register payment', icon: 'mdi-cash-plus', primary: true, disabled: busy.value, onClick: () => (payOpen.value = true) });
+  if (canPay.value) list.push({ id: 'pay', label: !isVendor.value ? 'Register payment' : isCredit.value ? 'Receive money' : 'Pay', icon: 'mdi-cash-plus', primary: true, disabled: busy.value, onClick: () => (payOpen.value = true) });
   if (d.status === 'POSTED' && !isCredit.value && auth.hasPermission('invoicing.create')) {
-    list.push({ id: 'credit-note', label: 'Create credit note', icon: 'mdi-file-undo-outline', loading: busy.value, onClick: createCreditNote });
+    list.push({ id: 'credit-note', label: `Create ${creditWord.value}`, icon: 'mdi-file-undo-outline', loading: busy.value, onClick: createCreditNote });
   }
   // Backend only reopens documents cancelled from draft; posted-then-cancelled ones are duplicated instead.
   if (d.status === 'CANCELLED' && !d.postedAt && !d.documentNumber && !d.taxInvoiceNumber && !d.efakturExportedAt && auth.hasPermission('invoicing.cancel')) {
     list.push({ id: 'reset-draft', label: 'Reset to draft', icon: 'mdi-restore', primary: true, disabled: busy.value, onClick: () => (resetOpen.value = true) });
   }
+  if (isVendor.value) list.push(...vendorActions(d));
   if (landedCosts.action.value && d.status !== 'CANCELLED') list.push(landedCosts.action.value);
   if (auth.hasPermission('invoicing.create')) {
     list.push({ id: 'duplicate', label: 'Duplicate', icon: 'mdi-content-copy', secondary: true, disabled: busy.value, onClick: duplicateDocument });
@@ -319,6 +373,23 @@ const actions = computed<RecordAction[]>(() => {
       <v-alert v-if="landedCosts.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{
         landedCosts.error.value }}</v-alert>
 
+      <template v-if="isVendor">
+        <input ref="fileInput" type="file" :accept="DOCUMENT_ACCEPT" class="d-none" @change="attach(($event.target as HTMLInputElement).files?.[0]); ($event.target as HTMLInputElement).value = ''" />
+        <v-alert v-if="unsavedFile" type="warning" variant="tonal" density="compact" class="mb-4">
+          The document is saved, but {{ unsavedFile.name }} could not be attached to it.
+          <v-btn variant="text" class="link-btn" :disabled="busy" @click="attach(unsavedFile)">Try again</v-btn>
+        </v-alert>
+        <v-alert v-if="inv.paymentBlocked" type="warning" variant="tonal" density="compact" icon="mdi-hand-back-right-outline" class="mb-4">Payment is on hold: this bill is left out of payments until it is released.</v-alert>
+        <v-alert v-if="inv.autoPostError && inv.status === 'DRAFT'" type="error" variant="tonal" density="compact" class="mb-4">It could not post itself: {{ inv.autoPostError }}</v-alert>
+        <v-alert v-if="inv.possibleDuplicates.length" type="warning" variant="tonal" density="compact" class="mb-4">
+          This may be the same as
+          <template v-for="(d, i) in inv.possibleDuplicates" :key="d.id"><template v-if="i">, </template><v-btn variant="text" class="link-btn" @click="nav.openInvoice(d)">{{ documentTitle(d) }}</v-btn></template>:
+          same reference, or same amount on the same date.
+        </v-alert>
+      </template>
+
+      <div class="layout" :class="{ split: original.view.value && showOriginal }">
+      <div class="main">
       <section class="card mb-4">
         <dl class="facts">
           <div>
@@ -336,7 +407,7 @@ const actions = computed<RecordAction[]>(() => {
             <dd>{{ inv.partnerAddressSnapshot }}</dd>
           </div>
           <div v-if="inv.vendorReference">
-            <dt>Vendor reference</dt>
+            <dt>{{ isCredit ? 'Refund reference' : 'Bill reference' }}</dt>
             <dd>{{ inv.vendorReference }}</dd>
           </div>
           <div v-if="inv.paymentReference">
@@ -350,6 +421,30 @@ const actions = computed<RecordAction[]>(() => {
           <div>
             <dt>Due date</dt>
             <dd :class="{ overdue: isOverdue(inv.dueDate, inv.amountDue) }">{{ formatDate(inv.dueDate) }}</dd>
+          </div>
+          <div v-if="isVendor && inv.accountingDate && inv.accountingDate.slice(0, 10) !== inv.invoiceDate.slice(0, 10)">
+            <dt>Accounting date</dt>
+            <dd>{{ formatDate(inv.accountingDate) }}</dd>
+          </div>
+          <div v-if="inv.partnerBankAccountLabel">
+            <dt>{{ isCredit ? 'Vendor bank account' : 'Pay to account' }}</dt>
+            <dd>{{ inv.partnerBankAccountLabel }}</dd>
+          </div>
+          <div v-if="inv.preferredMethod">
+            <dt>Payment method</dt>
+            <dd>{{ inv.preferredMethod }}</dd>
+          </div>
+          <div v-if="inv.fiscalPositionName">
+            <dt>Fiscal position</dt>
+            <dd>{{ inv.fiscalPositionName }}</dd>
+          </div>
+          <div v-if="inv.incoterm">
+            <dt>Incoterm</dt>
+            <dd>{{ [inv.incoterm, inv.incotermLocation].filter(Boolean).join(', ') }}</dd>
+          </div>
+          <div v-if="inv.autoPost !== 'no'">
+            <dt>Posting</dt>
+            <dd>{{ titleOf(AUTO_POST_OPTIONS, inv.autoPost) }}{{ inv.autoPostUntil ? `, until ${formatDate(inv.autoPostUntil)}` : '' }}</dd>
           </div>
           <div v-if="inv.invoicingBasis">
             <dt>Invoicing basis</dt>
@@ -541,7 +636,7 @@ const actions = computed<RecordAction[]>(() => {
                 <td class="strong">{{ a.paymentNumber ?? (a.creditNoteId === inv.id ? a.invoiceNumber :
                   a.creditNoteNumber) }}
                 </td>
-                <td>{{ a.paymentId ? 'Payment' : a.creditNoteId === inv.id ? 'Applied to document' : 'Credit note' }}
+                <td>{{ a.paymentId ? 'Payment' : a.creditNoteId === inv.id ? 'Applied to document' : isVendor ? 'Refund' : 'Credit note' }}
                 </td>
                 <td>{{ formatDate(a.createdAt) }}</td>
                 <td class="num">{{ formatIdr(a.amount) }}</td>
@@ -568,14 +663,17 @@ const actions = computed<RecordAction[]>(() => {
 
       <RecordChatter
         :document-type="inv.documentType === 'CUSTOMER_INVOICE' || inv.documentType === 'CUSTOMER_CREDIT_NOTE' ? 'INVOICE' : 'VENDOR_BILL'"
-        :document-id="inv.id" :document-number="inv.documentNumber ?? undefined" class="mt-4 mb-4" />
+        :key="chatterKey" :document-id="inv.id" :document-number="inv.documentNumber ?? undefined" class="mt-4 mb-4" />
+      </div>
+      <DocumentPreview v-if="original.view.value && showOriginal" :view="original.view.value" class="original" @hide="showOriginal = false" />
+      </div>
 
       <ConfirmDialog :model-value="removeTarget !== null" title="Remove this payment from the document?"
-        :message="removeTarget ? `${formatIdr(removeTarget.amount)} of ${removeTarget.paymentNumber ?? removeTarget.creditNoteNumber ?? 'the payment'} is taken off this document. The payment or credit note stays recorded and its amount is open again, to apply to this or another document.` : ''"
+        :message="removeTarget ? `${formatIdr(removeTarget.amount)} of ${removeTarget.paymentNumber ?? removeTarget.creditNoteNumber ?? 'the payment'} is taken off this document. The payment or ${creditWord} stays recorded and its amount is open again, to apply to this or another document.` : ''"
         confirm-text="Remove" icon="mdi-link-variant-off" :loading="busy"
         @update:model-value="(v: boolean) => !v && (removeTarget = null)" @confirm="removeCredit" />
       <ConfirmDialog v-model="postOpen" :title="`Post ${title.toLowerCase()}?`"
-        :message="`A balanced journal entry of ${formatIdr(inv.totalAmount)} will be created and the document can no longer be edited. Later corrections go through a credit note or a cancellation with a reversing entry.`"
+        :message="`A balanced journal entry of ${formatIdr(inv.totalAmount)} will be created and the document can no longer be edited. Later corrections go through a ${creditWord} or a cancellation with a reversing entry.`"
         confirm-text="Post" icon="mdi-check-decagram-outline" :loading="busy" @confirm="postDocument" />
       <ConfirmDialog v-model="cancelOpen" title="Cancel document?"
         :message="inv.status === 'POSTED' ? 'A reversing journal entry will be posted. Active payments on this document must be cancelled first.' : 'The draft will be cancelled without any journal impact.'"
@@ -614,6 +712,24 @@ const actions = computed<RecordAction[]>(() => {
   font-weight: 600;
   color: var(--erp-text-primary);
   margin: 0 0 12px;
+}
+
+.main {
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  .layout.split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 36%);
+    align-items: start;
+    gap: 16px;
+  }
+
+  .original {
+    position: sticky;
+    top: 12px;
+  }
 }
 
 .facts {

@@ -34,6 +34,7 @@ import type {
   PageResult,
   PartnerLedgerDto,
   ProfitLossDto,
+  ProfitLossVariant,
   PurchaseOrderMatchDto,
   ReconcileModelDto,
   ReconciliationCandidateDto,
@@ -93,6 +94,8 @@ export interface StatementQuery {
   limit?: number;
 }
 
+const apiBase = (import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:4000/api/v1';
+
 export const accountingApi = {
   getOverview: () => apiClient.get<AccountingOverviewDto>('/accounting/overview'),
 
@@ -118,9 +121,117 @@ export const accountingApi = {
   cancelEntry: (id: string, version: number) => apiClient.post<ManualEntryDetailDto>(`/accounting/entries/${id}/cancel`, { version }),
 
   getLedger: (params: LedgerQuery) => apiClient.get<GeneralLedgerDto>(`/accounting/ledger${qs({ ...params })}`),
-  getTrialBalance: (dateFrom?: string, dateTo?: string) => apiClient.get<TrialBalanceDto>(`/accounting/reports/trial-balance${qs({ dateFrom, dateTo })}`),
-  getProfitLoss: (dateFrom?: string, dateTo?: string, compare = false) =>
-    apiClient.get<ProfitLossComparisonDto>(`/accounting/reports/profit-loss${qs({ dateFrom, dateTo, compare: compare || undefined })}`),
+  getTrialBalance: (
+    dateFrom?: string,
+    dateTo?: string,
+    opts: { compareFrom?: string; compareTo?: string; journalIds?: string[] } = {},
+  ) =>
+    apiClient.get<TrialBalanceDto>(
+      `/accounting/reports/trial-balance${qs({
+        dateFrom,
+        dateTo,
+        compareFrom: opts.compareFrom,
+        compareTo: opts.compareTo,
+        journalIds: opts.journalIds?.join(','),
+      })}`,
+    ),
+  trialBalanceExportUrl: (params: {
+    format: 'pdf' | 'xlsx';
+    dateFrom?: string;
+    dateTo?: string;
+    compareFrom?: string;
+    compareTo?: string;
+    journalIds?: string[];
+    rounding?: BalanceSheetRounding;
+    hideZero?: boolean;
+    splitColumns?: boolean;
+    groupByType?: boolean;
+    search?: string;
+  }) =>
+    `${apiBase}/accounting/reports/trial-balance/export${qs({
+      format: params.format,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      compareFrom: params.compareFrom,
+      compareTo: params.compareTo,
+      journalIds: params.journalIds?.join(','),
+      rounding: params.rounding,
+      hideZero: params.hideZero || undefined,
+      splitColumns: params.splitColumns || undefined,
+      groupByType: params.groupByType || undefined,
+      search: params.search || undefined,
+    })}`,
+  generalLedgerExportUrl: (params: {
+    format: 'pdf' | 'xlsx';
+    dateFrom?: string;
+    dateTo?: string;
+    journalIds?: string[];
+    accountId?: string;
+    rounding?: BalanceSheetRounding;
+    unfoldAll?: boolean;
+    hideZero?: boolean;
+    unfolded?: string[];
+    search?: string;
+  }) =>
+    `${apiBase}/accounting/reports/general-ledger/export${qs({
+      format: params.format,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      journalIds: params.journalIds?.join(','),
+      accountId: params.accountId,
+      rounding: params.rounding,
+      unfoldAll: params.unfoldAll || undefined,
+      hideZero: params.hideZero || undefined,
+      unfolded: params.unfolded?.join(','),
+      search: params.search || undefined,
+    })}`,
+  getProfitLoss: (
+    dateFrom?: string,
+    dateTo?: string,
+    compareOrOpts: boolean | { compare?: boolean; compareFrom?: string; compareTo?: string; journalIds?: string[] } = false,
+  ) => {
+    const opts = typeof compareOrOpts === 'boolean' ? { compare: compareOrOpts } : compareOrOpts;
+    return apiClient.get<ProfitLossComparisonDto>(
+      `/accounting/reports/profit-loss${qs({
+        dateFrom,
+        dateTo,
+        compare: opts.compare || undefined,
+        compareFrom: opts.compareFrom,
+        compareTo: opts.compareTo,
+        journalIds: opts.journalIds?.join(','),
+      })}`,
+    );
+  },
+  profitLossExportUrl: (params: {
+    format: 'pdf' | 'xlsx';
+    dateFrom?: string;
+    dateTo?: string;
+    compareFrom?: string;
+    compareTo?: string;
+    journalIds?: string[];
+    variant?: ProfitLossVariant;
+    periodOrder?: BalanceSheetPeriodOrder;
+    rounding?: BalanceSheetRounding;
+    unfoldAll?: boolean;
+    hideZero?: boolean;
+    unfolded?: string[];
+    search?: string;
+  }) =>
+    `${apiBase}/accounting/reports/profit-loss/export${qs({
+      format: params.format,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      compareFrom: params.compareFrom,
+      compareTo: params.compareTo,
+      journalIds: params.journalIds?.join(','),
+      variant: params.variant,
+      periodOrder: params.periodOrder,
+      rounding: params.rounding,
+      unfoldAll: params.unfoldAll || undefined,
+      hideZero: params.hideZero || undefined,
+      unfolded: params.unfolded?.join(','),
+      search: params.search || undefined,
+    })}`,
   getBalanceSheet: (asOf?: string, opts: { compareAsOf?: string; journalIds?: string[] } = {}) =>
     apiClient.get<BalanceSheetDto>(
       `/accounting/reports/balance-sheet${qs({ asOf, compareAsOf: opts.compareAsOf, journalIds: opts.journalIds?.join(',') })}`,
@@ -137,7 +248,7 @@ export const accountingApi = {
     hideZero?: boolean;
     unfolded?: string[];
   }) =>
-    `${(import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:4000/api/v1'}/accounting/reports/balance-sheet/export${qs({
+    `${apiBase}/accounting/reports/balance-sheet/export${qs({
       format: params.format,
       asOf: params.asOf,
       compareAsOf: params.compareAsOf,
@@ -151,16 +262,90 @@ export const accountingApi = {
     })}`,
   getCashFlow: (params: { dateFrom?: string; dateTo?: string; journalIds?: string[] } = {}) =>
     apiClient.get<CashFlowReportDto>(`/accounting/reports/cash-flow${qs({ dateFrom: params.dateFrom, dateTo: params.dateTo, journalIds: params.journalIds?.join(',') })}`),
-  cashFlowExportUrl: (params: { dateFrom?: string; dateTo?: string; journalIds?: string[] } = {}) =>
-    `${(import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:4000/api/v1'}/accounting/reports/cash-flow/export${qs({ dateFrom: params.dateFrom, dateTo: params.dateTo, journalIds: params.journalIds?.join(',') })}`,
+  cashFlowExportUrl: (
+    params: {
+      format?: 'csv' | 'pdf' | 'xlsx';
+      dateFrom?: string;
+      dateTo?: string;
+      journalIds?: string[];
+      rounding?: BalanceSheetRounding;
+      unfoldAll?: boolean;
+      hideZero?: boolean;
+      unfolded?: string[];
+      search?: string;
+    } = {},
+  ) =>
+    `${apiBase}/accounting/reports/cash-flow/export${qs({
+      format: params.format,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      journalIds: params.journalIds?.join(','),
+      rounding: params.rounding,
+      unfoldAll: params.unfoldAll || undefined,
+      hideZero: params.hideZero || undefined,
+      unfolded: params.unfolded?.join(','),
+      search: params.search || undefined,
+    })}`,
   getTaxReport: (dateFrom?: string, dateTo?: string) => apiClient.get<TaxReportDto>(`/accounting/reports/tax${qs({ dateFrom, dateTo })}`),
   getInvoiceAnalysis: (params: { dateFrom?: string; dateTo?: string; side?: 'CUSTOMER' | 'VENDOR'; groupBy?: InvoiceAnalysisGroup } = {}) =>
     apiClient.get<InvoiceAnalysisDto>(`/accounting/reports/invoice-analysis${qs({ ...params })}`),
   getExecutiveSummary: (dateFrom?: string, dateTo?: string) => apiClient.get<ExecutiveSummaryDto>(`/accounting/reports/executive-summary${qs({ dateFrom, dateTo })}`),
   getAgedBalances: (side: 'CUSTOMER' | 'VENDOR', asOf?: string) =>
     apiClient.get<AgedPartnerBalanceDto>(`/accounting/reports/aged-balances${qs({ side, asOf })}`),
-  getPartnerLedger: (params: { side?: 'CUSTOMER' | 'VENDOR' | 'ALL'; partnerId?: string; dateFrom?: string; dateTo?: string } = {}) =>
-    apiClient.get<PartnerLedgerDto>(`/accounting/reports/partner-ledger${qs({ ...params })}`),
+  getPartnerLedger: (
+    params: {
+      side?: 'CUSTOMER' | 'VENDOR' | 'ALL';
+      partnerId?: string;
+      partnerIds?: string[];
+      journalIds?: string[];
+      unreconciled?: boolean;
+      search?: string;
+      dateFrom?: string;
+      dateTo?: string;
+    } = {},
+  ) =>
+    apiClient.get<PartnerLedgerDto>(
+      `/accounting/reports/partner-ledger${qs({
+        side: params.side,
+        partnerId: params.partnerId,
+        partnerIds: params.partnerIds?.join(','),
+        journalIds: params.journalIds?.join(','),
+        unreconciled: params.unreconciled || undefined,
+        search: params.search || undefined,
+        dateFrom: params.dateFrom,
+        dateTo: params.dateTo,
+      })}`,
+    ),
+  partnerLedgerExportUrl: (params: {
+    format: 'pdf' | 'xlsx';
+    side?: 'CUSTOMER' | 'VENDOR' | 'ALL';
+    partnerId?: string;
+    partnerIds?: string[];
+    journalIds?: string[];
+    unreconciled?: boolean;
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    rounding?: BalanceSheetRounding;
+    unfoldAll?: boolean;
+    hideZero?: boolean;
+    unfolded?: string[];
+  }) =>
+    `${apiBase}/accounting/reports/partner-ledger/export${qs({
+      format: params.format,
+      side: params.side,
+      partnerId: params.partnerId,
+      partnerIds: params.partnerIds?.join(','),
+      journalIds: params.journalIds?.join(','),
+      unreconciled: params.unreconciled || undefined,
+      search: params.search || undefined,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      rounding: params.rounding,
+      unfoldAll: params.unfoldAll || undefined,
+      hideZero: params.hideZero || undefined,
+      unfolded: params.unfolded?.join(','),
+    })}`,
 
   getPeriods: () => apiClient.get<AccountingPeriodDto[]>('/accounting/periods'),
   createPeriod: (payload: CreatePeriodPayload) => apiClient.post<AccountingPeriodDto[]>('/accounting/periods', payload),

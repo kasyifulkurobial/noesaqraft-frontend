@@ -443,7 +443,6 @@ const isNotFoundError = computed(() => {
 
         <div class="odoo-tab-panel">
           <v-window v-model="activeTab">
-          <!-- General Information -->
           <v-window-item value="general" class="pt-3">
             <section class="wp-doc-section">
               <dl class="wp-facts">
@@ -508,7 +507,6 @@ const isNotFoundError = computed(() => {
             </section>
           </v-window-item>
 
-          <!-- Attributes & Variants (Read-only) -->
           <v-window-item v-if="!isChildVariant" value="attributes" class="pt-1">
             <ProductAttributesSection
               :product-id="product.id"
@@ -519,7 +517,6 @@ const isNotFoundError = computed(() => {
             />
           </v-window-item>
 
-          <!-- Sales (Strict Read-only, balanced 2x2 grid) -->
           <v-window-item value="sales" class="pt-1">
             <v-row>
               <v-col cols="12" md="6">
@@ -593,7 +590,6 @@ const isNotFoundError = computed(() => {
             </v-row>
           </v-window-item>
 
-          <!-- Prices (Strict Read-only) -->
           <v-window-item v-if="hasPriceLists" value="prices" class="pt-1">
             <ProductPricesSection
               :product-id="product.id"
@@ -605,7 +601,6 @@ const isNotFoundError = computed(() => {
             />
           </v-window-item>
 
-          <!-- Purchase (Strict Read-only) -->
           <v-window-item v-if="hasPurchase" value="purchase" class="pt-3">
             <section class="wp-doc-section">
               <h2 class="wp-doc-section-title">Purchase Settings</h2>
@@ -643,7 +638,6 @@ const isNotFoundError = computed(() => {
             />
           </v-window-item>
 
-          <!-- Inventory -->
           <v-window-item v-if="hasInventory && product.productType === 'GOODS'" value="inventory" class="pt-3">
             <section class="wp-doc-section">
               <h2 class="wp-doc-section-title">LOGISTICS &amp; VALUATION</h2>
@@ -705,7 +699,6 @@ const isNotFoundError = computed(() => {
             </section>
           </v-window-item>
 
-          <!-- Accounting -->
           <v-window-item v-if="hasInvoicing || hasAccounting" value="accounting" class="pt-3">
             <section class="wp-doc-section">
               <h2 class="wp-doc-section-title">AUTOMATIC EMAIL AT INVOICE</h2>

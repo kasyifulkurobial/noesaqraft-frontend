@@ -167,7 +167,6 @@ const columns: DataTableColumn[] = [
       @action="nav.open('/inventory/warehouses/new', 'New warehouse', 'mdi-plus-box-outline', 'warehouse-new')"
     />
 
-    <!-- Summary KPI Stat Strip -->
     <div class="stat-strip mb-6" :aria-busy="overview.loading.value">
       <template v-if="overview.loading.value && !overview.data.value">
         <div v-for="n in 6" :key="n" class="stat skeleton" />
@@ -224,7 +223,6 @@ const columns: DataTableColumn[] = [
       </div>
     </div>
 
-    <!-- Latest Stock Moves -->
     <h2 class="section-title">Latest stock moves</h2>
     <DataTable
       :columns="columns"

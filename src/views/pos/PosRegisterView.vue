@@ -61,10 +61,6 @@ const customers = ref<ContactListItemDto[]>([]);
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 
-// -------------------------------------------------------------
-// Load register and session
-// -------------------------------------------------------------
-
 async function load() {
   loading.value = true;
   loadError.value = null;
@@ -104,9 +100,7 @@ async function openSession() {
   }
 }
 
-// -------------------------------------------------------------
 // Catalog: search by name / SKU / barcode (scanner = keyboard + Enter), category filter
-// -------------------------------------------------------------
 
 const search = ref('');
 const category = ref('all');
@@ -162,9 +156,7 @@ async function onSubmitSearch(value: string) {
   }
 }
 
-// -------------------------------------------------------------
 // Cart (kept per register in sessionStorage: product ids and quantities only, nothing sensitive)
-// -------------------------------------------------------------
 
 const cart = ref<CartLine[]>([]);
 const customerId = ref<string | null>(null);
@@ -263,9 +255,7 @@ function totalsWith(share: number) {
 /** Before any promotion, voucher or points: what the shelf prices add up to */
 const baseTotals = computed(() => totalsWith(0));
 
-// -------------------------------------------------------------
 // Loyalty: member points, voucher code and promotions (the server recomputes all of it at checkout)
-// -------------------------------------------------------------
 
 const promoInput = ref('');
 const appliedCode = ref<string | null>(null);
@@ -339,9 +329,7 @@ function resetLoyalty() {
 }
 const itemCount = computed(() => cart.value.reduce((s, l) => s + l.quantity, 0));
 
-// -------------------------------------------------------------
 // Checkout with idempotency and recovery of unknown outcomes
-// -------------------------------------------------------------
 
 const payOpen = ref(false);
 const busy = ref(false);
@@ -470,9 +458,7 @@ function newSale() {
   nextTick(() => searchField.value?.focus());
 }
 
-// -------------------------------------------------------------
 // Recent orders of this session (reprint)
-// -------------------------------------------------------------
 
 const recentOpen = ref(false);
 const recent = ref<PosOrderListItemDto[]>([]);
@@ -499,9 +485,7 @@ function openPdf() {
   if (result.value) window.open(posApi.receiptPdfUrl(result.value.id), '_blank', 'noopener');
 }
 
-// -------------------------------------------------------------
 // Keyboard: F2 search, F9 pay, Esc closes the receipt
-// -------------------------------------------------------------
 
 const cartOpen = ref(false);
 function onKey(e: KeyboardEvent) {
@@ -551,44 +535,48 @@ const backToErp = () => router.push('/pos/overview');
       </span>
       <template v-if="session">
         <v-btn variant="text" class="text-none" prepend-icon="mdi-history" @click="toggleRecent">Session orders</v-btn>
-        <v-btn variant="text" class="text-none" prepend-icon="mdi-cash-lock" @click="nav.openSession(session)">Close session</v-btn>
+        <v-btn variant="text" class="text-none" prepend-icon="mdi-cash-lock" @click="nav.openSession(session)">Close
+          session</v-btn>
       </template>
     </header>
 
     <LoadingState v-if="loading" :rows="6" :columns="3" class="pa-6" />
-    <EmptyState v-else-if="loadError" icon="mdi-alert-circle-outline" title="The register could not be loaded" :description="loadError" class="pa-6" />
+    <EmptyState v-else-if="loadError" icon="mdi-alert-circle-outline" title="The register could not be loaded"
+      :description="loadError" class="pa-6" />
 
     <!-- No session yet: open one -->
     <section v-else-if="!session" class="open-panel" aria-label="Open session">
       <h1 class="open-title">Open session {{ register?.name }}</h1>
-      <p class="open-hint">Count the money in the drawer before you start. The opening cash is not posted because it is already on the cash account.</p>
+      <p class="open-hint">Count the money in the drawer before you start. The opening cash is not posted because it is
+        already on the cash account.</p>
       <template v-if="auth.hasPermission('pos.sessions.open')">
-        <v-text-field v-model.number="openingCash" type="number" min="0" step="0.01" label="Opening cash in the drawer" variant="outlined" density="comfortable" autofocus class="open-input" @keydown.enter="openSession" />
+        <v-text-field v-model.number="openingCash" type="number" min="0" step="0.01" label="Opening cash in the drawer"
+          variant="outlined" density="comfortable" autofocus class="open-input" @keydown.enter="openSession" />
         <v-alert v-if="openError" type="error" variant="tonal" density="compact" class="mb-3">{{ openError }}</v-alert>
-        <v-btn color="primary" variant="flat" size="large" class="text-none" prepend-icon="mdi-lock-open-variant-outline" :loading="opening" @click="openSession">Open session</v-btn>
+        <v-btn color="primary" variant="flat" size="large" class="text-none"
+          prepend-icon="mdi-lock-open-variant-outline" :loading="opening" @click="openSession">Open session</v-btn>
       </template>
-      <v-alert v-else type="info" variant="tonal" density="compact">You do not have permission to open a session.</v-alert>
+      <v-alert v-else type="info" variant="tonal" density="compact">You do not have permission to open a
+        session.</v-alert>
     </section>
 
-    <!-- Selling workspace -->
     <div v-else class="work" :class="{ 'cart-open': cartOpen }">
       <section class="products" aria-label="Products">
-        <v-alert v-if="session.status === 'CLOSING'" type="warning" variant="tonal" density="compact" class="mb-3">The session is closing: new sales are paused.</v-alert>
-        <v-alert v-else-if="!ownSession" type="warning" variant="tonal" density="compact" class="mb-3">This session was opened by {{ session.openedByName }}. Only that cashier or a supervisor can sell.</v-alert>
+        <v-alert v-if="session.status === 'CLOSING'" type="warning" variant="tonal" density="compact" class="mb-3">The
+          session is closing: new sales are paused.</v-alert>
+        <v-alert v-else-if="!ownSession" type="warning" variant="tonal" density="compact" class="mb-3">This session was
+          opened by {{ session.openedByName }}. Only that cashier or a supervisor can sell.</v-alert>
         <div class="search-row">
-          <SearchField ref="searchField" v-model="search" placeholder="Search name / SKU, or scan a barcode and press Enter  (F2)" :loading="catalogLoading" @search="loadCatalog" @submit="onSubmitSearch" />
+          <SearchField ref="searchField" v-model="search"
+            placeholder="Search name / SKU, or scan a barcode and press Enter  (F2)" :loading="catalogLoading"
+            @search="loadCatalog" @submit="onSubmitSearch" />
         </div>
         <FilterToolbar v-model="category" :options="categoryOptions" class="my-3" />
         <p v-if="notice" class="notice" role="alert">{{ notice }}</p>
         <div v-if="items.length" class="grid">
-          <button
-            v-for="p in items"
-            :key="p.id"
-            type="button"
-            class="tile"
+          <button v-for="p in items" :key="p.id" type="button" class="tile"
             :disabled="locked || !selling || (p.available !== null && Number(p.available) <= inCart(p.id))"
-            @click="add(p)"
-          >
+            @click="add(p)">
             <span class="tile-name">{{ p.name }}</span>
             <span class="tile-sku">{{ p.sku ?? '' }}</span>
             <span class="tile-price">{{ formatIdr(p.salePrice) }}</span>
@@ -597,7 +585,8 @@ const backToErp = () => router.push('/pos/overview');
             </span>
           </button>
         </div>
-        <EmptyState v-else-if="!catalogLoading" icon="mdi-package-variant" title="No products" description="Change the search or category. Only active, sellable products are shown." />
+        <EmptyState v-else-if="!catalogLoading" icon="mdi-package-variant" title="No products"
+          description="Change the search or category. Only active, sellable products are shown." />
       </section>
 
       <aside class="cart" aria-label="Cart">
@@ -606,79 +595,72 @@ const backToErp = () => router.push('/pos/overview');
           Cart, {{ formatQty(itemCount) }} items, {{ formatIdr(totals.total / 100) }}
         </button>
         <div class="cart-body">
-          <v-autocomplete
-            v-model="customerId"
-            :items="customerOptions"
-            label="Customer (optional)"
-            clearable
-            density="compact"
-            variant="outlined"
-            hide-details
-            :disabled="locked"
-            class="mb-3"
-          />
+          <v-autocomplete v-model="customerId" :items="customerOptions" label="Customer (optional)" clearable
+            density="compact" variant="outlined" hide-details :disabled="locked" class="mb-3" />
           <section v-if="cart.length" class="loyalty" aria-label="Loyalty and vouchers">
             <div v-if="customerId" class="loyalty-row">
-              <span class="loyalty-label"><v-icon icon="mdi-star-circle-outline" size="16" /> Points {{ memberPoints }}</span>
+              <span class="loyalty-label"><v-icon icon="mdi-star-circle-outline" size="16" /> Points {{ memberPoints
+                }}</span>
               <label class="loyalty-redeem">
                 Redeem
-                <input
-                  class="disc-input"
-                  type="number"
-                  min="0"
-                  :max="memberPoints"
-                  step="1"
-                  :value="redeemPoints"
-                  :disabled="locked || memberPoints === 0"
-                  aria-label="Points to redeem"
-                  @change="setRedeem(Number(($event.target as HTMLInputElement).value))"
-                />
+                <input class="disc-input" type="number" min="0" :max="memberPoints" step="1" :value="redeemPoints"
+                  :disabled="locked || memberPoints === 0" aria-label="Points to redeem"
+                  @change="setRedeem(Number(($event.target as HTMLInputElement).value))" />
               </label>
             </div>
             <form class="loyalty-row" @submit.prevent="applyVoucher">
-              <input v-model="promoInput" class="voucher-input" type="text" placeholder="Voucher code" aria-label="Voucher code" :disabled="locked" autocomplete="off" />
-              <v-btn size="small" variant="outlined" color="primary" class="text-none" type="submit" :disabled="locked || !promoInput.trim()">Apply</v-btn>
+              <input v-model="promoInput" class="voucher-input" type="text" placeholder="Voucher code"
+                aria-label="Voucher code" :disabled="locked" autocomplete="off" />
+              <v-btn size="small" variant="outlined" color="primary" class="text-none" type="submit"
+                :disabled="locked || !promoInput.trim()">Apply</v-btn>
             </form>
             <div v-if="rewards?.appliedPromo || rewards?.appliedCoupon" class="loyalty-chips">
-              <v-chip v-if="rewards?.appliedPromo" size="small" variant="tonal" color="primary">{{ rewards.appliedPromo.programName }} −{{ formatIdr(rewards.appliedPromo.discountAmount) }}</v-chip>
-              <v-chip v-if="rewards?.appliedCoupon" size="small" variant="tonal" color="primary" closable :disabled="locked" @click:close="appliedCode = null">{{ rewards.appliedCoupon.code }} {{ rewards.appliedCoupon.bonusPoints ? `+${rewards.appliedCoupon.bonusPoints} pts` : `−${formatIdr(rewards.appliedCoupon.discountAmount)}` }}</v-chip>
+              <v-chip v-if="rewards?.appliedPromo" size="small" variant="tonal" color="primary">{{
+                rewards.appliedPromo.programName }} −{{ formatIdr(rewards.appliedPromo.discountAmount) }}</v-chip>
+              <v-chip v-if="rewards?.appliedCoupon" size="small" variant="tonal" color="primary" closable
+                :disabled="locked" @click:close="appliedCode = null">{{ rewards.appliedCoupon.code }} {{
+                  rewards.appliedCoupon.bonusPoints ?
+                    `+${rewards.appliedCoupon.bonusPoints} pts` : `−${formatIdr(rewards.appliedCoupon.discountAmount)}`
+                }}</v-chip>
             </div>
           </section>
           <ul v-if="cart.length" class="lines">
             <li v-for="l in cart" :key="l.productId" class="line">
               <div class="line-head">
                 <span class="line-name">{{ l.name }}</span>
-                <button type="button" class="icon-btn" :disabled="locked" :aria-label="`Remove ${l.name}`" @click="remove(l)"><v-icon icon="mdi-close" size="16" /></button>
+                <button type="button" class="icon-btn" :disabled="locked" :aria-label="`Remove ${l.name}`"
+                  @click="remove(l)"><v-icon icon="mdi-close" size="16" /></button>
               </div>
               <div class="line-row">
                 <div class="qty">
-                  <button type="button" class="icon-btn" :disabled="locked" aria-label="Decrease" @click="setQty(l, l.quantity - 1)"><v-icon icon="mdi-minus" size="16" /></button>
-                  <input class="qty-input" type="number" min="0" step="any" :value="l.quantity" :disabled="locked" :aria-label="`Quantity ${l.name}`" @change="setQty(l, Number(($event.target as HTMLInputElement).value))" />
-                  <button type="button" class="icon-btn" :disabled="locked || (l.available !== null && l.quantity + 1 > Number(l.available))" aria-label="Increase" @click="setQty(l, l.quantity + 1)"><v-icon icon="mdi-plus" size="16" /></button>
+                  <button type="button" class="icon-btn" :disabled="locked" aria-label="Decrease"
+                    @click="setQty(l, l.quantity - 1)"><v-icon icon="mdi-minus" size="16" /></button>
+                  <input class="qty-input" type="number" min="0" step="any" :value="l.quantity" :disabled="locked"
+                    :aria-label="`Quantity ${l.name}`"
+                    @change="setQty(l, Number(($event.target as HTMLInputElement).value))" />
+                  <button type="button" class="icon-btn"
+                    :disabled="locked || (l.available !== null && l.quantity + 1 > Number(l.available))"
+                    aria-label="Increase" @click="setQty(l, l.quantity + 1)"><v-icon icon="mdi-plus"
+                      size="16" /></button>
                 </div>
                 <span class="line-price">× {{ formatIdr(l.unitPrice) }}</span>
                 <span class="line-total">{{ formatIdr(lineAmounts(l).totalAmount) }}</span>
               </div>
               <label v-if="l.tracking && l.tracking !== 'NONE'" class="disc lot-pick">
                 Lot
-                <select class="lot-select" :value="l.lotId ?? ''" :disabled="locked" :aria-label="`Lot ${l.name}`" @change="l.lotId = ($event.target as HTMLSelectElement).value || null">
+                <select class="lot-select" :value="l.lotId ?? ''" :disabled="locked" :aria-label="`Lot ${l.name}`"
+                  @change="l.lotId = ($event.target as HTMLSelectElement).value || null">
                   <option value="">Earliest expiry (automatic)</option>
-                  <option v-for="lot in lotsOf[l.productId] ?? []" :key="lot.lotId" :value="lot.lotId">{{ lotLabel(lot) }}</option>
+                  <option v-for="lot in lotsOf[l.productId] ?? []" :key="lot.lotId" :value="lot.lotId">{{ lotLabel(lot)
+                    }}
+                  </option>
                 </select>
               </label>
               <label v-if="maxDiscount > 0" class="disc">
                 Discount
-                <input
-                  class="disc-input"
-                  type="number"
-                  min="0"
-                  :max="maxDiscount"
-                  step="0.5"
-                  :value="l.discountPercent"
-                  :disabled="locked"
-                  :aria-label="`Discount ${l.name}`"
-                  @change="l.discountPercent = Math.min(Math.max(Number(($event.target as HTMLInputElement).value) || 0, 0), maxDiscount)"
-                />
+                <input class="disc-input" type="number" min="0" :max="maxDiscount" step="0.5" :value="l.discountPercent"
+                  :disabled="locked" :aria-label="`Discount ${l.name}`"
+                  @change="l.discountPercent = Math.min(Math.max(Number(($event.target as HTMLInputElement).value) || 0, 0), maxDiscount)" />
                 % <span class="disc-max">(max. {{ maxDiscount }}%)</span>
               </label>
             </li>
@@ -688,35 +670,55 @@ const backToErp = () => router.push('/pos/overview');
 
         <div class="cart-foot">
           <v-alert v-if="unknown" type="warning" variant="tonal" density="compact" class="mb-3">
-            <strong>The order status is unknown.</strong> The connection dropped while sending. Do not repeat it manually and do not hand over the goods until the status is clear.
+            <strong>The order status is unknown.</strong> The connection dropped while sending. Do not repeat it
+            manually
+            and do not hand over the goods until the status is clear.
             <div v-if="resolveNote" class="mt-1">{{ resolveNote }}</div>
             <div class="unknown-actions">
-              <v-btn size="small" variant="flat" color="primary" class="text-none" :loading="resolving" @click="resolveUnknown">Check status</v-btn>
-              <v-btn v-if="resolveNote && resolveNote.startsWith('The server has not')" size="small" variant="outlined" color="primary" class="text-none" :loading="busy" :disabled="!online" @click="retryUnknown">Send again</v-btn>
-              <v-btn v-if="resolveNote && resolveNote.startsWith('The server has not')" size="small" variant="text" class="text-none" @click="discardUnknown">Edit cart</v-btn>
+              <v-btn size="small" variant="flat" color="primary" class="text-none" :loading="resolving"
+                @click="resolveUnknown">Check status</v-btn>
+              <v-btn v-if="resolveNote && resolveNote.startsWith('The server has not')" size="small" variant="outlined"
+                color="primary" class="text-none" :loading="busy" :disabled="!online" @click="retryUnknown">Send
+                again</v-btn>
+              <v-btn v-if="resolveNote && resolveNote.startsWith('The server has not')" size="small" variant="text"
+                class="text-none" @click="discardUnknown">Edit cart</v-btn>
             </div>
           </v-alert>
           <dl class="sum">
-            <div><dt>Subtotal</dt><dd>{{ formatIdr(baseTotals.subtotal / 100) }}</dd></div>
-            <div v-if="baseTotals.discount"><dt>Discount</dt><dd>−{{ formatIdr(baseTotals.discount / 100) }}</dd></div>
-            <div v-if="rewardAmount > 0"><dt>Promotion, voucher and points</dt><dd>−{{ formatIdr(rewardAmount / 100) }}</dd></div>
-            <div v-if="totals.taxAdded"><dt>PPN added to prices</dt><dd>{{ formatIdr(totals.taxAdded / 100) }}</dd></div>
-            <div class="grand"><dt>Total</dt><dd>{{ formatIdr(totals.total / 100) }}</dd></div>
-            <div v-if="customerId && pointsEarned > 0" class="tax-note"><dt>Points earned</dt><dd>+{{ pointsEarned }}</dd></div>
-            <div v-if="totals.tax" class="tax-note"><dt>Includes PPN</dt><dd>{{ formatIdr(totals.tax / 100) }}</dd></div>
+            <div>
+              <dt>Subtotal</dt>
+              <dd>{{ formatIdr(baseTotals.subtotal / 100) }}</dd>
+            </div>
+            <div v-if="baseTotals.discount">
+              <dt>Discount</dt>
+              <dd>−{{ formatIdr(baseTotals.discount / 100) }}</dd>
+            </div>
+            <div v-if="rewardAmount > 0">
+              <dt>Promotion, voucher and points</dt>
+              <dd>−{{ formatIdr(rewardAmount / 100) }}</dd>
+            </div>
+            <div v-if="totals.taxAdded">
+              <dt>PPN added to prices</dt>
+              <dd>{{ formatIdr(totals.taxAdded / 100) }}</dd>
+            </div>
+            <div class="grand">
+              <dt>Total</dt>
+              <dd>{{ formatIdr(totals.total / 100) }}</dd>
+            </div>
+            <div v-if="customerId && pointsEarned > 0" class="tax-note">
+              <dt>Points earned</dt>
+              <dd>+{{ pointsEarned }}</dd>
+            </div>
+            <div v-if="totals.tax" class="tax-note">
+              <dt>Includes PPN</dt>
+              <dd>{{ formatIdr(totals.tax / 100) }}</dd>
+            </div>
           </dl>
           <p class="sum-hint">Estimate; the final prices and total are calculated by the server.</p>
-          <v-btn
-            block
-            color="primary"
-            variant="flat"
-            size="x-large"
-            class="text-none pay-btn"
+          <v-btn block color="primary" variant="flat" size="x-large" class="text-none pay-btn"
             prepend-icon="mdi-cash-register"
             :disabled="cart.length === 0 || locked || rewardsLoading || Boolean(checkoutBlocked)"
-            :title="checkoutBlocked ?? undefined"
-            @click="openPayment"
-          >
+            :title="checkoutBlocked ?? undefined" @click="openPayment">
             Pay (F9)
           </v-btn>
           <p v-if="checkoutBlocked && cart.length" class="blocked">{{ checkoutBlocked }}</p>
@@ -724,7 +726,6 @@ const backToErp = () => router.push('/pos/overview');
       </aside>
     </div>
 
-    <!-- Recent orders of the session -->
     <v-dialog v-model="recentOpen" max-width="520">
       <v-card rounded="lg">
         <v-card-title class="pt-5 px-6">Orders of this session</v-card-title>
@@ -732,44 +733,46 @@ const backToErp = () => router.push('/pos/overview');
           <p v-if="recent.length === 0" class="wp-hint">No orders yet.</p>
           <button v-for="o in recent" :key="o.id" type="button" class="recent" @click="showOrder(o.id)">
             <span class="wp-strong">{{ o.orderNumber ?? 'Not completed' }}</span>
-            <span class="wp-muted">{{ formatDateTime(o.completedAt ?? o.createdAt) }}, {{ ORDER_STATUS_META[o.status].label }}</span>
+            <span class="wp-muted">{{ formatDateTime(o.completedAt ?? o.createdAt) }}, {{
+              ORDER_STATUS_META[o.status].label
+              }}</span>
             <span class="wp-num">{{ formatIdr(o.totalAmount) }}</span>
           </button>
         </v-card-text>
       </v-card>
     </v-dialog>
 
-    <PosPaymentDialog
-      v-model="payOpen"
-      :total-cents="totals.total"
-      :cash-rounding-step="register?.cashRoundingStep ?? 0"
-      :methods="methods"
-      :can-verify="auth.hasPermission('pos.payments.verify')"
-      :busy="busy"
-      :disabled="Boolean(checkoutBlocked)"
-      :disabled-reason="payError ?? checkoutBlocked"
-      @submit="submitPayment"
-    />
+    <PosPaymentDialog v-model="payOpen" :total-cents="totals.total"
+      :cash-rounding-step="register?.cashRoundingStep ?? 0" :methods="methods"
+      :can-verify="auth.hasPermission('pos.payments.verify')" :busy="busy" :disabled="Boolean(checkoutBlocked)"
+      :disabled-reason="payError ?? checkoutBlocked" @submit="submitPayment" />
 
-    <!-- Result: receipt or awaiting verification -->
     <v-dialog :model-value="result !== null" max-width="460" @update:model-value="(v: boolean) => !v && newSale()">
       <v-card v-if="result" rounded="lg">
         <v-card-title class="pt-5 px-6 result-title">
-          <v-icon :icon="result.status === 'DRAFT' ? 'mdi-timer-sand' : 'mdi-check-circle'" :color="result.status === 'DRAFT' ? 'warning' : 'success'" />
+          <v-icon :icon="result.status === 'DRAFT' ? 'mdi-timer-sand' : 'mdi-check-circle'"
+            :color="result.status === 'DRAFT' ? 'warning' : 'success'" />
           {{ result.status === 'DRAFT' ? 'Awaiting payment confirmation' : 'Order completed' }}
         </v-card-title>
         <v-card-text>
-          <p v-if="result.status === 'DRAFT'" class="wp-hint mb-3">The bank transfer/QRIS is not confirmed yet. Stock has not been reduced and nothing is posted. Confirm it on the order page once the money has been checked.</p>
-          <div v-if="result.status !== 'DRAFT' && Number(result.changeAmount)" class="change-big">Change {{ formatIdr(result.changeAmount) }}</div>
-          <div class="receipt-frame"><PosReceipt ref="receipt" :order="result" /></div>
+          <p v-if="result.status === 'DRAFT'" class="wp-hint mb-3">The bank transfer/QRIS is not confirmed yet. Stock
+            has
+            not been reduced and nothing is posted. Confirm it on the order page once the money has been checked.</p>
+          <div v-if="result.status !== 'DRAFT' && Number(result.changeAmount)" class="change-big">Change {{
+            formatIdr(result.changeAmount) }}</div>
+          <div class="receipt-frame">
+            <PosReceipt ref="receipt" :order="result" />
+          </div>
         </v-card-text>
         <v-card-actions class="px-6 pb-5 flex-wrap ga-2">
           <template v-if="result.status !== 'DRAFT'">
-            <v-btn variant="outlined" color="primary" class="text-none" prepend-icon="mdi-printer-outline" @click="receipt?.print(80)">Print 80 mm</v-btn>
+            <v-btn variant="outlined" color="primary" class="text-none" prepend-icon="mdi-printer-outline"
+              @click="receipt?.print(80)">Print 80 mm</v-btn>
             <v-btn variant="outlined" color="primary" class="text-none" @click="receipt?.print(58)">58 mm</v-btn>
             <v-btn variant="text" color="primary" class="text-none" @click="openPdf">PDF A4</v-btn>
           </template>
-          <v-btn v-else variant="outlined" color="primary" class="text-none" @click="nav.openOrder(result)">Open order</v-btn>
+          <v-btn v-else variant="outlined" color="primary" class="text-none" @click="nav.openOrder(result)">Open
+            order</v-btn>
           <v-spacer />
           <v-btn color="primary" variant="flat" class="text-none" autofocus @click="newSale">New order</v-btn>
         </v-card-actions>
@@ -1054,10 +1057,12 @@ const backToErp = () => router.push('/pos/overview');
   font: inherit;
   padding: 0 6px;
 }
+
 .lot-select:focus-visible {
   outline: 2px solid var(--erp-link, #0F4F9C);
   outline-offset: 1px;
 }
+
 .disc {
   display: flex;
   align-items: center;

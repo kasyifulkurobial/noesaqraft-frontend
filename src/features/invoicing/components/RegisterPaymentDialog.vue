@@ -39,6 +39,8 @@ const difference = computed(() => (discounted.value ? 0 : Math.round(((amount.va
 watch(discount, (now, before) => {
   if (amount.value === due.value || amount.value === Number(before?.due)) amount.value = now ? Number(now.due) : due.value;
 });
+/** The vendor's account chosen on the bill, for a payment that does not leave the cash box */
+const payTo = computed(() => (props.document.documentType === 'VENDOR_BILL' && method.value !== 'CASH' ? props.document.partnerBankAccountLabel : null));
 const outbound = computed(() => ['CUSTOMER_CREDIT_NOTE', 'VENDOR_BILL'].includes(props.document.documentType));
 
 watch(
@@ -72,7 +74,7 @@ const methodLines = computed(() => {
 watch(journalId, (id) => {
   const j = journals.value.find((x) => x.id === id);
   if (j) method.value = j.type === 'CASH' ? 'CASH' : j.type === 'CREDIT' ? 'OTHER' : 'BANK_TRANSFER';
-  methodLine.value = methodLines.value[0] ?? null;
+  methodLine.value = methodLines.value.find((m) => m === props.document.preferredMethod) ?? methodLines.value[0] ?? null;
 });
 
 async function submit() {
@@ -90,6 +92,7 @@ async function submit() {
       methodLine: methodLine.value ?? undefined,
       paymentDate: new Date(paymentDate.value).toISOString(),
       reference: reference.value.trim() || null,
+      ...(payTo.value ? { partnerBankAccountId: props.document.partnerBankAccountId! } : {}),
       // Marked as fully paid, the document is settled in full whatever came in; otherwise at most what is due
       allocations: [{ invoiceId: props.document.id, amount: writeOff || discounted.value ? due.value : Math.min(Math.round(amount.value * 100) / 100, due.value) }],
       ...(difference.value > 0 || writeOff ? { amount: Math.round(amount.value * 100) / 100 } : {}),
@@ -112,8 +115,9 @@ async function submit() {
       <v-card-title class="dialog-title">{{ outbound ? 'Register outgoing payment' : 'Register incoming payment' }}</v-card-title>
       <v-card-text>
         <p class="dialog-hint">
-          {{ document.documentNumber }}, {{ formatIdr(document.amountDue) }} due. The payment is posted to the journal right away and recorded
-          as <strong>not reconciled with the bank</strong>.
+          {{ document.documentNumber }}, {{ formatIdr(document.amountDue) }} due. The payment is booked right away; a bank payment stays
+          <strong>in process</strong> until the bank has carried it out.
+          <template v-if="payTo">It goes to {{ payTo }}.</template>
         </p>
         <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-3">{{ error }}</v-alert>
         <v-select v-model="journalId" :items="journals.map((j) => ({ value: j.id, title: `${j.code} — ${j.name}` }))" label="Cash or bank journal *" density="comfortable" variant="outlined" />

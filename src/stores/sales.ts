@@ -11,31 +11,22 @@ import type {
 } from '@nusa-erp/core-manifest';
 
 export const useSalesStore = defineStore('sales', () => {
-  // Quotations state
   const quotations = ref<SalesOrderListItemDto[]>([]);
   const quotationsMeta = ref({ total: 0, page: 1, limit: 20, totalPages: 1 });
 
-  // Orders state
   const orders = ref<SalesOrderListItemDto[]>([]);
   const ordersMeta = ref({ total: 0, page: 1, limit: 20, totalPages: 1 });
 
-  // Active / current document detail
   const currentOrder = ref<SalesOrderDetailDto | null>(null);
 
-  // Dashboard metrics state
   const dashboardMetrics = ref<SalesDashboardMetricsDto | null>(null);
 
-  // Loading & error
   const isLoading = ref(false);
   /** An order the credit limit of its customer refused to confirm: the screen asks whether to override */
   const creditBlock = ref<{ orderId: string; message: string } | null>(null);
   const error = ref<string | null>(null);
   /** A note for the next document page to show once (e.g. rewards a duplicate did not copy) */
   const pendingNotice = ref<string | null>(null);
-
-  // -------------------------------------------------------------
-  // ACTIONS
-  // -------------------------------------------------------------
 
   async function fetchQuotations(params?: SalesQueryParams) {
     isLoading.value = true;
@@ -146,7 +137,6 @@ export const useSalesStore = defineStore('sales', () => {
       if (currentOrder.value?.id === id) {
         currentOrder.value = res;
       }
-      // Update in quotations or orders
       const qItem = quotations.value.find((q) => q.id === id);
       if (qItem) {
         qItem.status = res.status;

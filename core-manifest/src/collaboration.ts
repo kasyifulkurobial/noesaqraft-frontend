@@ -1,5 +1,5 @@
 /**
- * Universal Collaboration: Activities & Chatter (Phase 18.3)
+ * Universal Collaboration: Activities & Chatter
  * Shared TypeScript contracts for universal activities, scheduling, chatter timeline,
  * log notes, tracking changes, and document attachments.
  */

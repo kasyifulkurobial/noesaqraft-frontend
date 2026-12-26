@@ -477,7 +477,6 @@ function valueChipStyle(attr: ProductAttributeDto, valueId: string) {
       </v-radio-group>
     </section>
 
-    <!-- Search: Attribute Modal (Odoo style) -->
     <v-dialog v-model="searchModalOpen" max-width="760">
       <v-card>
         <v-card-title class="d-flex align-center justify-space-between pt-4 px-5">
@@ -527,7 +526,6 @@ function valueChipStyle(attr: ProductAttributeDto, valueId: string) {
       </v-card>
     </v-dialog>
 
-    <!-- Create New Attribute Modal -->
     <v-dialog v-model="createAttrOpen" max-width="560" persistent>
       <v-card>
         <v-card-title class="pt-4 px-5">New Attribute</v-card-title>

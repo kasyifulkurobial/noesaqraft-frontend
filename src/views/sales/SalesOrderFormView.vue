@@ -59,10 +59,8 @@ const hasInventory = computed(() => registry.isModuleInstalled('inventory'));
 const isEditMode = computed(() => !!route.params.id);
 const orderId = computed(() => route.params.id as string);
 
-// Active Tab
 const activeTab = ref<'lines' | 'other' | 'notes'>('lines');
 
-// Form state - Header
 const customerId = ref<string>('');
 const opportunityId = ref<string | null>(null);
 const quotationDate = ref<string>(todayIso());
@@ -77,8 +75,6 @@ const isSubscription = ref(false);
 const subscriptionPlanId = ref<string | null>(null);
 const subscriptionPlans = ref<SubscriptionPlanDto[]>([]);
 
-
-// Form state - Other Info
 const salespersonId = ref<string | null>(null);
 const teamId = ref<string | null>(null);
 const customerReference = ref<string>('');
@@ -109,7 +105,6 @@ function pickCustomer(id: string) {
 }
 const analytic = useAnalyticAccounts();
 
-// Commercial & System metadata
 const companyUsers = ref<Array<{ id: string; fullName: string }>>([]);
 const salesTeams = ref<SalesTeamDto[]>([]);
 const availableTags = ref<TagDto[]>([]);
@@ -202,7 +197,7 @@ onMounted(async () => {
   isLoadingOrder.value = isEditMode.value;
   await Promise.all([companyTaxes.load('SALE'), analytic.load()]);
 
-  // 1. Fetch CRM opportunities if available
+  // Fetch CRM opportunities if available
   try {
     if (crmStore.opportunities.length === 0) {
       await crmStore.fetchOpportunities({ limit: 100 });
@@ -211,7 +206,6 @@ onMounted(async () => {
     // CRM might be inactive or restricted - that's optional
   }
 
-  // 2. Load commercial dropdown metadata in parallel
   const [usersRes, teamsRes, tagsRes, termsRes, whRes, campRes, medRes, srcRes] =
     await Promise.allSettled([
       commercialApi.getCompanyUsers(),
@@ -247,7 +241,7 @@ onMounted(async () => {
     console.error('Failed to load subscription plans:', err);
   }
 
-  // 3. If edit mode, load existing order
+  // If edit mode, load existing order
   if (isEditMode.value) {
     isHydratingOrder.value = true;
     try {
@@ -691,7 +685,6 @@ async function handleSave(sendAfterSave = false, overrideCreditLimit = false) {
           }
         }
 
-    // Open detail tab
     workspaceStore.openTab({
       moduleId: 'sales',
       viewId: 'order-detail',
@@ -833,7 +826,6 @@ const headerActions = computed<RecordAction[]>(() => {
         </v-alert>
 
         <div class="so-customer-dates-grid">
-          <!-- Left Column: Customer, Quotation template, Currency -->
           <div class="so-grid-col">
             <ContactSelect
               :model-value="customerId"
@@ -890,7 +882,6 @@ const headerActions = computed<RecordAction[]>(() => {
             />
           </div>
 
-          <!-- Right Column: Quotation date, Expiration, Pricelist -->
           <div class="so-grid-col">
             <AppDatePicker
               v-model="quotationDate"
@@ -925,7 +916,6 @@ const headerActions = computed<RecordAction[]>(() => {
         </div>
       </section>
 
-      <!-- Tab Navigation -->
       <div class="px-4 pt-2">
         <v-tabs v-model="activeTab" density="compact" color="primary">
           <v-tab value="lines" prepend-icon="mdi-format-list-bulleted">
@@ -943,7 +933,6 @@ const headerActions = computed<RecordAction[]>(() => {
       <v-divider />
 
       <v-window v-model="activeTab">
-        <!-- Tab 1: Order Lines -->
         <v-window-item value="lines">
           <section id="so-lines" class="wp-doc-section" aria-label="Order lines">
             <div v-if="showPromotions" class="promo-bar">
@@ -1001,10 +990,8 @@ const headerActions = computed<RecordAction[]>(() => {
           </section>
         </v-window-item>
 
-        <!-- Tab 2: Other Info -->
         <v-window-item value="other">
           <div class="pa-4">
-            <!-- Sales Information Section -->
             <section class="wp-doc-section mb-6">
               <h2 class="wp-doc-section-title">Sales Information</h2>
               <div class="wp-form-grid mb-4">
@@ -1080,8 +1067,6 @@ const headerActions = computed<RecordAction[]>(() => {
               </div>
             </section>
 
-            
-            <!-- Subscription & Recurring Billing Section -->
             <section class="wp-doc-section mb-6">
               <div class="d-flex align-center justify-space-between mb-3">
                 <div>
@@ -1115,7 +1100,6 @@ const headerActions = computed<RecordAction[]>(() => {
                 </v-autocomplete>
               </div>
             </section>
-            <!-- Invoicing & Delivery Section -->
             <section class="wp-doc-section mb-6">
               <h2 class="wp-doc-section-title">Invoicing & Delivery</h2>
               <div class="wp-form-grid mb-4">
@@ -1175,7 +1159,6 @@ const headerActions = computed<RecordAction[]>(() => {
               </div>
             </section>
 
-            <!-- Tracking & UTM Section -->
             <section class="wp-doc-section">
               <h2 class="wp-doc-section-title">Tracking & UTM</h2>
               <div class="wp-form-grid">
@@ -1228,7 +1211,6 @@ const headerActions = computed<RecordAction[]>(() => {
           </div>
         </v-window-item>
 
-        <!-- Tab 3: Notes & Terms -->
         <v-window-item value="notes">
           <section class="wp-doc-section" aria-labelledby="so-notes">
             <h2 id="so-notes" class="wp-doc-section-title">Notes and terms</h2>

@@ -69,7 +69,7 @@ export interface ContactListItemDto {
   isActive: boolean;
   primaryCity?: string | null;
   tags?: ContactTagRef[];
-  /** Tax identity (Phase 17.1); numbers are stored as digits only */
+  /** Tax identity; numbers are stored as digits only */
   taxIdType: TaxIdType | null;
   taxIdNumber: string | null;
   nitku: string | null;
@@ -83,6 +83,11 @@ export interface ContactListItemDto {
 export interface ContactDetailDto extends ContactListItemDto {
   /** Set by hand on the contact; empty = detected from the fiscal positions */
   fiscalPositionId?: string | null;
+  internalReference?: string | null;
+  /** What a new bill of this vendor starts with */
+  vendorPaymentTermId?: string | null;
+  vendorPaymentTermName?: string | null;
+  vendorPaymentMethod?: string | null;
   parentContact?: {
     id: string;
     name: string;

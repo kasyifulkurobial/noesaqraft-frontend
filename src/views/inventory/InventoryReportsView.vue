@@ -241,9 +241,9 @@ const lineChartData = computed(() => {
   const padBottom = 90;
 
   const chartW = width - padLeft - padRight;
-  const chartH = height - padTop - padBottom; // 280
+  const chartH = height - padTop - padBottom;
   const max = maxChartValue.value || 1;
-  const baseline = padTop + chartH; // 330
+  const baseline = padTop + chartH;
 
   if (data.length === 1 && data[0]) {
     const item = data[0];
@@ -291,7 +291,6 @@ const lineChartData = computed(() => {
   return { inLineD, inAreaD, points, isSingle: false };
 });
 
-// Summary stats
 const summaryStats = computed(() => {
   const items = barChartItems.value;
   if (!items.length) return null;
@@ -306,7 +305,6 @@ const summaryStats = computed(() => {
   };
 });
 
-// Table columns per tab
 const movesColumns: DataTableColumn[] = [
   { key: 'name', label: 'Period / Month', sortable: true },
   { key: 'inQty', label: 'Inbound Qty', width: '160px', sortable: true },
@@ -388,7 +386,6 @@ onMounted(loadData);
       />
     </div>
 
-    <!-- Filter & Comparison Toolbar -->
     <div class="report-toolbar mb-4">
       <div class="d-flex align-center flex-wrap gap-2" style="flex: 1; max-width: 680px;">
         <span class="report-toolbar-label">
@@ -469,13 +466,10 @@ onMounted(loadData);
       </dl>
     </section>
 
-    <!-- Loading State -->
     <LoadingState v-if="loading" :rows="3" :columns="4" />
 
-    <!-- Chart & Table Views -->
     <div v-else-if="filteredReportData.length > 0">
 
-      <!-- ================= 1. BAR CHART ================= -->
       <section v-if="activeChartType === 'bar'" class="wp-card mb-4">
         <div class="chart-header">
           <h2 class="wp-section-title mb-0">Movement volume bar distribution</h2>
@@ -484,7 +478,6 @@ onMounted(loadData);
           </span>
         </div>
 
-        <!-- Full-Width Responsive SVG Bar Chart (420px height) -->
         <div class="chart-container py-2">
           <svg
             viewBox="0 0 1000 420"
@@ -506,13 +499,11 @@ onMounted(loadData);
             <line x1="95" y1="330" x2="965" y2="330" stroke="var(--erp-border)" stroke-width="1.5" />
             <text x="88" y="334" text-anchor="end" font-size="11" fill="var(--erp-text-muted)" class="wp-num">0</text>
 
-            <!-- Bars -->
             <g
               v-for="(item, idx) in barChartGeometry.items"
               :key="item.id"
               class="chart-bar-group"
             >
-              <!-- Bar Column with Subtle Corner Radius -->
               <rect
                 :x="item.x"
                 :y="item.y"
@@ -526,7 +517,6 @@ onMounted(loadData);
                 <title>{{ item.name }}: {{ formatNumber(item.value) }} units (In: {{ formatNumber(item.inQty) }}, Out: {{ formatNumber(item.outQty) }})</title>
               </rect>
 
-              <!-- Value Above Bar -->
               <text
                 :x="item.center"
                 :y="item.y - 8"
@@ -539,7 +529,6 @@ onMounted(loadData);
                 {{ formatNumber(item.value) }}
               </text>
 
-              <!-- X-Axis Label -->
               <text
                 :x="item.center"
                 :y="352"
@@ -551,7 +540,6 @@ onMounted(loadData);
                 {{ item.name.length > 18 ? item.name.substring(0, 16) + '…' : item.name }}
               </text>
 
-              <!-- Share % Below Label -->
               <text
                 :x="item.center"
                 :y="370"
@@ -566,7 +554,6 @@ onMounted(loadData);
           </svg>
         </div>
 
-        <!-- Summary Fact Line Below Bar Chart -->
         <div v-if="summaryStats" class="d-flex align-center justify-space-between flex-wrap gap-4 pt-3 border-t mt-2">
           <div>
             <span class="text-caption wp-muted d-block">Total throughput plotted</span>
@@ -584,7 +571,6 @@ onMounted(loadData);
         </div>
       </section>
 
-      <!-- ================= 2. LINE GRAPH ================= -->
       <section v-else-if="activeChartType === 'line'" class="wp-card mb-4">
         <div class="chart-header">
           <h2 class="wp-section-title mb-0">Movement volume trend & trajectory line graph</h2>
@@ -593,13 +579,11 @@ onMounted(loadData);
           </span>
         </div>
 
-        <!-- Full-Width Responsive SVG Line Chart (420px height) -->
         <div class="chart-container py-2">
           <svg
             viewBox="0 0 1000 420"
             class="chart-svg"
           >
-            <!-- Guide Lines -->
             <line x1="95" y1="45" x2="965" y2="45" stroke="var(--erp-divider)" stroke-dasharray="3" />
             <text x="88" y="49" text-anchor="end" font-size="11" fill="var(--erp-text-muted)" class="wp-num">{{ formatNumber(maxChartValue) }}</text>
 
@@ -615,14 +599,12 @@ onMounted(loadData);
             <line x1="95" y1="330" x2="965" y2="330" stroke="var(--erp-border)" stroke-width="1.5" />
             <text x="88" y="334" text-anchor="end" font-size="11" fill="var(--erp-text-muted)" class="wp-num">0</text>
 
-            <!-- Shaded Area Below Line -->
             <path
               v-if="lineChartData.inAreaD"
               :d="lineChartData.inAreaD"
               fill="rgba(22, 100, 192, 0.08)"
             />
 
-            <!-- Line Path -->
             <path
               v-if="lineChartData.inLineD"
               :d="lineChartData.inLineD"
@@ -633,7 +615,6 @@ onMounted(loadData);
               stroke-linejoin="round"
             />
 
-            <!-- Data Points -->
             <g v-for="(p, i) in lineChartData.points" :key="i">
               <circle
                 :cx="p.x"
@@ -647,7 +628,6 @@ onMounted(loadData);
                 <title>{{ p.label }}: {{ formatNumber(p.val) }} units</title>
               </circle>
 
-              <!-- Value Above Point -->
               <text
                 :x="p.x"
                 :y="p.y - 12"
@@ -660,7 +640,6 @@ onMounted(loadData);
                 {{ formatNumber(p.val) }}
               </text>
 
-              <!-- X-Axis Label -->
               <text
                 :x="p.x"
                 :y="352"
@@ -674,7 +653,6 @@ onMounted(loadData);
           </svg>
         </div>
 
-        <!-- Line Chart Fact Line -->
         <div v-if="summaryStats" class="d-flex align-center justify-space-between flex-wrap gap-4 pt-3 border-t mt-2">
           <div>
             <span class="text-caption wp-muted d-block">Total plotted</span>
@@ -692,7 +670,6 @@ onMounted(loadData);
         </div>
       </section>
 
-      <!-- ================= 3. DONUT / PIE CHART ================= -->
       <section v-else-if="activeChartType === 'pie'" class="wp-card mb-4">
         <div class="chart-header">
           <h2 class="wp-section-title mb-0">Share ratio donut chart</h2>
@@ -702,7 +679,6 @@ onMounted(loadData);
         </div>
 
         <div class="d-flex align-center justify-space-between flex-wrap gap-6 py-4">
-          <!-- Donut SVG Ring (420px container height) -->
           <div class="donut-svg-wrapper flex-shrink-0">
             <svg viewBox="0 0 320 320" width="280" height="280" class="donut-svg">
               <circle
@@ -741,7 +717,6 @@ onMounted(loadData);
             </svg>
           </div>
 
-          <!-- Structured Legend Table -->
           <div class="flex-grow-1" style="min-width: 320px;">
             <v-table density="compact" class="donut-legend-table bg-transparent">
               <thead>
@@ -785,7 +760,6 @@ onMounted(loadData);
         </div>
       </section>
 
-      <!-- ================= 4. TABLE VIEW ================= -->
       <section v-else-if="activeChartType === 'table'" class="wp-card mb-4">
         <h2 class="wp-section-title mb-3">Tabular detailed breakdown</h2>
         <DataTable
@@ -844,7 +818,6 @@ onMounted(loadData);
 
     </div>
 
-    <!-- Empty State -->
     <div v-else class="wp-card text-center py-8">
       <v-icon icon="mdi-history" size="48" color="medium-emphasis" class="mb-2" />
       <h3 class="text-h6 font-weight-medium">No stock movements found</h3>

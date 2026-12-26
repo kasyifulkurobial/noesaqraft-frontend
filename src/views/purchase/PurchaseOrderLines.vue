@@ -30,15 +30,15 @@ export interface EditablePurchaseOrderLine {
   receivedQuantity?: number;
   billedQuantity?: number;
   purchasePolicy?: 'ORDERED' | 'RECEIVED';
-  /** PPN (Phase 17.2): code while editing; name and stored amount for read-only lines */
+  /** PPN: code while editing; name and stored amount for read-only lines */
   taxCodeId?: string | null;
   taxName?: string | null;
   taxAmount?: string | number;
-  /** PPh withholding (Phase 18.4a): editable on form, displayed in detail */
+  /** PPh withholding: editable on form, displayed in detail */
   withholdingTaxCodeId?: string | null;
   withholdingTaxName?: string | null;
   withholdingTaxAmount?: string | number;
-  /** Analytic distribution { accountId: percent } (Phase 18.8) */
+  /** Analytic distribution { accountId: percent } */
   analyticDistribution?: Record<string, number> | null;
 }
 

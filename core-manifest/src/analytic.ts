@@ -1,4 +1,4 @@
-/** Analytic accounting and customer follow-ups (Phase 18.8). */
+/** Analytic accounting and customer follow-ups. */
 
 /** { analyticAccountId: percent }; the percentages of one plan add up to at most 100 */
 export type AnalyticDistribution = Record<string, number>;

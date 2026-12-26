@@ -19,8 +19,14 @@ export function useInvoicingNavigation() {
       open(`/invoicing/invoices/${inv.id}`, documentTitle(inv), DOCUMENT_META[inv.documentType].icon, 'invoice', inv.id),
     editInvoice: (inv: { id: string; documentNumber: string | null }) =>
       open(`/invoicing/invoices/${inv.id}/edit`, `Edit ${inv.documentNumber ?? 'draft'}`, 'mdi-pencil-outline', 'invoice-edit', inv.id),
-    newInvoice: (type: 'CUSTOMER_INVOICE' | 'VENDOR_BILL') =>
-      open(`/invoicing/invoices/new?type=${type}`, type === 'CUSTOMER_INVOICE' ? 'New invoice' : 'New vendor bill', 'mdi-plus-box-outline', `invoice-new-${type}`),
+    newInvoice: (type: 'CUSTOMER_INVOICE' | 'VENDOR_BILL' | 'VENDOR_CREDIT_NOTE', partnerId?: string) =>
+      open(
+        `/invoicing/invoices/new?type=${type}${partnerId ? `&partnerId=${partnerId}` : ''}`,
+        `New ${type === 'CUSTOMER_INVOICE' ? 'invoice' : DOCUMENT_META[type].label.toLowerCase()}`,
+        'mdi-plus-box-outline',
+        `invoice-new-${type}`,
+      ),
     openPayment: (p: { id: string; paymentNumber: string }) => open(`/invoicing/payments/${p.id}`, p.paymentNumber, 'mdi-cash-multiple', 'payment', p.id),
+    openBatch: (b: { id: string; name: string }) => open(`/invoicing/batch-payments/${b.id}`, b.name, 'mdi-bank-transfer-out', 'batch-payment', b.id),
   };
 }

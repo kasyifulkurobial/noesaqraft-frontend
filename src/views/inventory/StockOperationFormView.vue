@@ -43,7 +43,6 @@ const type = ref<StockOperationType>(
 );
 const meta = computed(() => OPERATION_TYPE_META[type.value]);
 
-// Form state
 const sourceLocationId = ref<string | null>(null);
 const destinationLocationId = ref<string | null>(null);
 const partnerId = ref<string | null>(null);

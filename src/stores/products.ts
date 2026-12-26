@@ -35,7 +35,7 @@ export interface ProductsQueryParams {
 }
 
 export interface CreateProductPayload {
-  /** Default PPN codes for new document lines (Phase 17.2); null clears */
+  /** Default PPN codes for new document lines; null clears */
   saleTaxCodeId?: string | null;
   purchaseTaxCodeId?: string | null;
   name: string;
@@ -75,7 +75,7 @@ export interface CreateProductPayload {
 
 export interface UpdateProductPayload {
   updatedAt?: string;
-  /** Default PPN codes for new document lines (Phase 17.2); null clears */
+  /** Default PPN codes for new document lines; null clears */
   saleTaxCodeId?: string | null;
   purchaseTaxCodeId?: string | null;
   name?: string;
@@ -145,9 +145,6 @@ export const useProductsStore = defineStore('products', () => {
     }).format(num);
   }
 
-  /**
-   * Fetch products list with server-side filters and pagination
-   */
   async function fetchProducts(params: ProductsQueryParams = {}): Promise<void> {
     isLoading.value = true;
     error.value = null;
@@ -166,9 +163,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Fetch product detail by ID
-   */
   async function fetchProductById(id: string): Promise<ProductDetailDto | null> {
     isLoading.value = true;
     error.value = null;
@@ -185,9 +179,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Create product
-   */
   async function createProduct(payload: CreateProductPayload): Promise<ProductDetailDto | null> {
     isSaving.value = true;
     error.value = null;
@@ -203,9 +194,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Update product
-   */
   async function updateProduct(id: string, payload: UpdateProductPayload): Promise<ProductDetailDto | null> {
     isSaving.value = true;
     error.value = null;
@@ -224,9 +212,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Archive product
-   */
   async function archiveProduct(id: string): Promise<boolean> {
     isSaving.value = true;
     try {
@@ -240,9 +225,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Restore product
-   */
   async function restoreProduct(id: string): Promise<boolean> {
     isSaving.value = true;
     try {
@@ -283,9 +265,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Fetch all categories
-   */
   async function fetchCategories(): Promise<void> {
     try {
       categories.value = await productsApiService.getCategories();
@@ -317,9 +296,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Create category
-   */
   async function createCategory(payload: { name: string; code?: string; parentId?: string; avataxCategoryId?: string | null; costingMethod?: CostingMethod; valuationMode?: ValuationMode }): Promise<ProductCategoryDto | null> {
     isSaving.value = true;
     try {
@@ -334,9 +310,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Update category
-   */
   async function updateCategory(id: string, payload: { name?: string; code?: string | null; parentId?: string | null; avataxCategoryId?: string | null; costingMethod?: CostingMethod; valuationMode?: ValuationMode; isActive?: boolean }): Promise<ProductCategoryDto | null> {
     isSaving.value = true;
     try {
@@ -351,9 +324,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Delete category
-   */
   async function deleteCategory(id: string): Promise<boolean> {
     isSaving.value = true;
     try {
@@ -368,9 +338,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Fetch UoM Categories
-   */
   async function fetchUomCategories(): Promise<void> {
     try {
       uomCategories.value = await productsApiService.getUomCategories();
@@ -409,9 +376,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Fetch UoMs
-   */
   async function fetchUoms(categoryId?: string, activeOnly = false): Promise<void> {
     try {
       uoms.value = await productsApiService.getUoms(categoryId, activeOnly);
@@ -420,9 +384,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Create UoM
-   */
   async function createUom(payload: any): Promise<UomDto | null> {
     isSaving.value = true;
     try {
@@ -437,9 +398,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Update UoM
-   */
   async function updateUom(id: string, payload: any): Promise<UomDto | null> {
     isSaving.value = true;
     try {
@@ -454,9 +412,6 @@ export const useProductsStore = defineStore('products', () => {
     }
   }
 
-  /**
-   * Convert UoM
-   */
   async function convertUom(
     fromOrPayload: string | { fromUomId: string; toUomId: string; quantity: number | string },
     toUomIdArg?: string,

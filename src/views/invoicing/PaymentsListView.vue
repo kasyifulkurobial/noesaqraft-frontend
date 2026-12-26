@@ -2,81 +2,145 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { PaymentListItemDto } from '@nusa-erp/core-manifest';
+import BulkSelectionBar from '@/components/common/BulkSelectionBar.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
+import ToneChip from '@/components/common/ToneChip.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
 import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
+import { exportRowsToCsv, useListBulkActions } from '@/composables/useListBulkActions';
 import { useRequest } from '@/composables/useRequest';
+import { useRouteTab } from '@/composables/useRouteTab';
 import { useAuthStore } from '@/stores/auth';
-import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
+import { invoicingApi, type PaymentQuery } from '@/features/invoicing/api/invoicing.service';
 import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvoicingNavigation';
 import { useMasterDataNavigation } from '@/composables/useMasterDataNavigation';
-import { METHOD_LABELS, formatDate, formatIdr } from '@/features/invoicing/invoicing.meta';
+import { METHOD_LABELS, PAYMENT_TONE, formatDate, formatIdr } from '@/features/invoicing/invoicing.meta';
 
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const nav = useInvoicingNavigation();
+const openRoute = useRouteTab();
 const { openContact } = useMasterDataNavigation();
 
+/** Set on the Vendors menu: only what is paid to (or given back by) vendors */
+const vendorOnly = computed(() => route.meta.partnerType === 'VENDOR');
+
+const FILTER_QUERY: Record<string, PaymentQuery> = {
+  all: {},
+  INBOUND: { direction: 'INBOUND' },
+  OUTBOUND: { direction: 'OUTBOUND' },
+  DRAFT: { status: 'DRAFT' },
+  IN_PROCESS: { state: 'IN_PROCESS' },
+  PAID: { state: 'PAID' },
+  CREDITS: { unallocated: 'true' },
+  CANCELLED: { status: 'CANCELLED' },
+};
 const initialDirection = route.query.direction;
-const filter = ref<'all' | 'INBOUND' | 'OUTBOUND' | 'CREDITS' | 'CANCELLED'>(
-  initialDirection === 'INBOUND' || initialDirection === 'OUTBOUND' ? initialDirection : 'all',
-);
+const filter = ref<string>(initialDirection === 'INBOUND' || initialDirection === 'OUTBOUND' ? initialDirection : 'all');
 const search = ref('');
 const page = ref(1);
 const limit = ref(20);
 const link = computed(() => ({ partnerId: (route.query.partnerId as string) || undefined, invoiceId: (route.query.invoiceId as string) || undefined }));
 const hasLink = computed(() => Boolean(link.value.partnerId || link.value.invoiceId));
 
-const list = useRequest(() =>
-  invoicingApi.getPayments({
-    ...(filter.value === 'INBOUND' || filter.value === 'OUTBOUND' ? { direction: filter.value } : {}),
-    ...(filter.value === 'CANCELLED' ? { status: 'CANCELLED' } : {}),
-    ...(filter.value === 'CREDITS' ? { unallocated: 'true' as const } : {}),
-    ...link.value,
-    search: search.value.trim() || undefined,
-    page: page.value,
-    limit: limit.value,
-  }),
-);
+const query = computed<PaymentQuery>(() => ({
+  ...FILTER_QUERY[filter.value],
+  ...(vendorOnly.value ? { partnerType: 'VENDOR' } : {}),
+  ...link.value,
+  search: search.value.trim() || undefined,
+  page: page.value,
+  limit: limit.value,
+}));
+const list = useRequest(() => invoicingApi.getPayments(query.value));
+const rows = computed(() => list.data.value?.items ?? []);
+const selected = ref<string[]>([]);
+const selectedRows = computed(() => rows.value.filter((r) => selected.value.includes(r.id)));
 watch([filter, search, link], () => (page.value = 1));
-watch([filter, search, link, page, limit], () => list.run(), { immediate: true });
+watch(query, refresh, { immediate: true });
+function refresh() {
+  selected.value = [];
+  void list.run();
+}
 
-const filters: FilterOption[] = [
+const filters = computed<FilterOption[]>(() => [
   { id: 'all', label: 'All' },
-  { id: 'INBOUND', label: 'Incoming', icon: 'mdi-arrow-down' },
-  { id: 'OUTBOUND', label: 'Outgoing', icon: 'mdi-arrow-up' },
-  { id: 'CREDITS', label: 'Open credit', icon: 'mdi-cash-plus' },
+  ...(vendorOnly.value
+    ? []
+    : [
+        { id: 'INBOUND', label: 'Incoming', icon: 'mdi-arrow-down' },
+        { id: 'OUTBOUND', label: 'Outgoing', icon: 'mdi-arrow-up' },
+      ]),
+  { id: 'DRAFT', label: 'Draft' },
+  { id: 'IN_PROCESS', label: 'In process' },
+  { id: 'PAID', label: 'Paid' },
+  { id: 'CREDITS', label: 'Open credit' },
   { id: 'CANCELLED', label: 'Cancelled' },
-];
-const columns: DataTableColumn[] = [
+]);
+const columns = computed<DataTableColumn[]>(() => [
   { key: 'paymentNumber', label: 'Number', width: '170px' },
   { key: 'paymentDate', label: 'Date', width: '120px' },
-  { key: 'partnerName', label: 'Partner' },
-  { key: 'journalCode', label: 'Journal', width: '90px' },
-  { key: 'method', label: 'Method', width: '130px' },
+  { key: 'partnerName', label: vendorOnly.value ? 'Vendor' : 'Partner', minWidth: '170px' },
+  { key: 'journalCode', label: 'Paid with', width: '170px' },
   { key: 'reference', label: 'Reference', width: '170px' },
-  { key: 'amount', label: 'Amount', width: '160px' },
-  { key: 'unallocatedAmount', label: 'Open credit', width: '140px' },
-  { key: 'status', label: 'Status', width: '150px' },
-];
+  { key: 'amount', label: 'Amount', width: '170px' },
+  { key: 'state', label: 'Status', width: '170px' },
+]);
+
+const canRegister = computed(() => auth.hasPermission('invoicing.payments.register'));
+const drafts = computed(() => selectedRows.value.filter((p) => p.status === 'DRAFT'));
+/** Confirmed bank payments the bank does not have yet */
+const unsent = computed(() => selectedRows.value.filter((p) => p.status === 'POSTED' && p.journalType === 'BANK' && !p.sentAt && !p.batchId));
+const sameBank = computed(() => new Set(unsent.value.map((p) => `${p.journalId}|${p.methodLine}|${p.direction}`)).size === 1);
+
+const bulk = useListBulkActions();
+async function confirmDrafts() {
+  await bulk.run(drafts.value, 'Confirmed', (p) => `${p.partnerName} ${formatIdr(p.amount)}`, async (p) => {
+    const { version } = await invoicingApi.getPayment(p.id);
+    return invoicingApi.confirmPayment(p.id, version);
+  });
+  refresh();
+}
+async function markSent() {
+  await bulk.run(unsent.value, 'Marked as sent', (p) => p.paymentNumber, (p) => invoicingApi.markPaymentSent(p.id, true));
+  refresh();
+}
+function createBatch() {
+  const [first] = unsent.value;
+  if (!first) return;
+  const params = new URLSearchParams({ payments: unsent.value.map((p) => p.id).join(','), journalId: first.journalId, methodLine: first.methodLine ?? '', direction: first.direction });
+  void openRoute(`/invoicing/batch-payments/new?${params}`, 'New batch payment');
+}
+function exportCsv() {
+  exportRowsToCsv(
+    vendorOnly.value ? 'Vendor payments' : 'Payments',
+    [
+      { label: 'Number', value: (p: PaymentListItemDto) => p.paymentNumber },
+      { label: 'Date', value: (p: PaymentListItemDto) => p.paymentDate.slice(0, 10) },
+      { label: 'Partner', value: (p: PaymentListItemDto) => p.partnerName },
+      { label: 'Journal', value: (p: PaymentListItemDto) => p.journalCode },
+      { label: 'Method', value: (p: PaymentListItemDto) => p.methodLine ?? METHOD_LABELS[p.method] },
+      { label: 'Reference', value: (p: PaymentListItemDto) => p.reference },
+      { label: 'Batch', value: (p: PaymentListItemDto) => p.batchName },
+      { label: 'Direction', value: (p: PaymentListItemDto) => (p.direction === 'INBOUND' ? 'In' : 'Out') },
+      { label: 'Amount', value: (p: PaymentListItemDto) => p.amount },
+      { label: 'Status', value: (p: PaymentListItemDto) => PAYMENT_TONE[p.state].label },
+    ],
+    selectedRows.value,
+  );
+}
+const newPayment = () => nav.open(`/invoicing/payments/new${vendorOnly.value ? '?side=VENDOR' : ''}`, 'New payment', 'mdi-cash-plus', 'payment-new');
 </script>
 
 <template>
-  <div class="fin-page pa-4 pa-md-6">
-    <PageHeader title="Payments" subtitle="Recorded payments are posted to the cash or bank journal right away. Bank reconciliation status is not available yet.">
-      <template #actions>
-        <v-btn
-          v-if="auth.hasPermission('invoicing.payments.register')"
-          color="primary"
-          elevation="0"
-          class="text-none"
-          prepend-icon="mdi-plus"
-          @click="nav.open('/invoicing/payments/new', 'New payment', 'mdi-cash-plus', 'payment-new')"
-        >
-          New payment
-        </v-btn>
+  <div class="wp-page pa-4 pa-md-6">
+    <PageHeader
+      :title="vendorOnly ? 'Vendor Payments' : 'Payments'"
+      :subtitle="vendorOnly ? 'Money paid to vendors, from draft until the bank has carried it out.' : 'Money received and paid, from draft until the bank has carried it out.'"
+    >
+      <template v-if="canRegister" #actions>
+        <v-btn color="primary" elevation="0" class="text-none" prepend-icon="mdi-plus" @click="newPayment">New payment</v-btn>
       </template>
     </PageHeader>
 
@@ -92,93 +156,68 @@ const columns: DataTableColumn[] = [
     </div>
     <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{ list.error.value }}</v-alert>
 
+    <BulkSelectionBar :selected-count="selectedRows.length" :busy="bulk.busy.value" :result="bulk.result.value" @export="exportCsv" @clear="selected = []" @dismiss-result="bulk.dismiss">
+      <template v-if="canRegister" #actions>
+        <v-btn v-if="drafts.length" color="primary" variant="flat" size="small" class="text-none" prepend-icon="mdi-check" :loading="bulk.busy.value" @click="confirmDrafts">Confirm {{ drafts.length }} draft{{ drafts.length === 1 ? '' : 's' }}</v-btn>
+        <template v-if="unsent.length">
+          <v-btn v-if="sameBank" variant="text" size="small" class="text-none" prepend-icon="mdi-bank-transfer-out" @click="createBatch">Create batch</v-btn>
+          <span v-else class="wp-muted">A batch needs one bank and payment method</span>
+          <v-btn variant="text" size="small" class="text-none" prepend-icon="mdi-send-outline" :loading="bulk.busy.value" @click="markSent">Mark as sent</v-btn>
+        </template>
+      </template>
+    </BulkSelectionBar>
+
     <DataTable
+      v-model:selected="selected"
       :columns="columns"
-      :rows="list.data.value?.items ?? []"
+      :rows="rows"
       :loading="list.loading.value"
       :total="list.data.value?.total ?? 0"
       :page="page"
       :limit="limit"
+      selectable
       empty-icon="mdi-cash-multiple"
-      empty-title="No payments yet"
-      empty-description="Register a payment from a posted invoice or bill."
+      :empty-title="filter === 'all' && !search ? 'No payments yet' : 'No payments match'"
+      :empty-description="vendorOnly ? 'Pay a bill, tick several bills to pay them at once, or enter an advance here.' : 'Register a payment from a posted invoice or bill.'"
       @update:page="page = $event"
       @update:limit="limit = $event"
       @row-click="(p: PaymentListItemDto) => nav.openPayment(p)"
     >
-      <template #cell:paymentNumber="{ item }"><span class="doc">{{ item.paymentNumber }}</span></template>
+      <template #cell:paymentNumber="{ item }"><span class="wp-code">{{ item.paymentNumber }}</span></template>
       <template #cell:paymentDate="{ item }">{{ formatDate(item.paymentDate) }}</template>
       <template #cell:partnerName="{ item }">
-        <v-btn
-          v-if="item.partnerId"
-          variant="text"
-          class="link-btn"
-          @click.stop="openContact(item.partnerId, item.partnerName)"
-        >
-          {{ item.partnerName }}
-        </v-btn>
+        <v-btn v-if="item.partnerId" variant="text" class="link-btn" @click.stop="openContact(item.partnerId, item.partnerName)">{{ item.partnerName }}</v-btn>
         <span v-else>{{ item.partnerName }}</span>
       </template>
-      <template #cell:method="{ item }">{{ METHOD_LABELS[item.method as keyof typeof METHOD_LABELS] }}</template>
-      <template #cell:reference="{ item }"><span class="muted">{{ item.reference || '—' }}</span></template>
+      <template #cell:journalCode="{ item }">{{ item.journalCode }}<span class="sub">{{ item.methodLine ?? METHOD_LABELS[item.method as keyof typeof METHOD_LABELS] }}</span></template>
+      <template #cell:reference="{ item }"><span class="wp-muted">{{ item.reference || '—' }}</span></template>
       <template #cell:amount="{ item }">
-        <span class="num" :class="item.direction === 'INBOUND' ? 'in' : 'out'">{{ item.direction === 'INBOUND' ? '+' : '−' }} {{ formatIdr(item.amount) }}</span>
+        <span class="wp-num wp-strong" :class="{ in: item.direction === 'INBOUND' }">{{ item.direction === 'INBOUND' ? '+' : '−' }} {{ formatIdr(item.amount) }}</span>
+        <span v-if="Number(item.unallocatedAmount) > 0" class="sub">{{ formatIdr(item.unallocatedAmount) }} open credit</span>
       </template>
-      <template #cell:unallocatedAmount="{ item }">
-        <span v-if="Number(item.unallocatedAmount) > 0" class="num">{{ formatIdr(item.unallocatedAmount) }}</span>
-        <span v-else class="muted">—</span>
-      </template>
-      <template #cell:status="{ item }">
-        <span class="chip" :class="item.status === 'POSTED' ? 'posted' : 'cancelled'">{{ item.status === 'POSTED' ? 'Recorded' : 'Cancelled' }}</span>
+      <template #cell:state="{ item }">
+        <ToneChip :tone="PAYMENT_TONE[item.state as keyof typeof PAYMENT_TONE]" />
+        <button v-if="item.batchId" type="button" class="link sub" @click.stop="nav.openBatch({ id: item.batchId, name: item.batchName })">{{ item.batchName }}</button>
+        <span v-else-if="item.sentAt && item.state === 'IN_PROCESS'" class="sub">Sent {{ formatDate(item.sentAt) }}</span>
       </template>
     </DataTable>
   </div>
 </template>
 
 <style scoped>
-.fin-page {
-  background-color: var(--erp-background);
-  min-height: 100%;
-}
-
-.doc {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.muted {
+.sub {
+  display: block;
+  margin-top: 2px;
   font-size: 12px;
   color: var(--erp-text-secondary);
 }
 
-.num {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
+.wp-page .link.sub {
+  color: var(--erp-link);
 }
 
 .in {
   color: var(--erp-status-success);
-}
-
-.out {
-  color: var(--erp-text-primary);
-}
-
-.chip {
-  padding: 3px 10px;
-  border-radius: var(--erp-radius-sm);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.posted {
-  color: var(--erp-status-info);
-  background-color: var(--erp-status-info-bg);
-}
-
-.cancelled {
-  color: var(--erp-status-error);
-  background-color: var(--erp-status-error-bg);
 }
 
 .link-filter {

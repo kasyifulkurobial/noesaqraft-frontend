@@ -20,7 +20,6 @@ const isFocusRoute = computed(() => route.meta?.layout === 'focus');
 
 <style>
 /* avoid-ai-design-ignore: T1 */
-/* Clean application viewport */
 #app {
   width: 100%;
   min-height: 100vh;

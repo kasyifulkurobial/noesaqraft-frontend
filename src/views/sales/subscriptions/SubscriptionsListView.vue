@@ -68,7 +68,6 @@ const columns: DataTableColumn[] = [
   { key: 'invoicesCount', label: 'Invoices', width: '100px' },
 ];
 
-// Close Subscription Dialog State
 const isCloseDialogOpen = ref(false);
 const closeTargetId = ref<string | null>(null);
 const selectedCloseReasonId = ref<string>('');
@@ -161,7 +160,6 @@ function createNewSubscription() {
   router.push('/sales/quotations/new?subscription=true');
 }
 
-// Subscription Actions
 function promptPause(sub: SubscriptionListItemDto) {
   confirm.ask('Pause Subscription', `Are you sure you want to pause contract ${sub.documentNumber}? Recurring invoicing will be halted.`, async () => {
     await salesApiService.pauseSubscription(sub.id);
@@ -252,7 +250,6 @@ onMounted(loadData);
     <v-alert v-if="loadError" type="error" variant="tonal" density="compact" class="mb-2" closable @click:close="loadError = null">{{ loadError }}</v-alert>
     <v-alert v-if="confirm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="confirm.clearError">{{ confirm.error.value }}</v-alert>
 
-    <!-- Top KPI Analytics Row -->
     <div class="kpi-grid">
       <div class="kpi-card">
         <div class="kpi-label">Active Subscriptions</div>
@@ -276,7 +273,6 @@ onMounted(loadData);
       </div>
     </div>
 
-    <!-- Filter & View Controls -->
     <div class="content-toolbar">
       <FilterToolbar
         :options="filterOptions"
@@ -294,7 +290,6 @@ onMounted(loadData);
       </div>
     </div>
 
-    <!-- List View Mode -->
     <div v-if="currentViewMode === 'list'" class="table-container">
       <DataTable
         :columns="columns"
@@ -387,10 +382,8 @@ onMounted(loadData);
         </template>
       </DataTable>
 
-
     </div>
 
-    <!-- Kanban View Mode -->
     <div v-else-if="currentViewMode === 'kanban'" class="kanban-wrapper">
       <KanbanBoard
         disabled
@@ -453,7 +446,6 @@ onMounted(loadData);
       />
     </div>
 
-    <!-- Close Subscription Dialog -->
     <v-dialog v-model="isCloseDialogOpen" max-width="480px" :persistent="isClosing">
       <v-card class="close-dialog-card">
         <v-card-title class="dialog-title">Close Subscription (Churn)</v-card-title>
@@ -499,7 +491,6 @@ onMounted(loadData);
       </v-card>
     </v-dialog>
 
-    <!-- Confirm Action Dialog -->
     <ConfirmDialog
       v-model="confirm.open.value"
       :title="confirm.title.value"
@@ -623,7 +614,6 @@ onMounted(loadData);
   gap: 4px;
 }
 
-/* Kanban Cards */
 .kanban-wrapper {
   min-height: 400px;
 }
@@ -691,7 +681,6 @@ onMounted(loadData);
   gap: 6px;
 }
 
-/* Close Dialog */
 .close-dialog-card {
   border-radius: var(--erp-radius-md, 8px);
 }

@@ -33,7 +33,6 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
   const isLoading = ref<boolean>(false);
   const error = ref<string | null>(null);
 
-  // Fallback core workspace navigation
   const workspaceNavigation: ContextualMenuItem[] = [
     { id: 'workspace-home', label: 'Home', path: '/', icon: 'mdi-home-outline', order: 10 },
     { id: 'workspace-apps', label: 'Apps Catalog', path: '/admin/apps', icon: 'mdi-apps', order: 15, permissions: ['modules.read'] },
@@ -502,9 +501,6 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
     return modules.value.find((m) => m.id === moduleId);
   }
 
-  /**
-   * Fetch full module catalog from backend
-   */
   async function fetchCatalog(): Promise<void> {
     isLoading.value = true;
     error.value = null;
@@ -527,9 +523,6 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
     }
   }
 
-  /**
-   * Fetch installed modules for current tenant
-   */
   async function fetchInstalled(): Promise<void> {
     try {
       const res = await fetch(`${appStore.apiBaseUrl}/modules/installed`, {
@@ -545,9 +538,6 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
     }
   }
 
-  /**
-   * Fetch user navigation items based on installed modules and permissions
-   */
   async function fetchNavigation(): Promise<void> {
     try {
       const res = await fetch(`${appStore.apiBaseUrl}/modules/navigation`, {
@@ -563,9 +553,6 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
     }
   }
 
-  /**
-   * Request installation plan for a module
-   */
   async function getPlan(moduleId: string): Promise<ModuleInstallationPlan | null> {
     try {
       const res = await fetch(`${appStore.apiBaseUrl}/modules/${moduleId}/plan`, {
@@ -611,9 +598,6 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
     }
   }
 
-  /**
-   * Disable an installed module safely
-   */
   async function disableModule(moduleId: string): Promise<{ success: boolean; message: string }> {
     try {
       const res = await fetch(`${appStore.apiBaseUrl}/modules/${moduleId}/disable`, {
@@ -641,9 +625,6 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
     }
   }
 
-  /**
-   * Re-enable a disabled module
-   */
   async function enableModule(moduleId: string): Promise<{ success: boolean; message: string }> {
     try {
       const res = await fetch(`${appStore.apiBaseUrl}/modules/${moduleId}/enable`, {

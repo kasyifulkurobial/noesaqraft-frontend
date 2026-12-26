@@ -110,7 +110,7 @@ const unsentCount = computed(() => lines.value.reduce((s, l) => s + Math.max(0, 
 const payOpen = ref(false);
 const methods = ref<PosPaymentMethodDto[]>([]);
 const sessionId = ref<string | null>(null);
-/** The register's cash rounding (Phase 17.2c), applied by the POS checkout to all-cash payments */
+/** The register's cash rounding, applied by the POS checkout to all-cash payments */
 const cashRoundingStep = ref(0);
 const payProblem = ref<string | null>(null);
 async function openPay() {

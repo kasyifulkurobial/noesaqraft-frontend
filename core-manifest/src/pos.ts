@@ -1,9 +1,6 @@
 import type { TaxRule, TaxedDocumentFields, TaxedLineFields } from './tax-calc.js';
-// =============================================================
-// POINT OF SALE CONTRACTS (Phase 13)
 // Amounts are decimal strings (IDR, 2 decimals), quantities decimal strings (4 decimals).
 // Totals, prices and payment status are always computed by the server.
-// =============================================================
 import type { JournalEntryDto } from './invoicing.js';
 import type { PageResult } from './accounting.js';
 
@@ -391,7 +388,7 @@ export interface PosReportDto {
     /** Line subtotals before discount. */
     grossSales: string;
     discounts: string;
-    /** Charged on completed orders, excluding PPN (Phase 17.2) */
+    /** Charged on completed orders, excluding PPN */
     netSales: string;
     /** PPN collected, net of refunds */
     taxes: string;
@@ -423,7 +420,6 @@ export type PosOrderPage = PageResult<PosOrderListItemDto>;
 export type PosPaymentPage = PageResult<PosPaymentDto>;
 export type PosSessionPage = PageResult<PosSessionDto>;
 
-/** Create or change a loyalty program (Configuration > Loyalty) */
 export interface PosLoyaltyProgramPayload {
   name: string;
   programType: 'LOYALTY_CARD' | 'PROMOTION' | 'COUPON';

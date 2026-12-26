@@ -15,6 +15,9 @@ import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterT
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
 
+// `preset`: the filter the list starts with (Invoicing > Vendors: what can be purchased)
+const props = defineProps<{ preset?: 'can_purchase' }>();
+
 const productsStore = useProductsStore();
 const authStore = useAuthStore();
 const registry = useModuleRegistryStore();
@@ -23,15 +26,14 @@ const hasPurchase = computed(() => registry.isModuleInstalled('purchase'));
 
 const currentViewMode = ref<ViewMode>('list');
 
-// Filter presets
 type FilterPreset = 'all' | 'goods' | 'service' | 'can_sell' | 'can_purchase' | 'archived';
-const activePreset = ref<FilterPreset>('all');
+const activePreset = ref<FilterPreset>(props.preset ?? 'all');
 const filterOptions = computed<FilterOption[]>(() => [
   { id: 'all', label: 'All' },
   { id: 'goods', label: 'Goods' },
   { id: 'service', label: 'Services' },
   { id: 'can_sell', label: 'Can be sold' },
-  ...(hasPurchase.value ? [{ id: 'can_purchase', label: 'Can be purchased' }] : []),
+  ...(hasPurchase.value || props.preset ? [{ id: 'can_purchase', label: 'Can be purchased' }] : []),
   { id: 'archived', label: 'Archived' },
 ]);
 
@@ -47,12 +49,10 @@ const productToArchiveOrRestore = ref<ProductListItemDto | null>(null);
 const archiveActionType = ref<'archive' | 'restore'>('archive');
 const actionError = ref<string | null>(null);
 
-// Permission checks
 const canCreate = computed(() => authStore.hasPermission('products.create'));
 const canUpdate = computed(() => authStore.hasPermission('products.update'));
 const canArchive = computed(() => authStore.hasPermission('products.archive'));
 
-// Columns definition
 const columns: DataTableColumn[] = [
   { key: 'name', label: 'Product', sortable: true },
   { key: 'internalReference', label: 'SKU', width: '150px', sortable: true },
@@ -108,7 +108,6 @@ async function loadData() {
   await productsStore.fetchProducts(buildQueryParams());
 }
 
-// Watch filters
 watch([activePreset, selectedCategoryId], () => {
   currentPage.value = 1;
   loadData();
@@ -174,7 +173,6 @@ onMounted(() => {
   loadData();
 });
 </script>
-
 
 <template>
   <div class="wp-page products-list">

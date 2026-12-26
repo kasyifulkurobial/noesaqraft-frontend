@@ -1,13 +1,6 @@
-// =============================================================
-// UMKM BUSINESS APPLICATION CONTRACTS (Phase 14)
 // Product variants (shared Products extension), Retail price lists, Restaurant, Garment, Service Projects.
 // Amounts: decimal strings (2 dp). Quantities: decimal strings (4 dp).
-// =============================================================
 import type { PageResult } from './accounting.js';
-
-// -------------------------------------------------------------
-// PRODUCT VARIANTS
-// -------------------------------------------------------------
 
 export type AttributeDisplayType = 'RADIO' | 'PILLS' | 'SELECT' | 'COLOR' | 'MULTI' | 'IMAGE';
 export type AttributeCreateVariant = 'ALWAYS' | 'DYNAMIC' | 'NO_VARIANT';
@@ -183,9 +176,7 @@ export interface ProductVariantInfoDto {
   values: string[];
 }
 
-// -------------------------------------------------------------
 // RETAIL (PriceList contracts moved to products.ts; re-exported here for compatibility)
-// -------------------------------------------------------------
 
 export type {
   PriceListApplyOn,
@@ -220,10 +211,6 @@ export interface RetailCatalogItemDto {
   priceListName: string | null;
   onHand: string | null;
 }
-
-// -------------------------------------------------------------
-// RESTAURANT
-// -------------------------------------------------------------
 
 export type RestaurantOrderType = 'DINE_IN' | 'TAKEAWAY';
 export type RestaurantOrderStatus = 'OPEN' | 'PAID' | 'CANCELLED';
@@ -320,10 +307,6 @@ export interface RestaurantPayPayload {
   payments: Array<{ paymentMethodId: string; amount: number; reference?: string | null; verified?: boolean }>;
 }
 
-// -------------------------------------------------------------
-// GARMENT
-// -------------------------------------------------------------
-
 export type GarmentWorkOrderStatus = 'DRAFT' | 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 
 export interface GarmentModelListItemDto {
@@ -411,10 +394,6 @@ export interface GarmentWorkOrderPayload {
   notes?: string | null;
   lines: Array<{ productId: string; plannedQuantity: number }>;
 }
-
-// -------------------------------------------------------------
-// SERVICE PROJECTS
-// -------------------------------------------------------------
 
 export type ProjectStatus = 'DRAFT' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED' | 'CANCELLED';
 export type ProjectTaskStatus = 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE';

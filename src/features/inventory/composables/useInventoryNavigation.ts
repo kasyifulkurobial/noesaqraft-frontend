@@ -3,7 +3,7 @@ import type { StockOperationType } from '@nusa-erp/core-manifest';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { OPERATION_TYPE_META } from '../inventory.meta';
 
-/** Opens inventory records as workspace tabs (Phase 9 convention: records live in tabs, not dialogs). */
+/** Opens inventory records as workspace tabs (convention: records live in tabs, not dialogs). */
 export function useInventoryNavigation() {
   const router = useRouter();
   const workspace = useWorkspaceStore();

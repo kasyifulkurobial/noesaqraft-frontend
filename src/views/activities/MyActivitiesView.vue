@@ -29,7 +29,6 @@ const myOnly = ref(true);
 const selectedDocType = ref<string | null>(null);
 const searchQuery = ref('');
 
-// Modals
 const scheduleModalOpen = ref(false);
 const markDoneModalOpen = ref(false);
 const selectedActivity = ref<RecordActivityDto | null>(null);
@@ -85,7 +84,6 @@ async function loadData() {
 const filteredActivities = computed(() => {
   let list = activities.value;
 
-  // Preset filter
   if (activePreset.value === 'overdue') {
     list = list.filter((a) => a.status === 'PLANNED' && a.urgency === 'OVERDUE');
   } else if (activePreset.value === 'today') {
@@ -98,7 +96,6 @@ const filteredActivities = computed(() => {
     list = list.filter((a) => a.status === 'DONE');
   }
 
-  // Search filter
   const q = searchQuery.value.trim().toLowerCase();
   if (q) {
     list = list.filter(
@@ -232,7 +229,6 @@ onMounted(() => {
     </PageHeader>
 
     <div class="activities-toolbar">
-      <!-- Preset Filter Tabs -->
       <FilterToolbar
         :model-value="activePreset"
         :options="filterOptions"
@@ -240,7 +236,6 @@ onMounted(() => {
       />
 
       <div class="filter-controls-row">
-        <!-- Document Type Dropdown -->
         <v-autocomplete
           v-model="selectedDocType"
           :items="DOC_TYPES"
@@ -252,7 +247,6 @@ onMounted(() => {
           class="doc-type-select"
         />
 
-        <!-- Scope Toggle: My Activities vs All Activities -->
         <v-btn-toggle
           v-model="myOnly"
           mandatory
@@ -267,7 +261,6 @@ onMounted(() => {
 
         <ViewSwitcher class="view-switch" :model-value="viewMode" :available-views="['list', 'kanban']" @update:model-value="onViewChange" />
 
-        <!-- Search Field -->
         <v-text-field
           v-model="searchQuery"
           prepend-inner-icon="mdi-magnify"
@@ -325,7 +318,6 @@ onMounted(() => {
       </template>
     </KanbanBoard>
 
-    <!-- Data Table -->
     <DataTable
       v-else
       :columns="columns"
@@ -335,7 +327,6 @@ onMounted(() => {
       item-key="id"
       class="activities-table"
     >
-      <!-- Urgency / Status Column -->
       <template #cell:urgency="{ item }">
         <span
           class="urgency-chip"
@@ -364,7 +355,6 @@ onMounted(() => {
         </span>
       </template>
 
-      <!-- Activity Type -->
       <template #cell:activityType="{ item }">
         <div class="type-cell">
           <v-icon :icon="item.activityTypeIcon" size="16" class="mr-2" color="var(--erp-link)" />
@@ -372,7 +362,6 @@ onMounted(() => {
         </div>
       </template>
 
-      <!-- Summary & Notes -->
       <template #cell:summary="{ item }">
         <div class="summary-cell">
           <div class="summary-title">{{ item.summary }}</div>
@@ -386,7 +375,6 @@ onMounted(() => {
         </div>
       </template>
 
-      <!-- Document Link -->
       <template #cell:document="{ item }">
         <button
           type="button"
@@ -400,7 +388,6 @@ onMounted(() => {
         </button>
       </template>
 
-      <!-- Due Date -->
       <template #cell:dueDate="{ item }">
         <span
           class="due-date-text"
@@ -413,12 +400,10 @@ onMounted(() => {
         </span>
       </template>
 
-      <!-- Assigned To -->
       <template #cell:assignedTo="{ item }">
         <span class="assignee-text">{{ item.assignedToName }}</span>
       </template>
 
-      <!-- Actions -->
       <template #actions="{ item }">
         <div class="actions-cell">
           <template v-if="item.status === 'PLANNED'">
@@ -446,7 +431,6 @@ onMounted(() => {
       </template>
     </DataTable>
 
-    <!-- Modals -->
     <ActivityScheduleModal
       v-model="scheduleModalOpen"
       document-type="CRM_RECORD"
@@ -511,7 +495,6 @@ onMounted(() => {
   max-width: 280px;
 }
 
-/* TABLE CELLS */
 .urgency-chip {
   display: inline-flex;
   align-items: center;

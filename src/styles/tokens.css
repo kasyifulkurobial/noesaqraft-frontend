@@ -12,7 +12,6 @@
   --erp-action-hover: #0F4F9C;
   --erp-link: #1664C0; /* links, text buttons: 5.8:1 on white, 5.4:1 on the canvas */
 
-  /* Surfaces */
   --erp-background: #F5F7FB; /* cool canvas */
   --erp-surface: #FFFFFF;
   --erp-surface-raised: #EEF2F8; /* toolbars, table headers */
@@ -22,7 +21,6 @@
   --erp-text-secondary: #3D4B66;
   --erp-text-muted: #5B6985; /* 5.2:1 on the canvas */
 
-  /* Lines and states */
   --erp-border: #DDE3EE;
   --erp-border-strong: #BFC9DA;
   /* Border of every control (input, select, button, segmented filter): the same line Vuetify draws around fields */
@@ -55,7 +53,6 @@
   --erp-shadow-md: 0 4px 12px rgba(14, 27, 51, 0.1);
   --erp-shadow-lg: 0 12px 28px rgba(14, 27, 51, 0.14);
 
-  /* Type scale (Inter) */
   --erp-fs-title: 22px;
   --erp-fs-section: 15px;
   --erp-fs-body: 14px;
@@ -63,7 +60,6 @@
   --erp-fs-label: 13px;
   --erp-fs-meta: 12px;
 
-  /* Layout metrics */
   --erp-topbar-h: 48px;
   --erp-tabs-h: 38px;
   --erp-page-pad: 20px;
@@ -116,7 +112,6 @@ body {
   color: var(--erp-text-primary);
 }
 
-/* Scrollbars */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--erp-border-strong) transparent;
@@ -140,11 +135,11 @@ body {
   background: var(--erp-text-muted);
 }
 
-/* ==========================================================================
-   Strict table standard: every header and body cell is left-aligned, in every
-   table of the application (DataTable, wp-table, Vuetify tables, bespoke tables).
-   Specificity (:root …) beats utility classes such as .text-end, also inside teleported overlays.
-   ========================================================================== */
+/*
+ * Strict table standard: every header and body cell is left-aligned, in every
+ * table of the application (DataTable, wp-table, Vuetify tables, bespoke tables).
+ * Specificity (:root …) beats utility classes such as .text-end, also inside teleported overlays.
+ */
 :root table :is(th, td),
 :root table :is(th, td) > :is(div, p, span) {
   text-align: left !important;
@@ -210,7 +205,6 @@ body {
   font-size: var(--erp-fs-meta);
 }
 
-/* ERP Universal Buttons */
 .wp-btn {
   display: inline-flex;
   align-items: center;

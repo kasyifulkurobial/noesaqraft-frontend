@@ -15,29 +15,20 @@ import type {
 } from '@nusa-erp/core-manifest';
 
 export const usePurchaseStore = defineStore('purchase', () => {
-  // Orders & RFQs state
   const orders = ref<PurchaseOrderListItemDto[]>([]);
   const ordersMeta = ref({ total: 0, page: 1, limit: 20, totalPages: 1 });
 
   // Current active detail document
   const currentOrder = ref<PurchaseOrderDetailDto | null>(null);
 
-  // Overview KPIs
   const kpis = ref<PurchaseOverviewKpiDto | null>(null);
 
-  // Vendor pricelists
   const pricelists = ref<VendorProductPriceDto[]>([]);
 
-  // Price comparison matrix
   const currentComparison = ref<PriceComparisonGroupDto | null>(null);
 
-  // Loading & error
   const isLoading = ref(false);
   const error = ref<string | null>(null);
-
-  // -------------------------------------------------------------
-  // ACTIONS
-  // -------------------------------------------------------------
 
   async function fetchKpis() {
     isLoading.value = true;

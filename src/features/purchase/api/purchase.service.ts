@@ -53,16 +53,11 @@ export interface PaginatedPurchaseOrdersResponse {
 }
 
 export const purchaseApiService = {
-  // -------------------------------------------------------------
-  // KPIS
-  // -------------------------------------------------------------
+
   async getKpis(): Promise<PurchaseOverviewKpiDto> {
     return apiClient.get<PurchaseOverviewKpiDto>('/purchase/kpis');
   },
 
-  // -------------------------------------------------------------
-  // ORDERS & RFQS
-  // -------------------------------------------------------------
   async getOrders(params?: PurchaseQueryParams): Promise<PaginatedPurchaseOrdersResponse> {
     const query = new URLSearchParams();
     if (params) {
@@ -99,9 +94,6 @@ export const purchaseApiService = {
     return apiClient.delete<{ success: boolean; message: string }>(`/purchase/orders/${id}`);
   },
 
-  // -------------------------------------------------------------
-  // WORKFLOW LIFECYCLE
-  // -------------------------------------------------------------
   async markAsSent(id: string): Promise<PurchaseOrderDetailDto> {
     return apiClient.post<PurchaseOrderDetailDto>(`/purchase/orders/${id}/send`);
   },
@@ -157,9 +149,6 @@ export const purchaseApiService = {
     return apiClient.post<PurchaseOrderDetailDto>(`/purchase/orders/${id}/cancel`, { reason });
   },
 
-  // -------------------------------------------------------------
-  // VENDOR PRICELISTS
-  // -------------------------------------------------------------
   async getPricelists(params?: { vendorId?: string; productId?: string }): Promise<VendorProductPriceDto[]> {
     const query = new URLSearchParams();
     if (params?.vendorId) query.append('vendorId', params.vendorId);
@@ -198,9 +187,6 @@ export const purchaseApiService = {
     return apiClient.get<VendorProductPriceDto | null>(`/purchase/pricelists/suggest?${query.toString()}`);
   },
 
-  // -------------------------------------------------------------
-  // ALTERNATIVES & PRICE COMPARISON
-  // -------------------------------------------------------------
   async createAlternative(payload: CreateAlternativeRfqPayload): Promise<PurchaseOrderDetailDto> {
     return apiClient.post<PurchaseOrderDetailDto>('/purchase/alternatives', payload);
   },
@@ -209,9 +195,6 @@ export const purchaseApiService = {
     return apiClient.get<PriceComparisonGroupDto>(`/purchase/comparison/${groupId}`);
   },
 
-  // -------------------------------------------------------------
-  // PDF REPORT STREAMING
-  // -------------------------------------------------------------
   getPdfDownloadUrl(id: string, type: 'rfq' | 'po' = 'po'): string {
     return `${API_BASE_URL}/purchase/orders/${id}/pdf?type=${type}`;
   },

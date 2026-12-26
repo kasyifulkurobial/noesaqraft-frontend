@@ -67,7 +67,6 @@ async function updateJournal(j: JournalConfigDto, payload: { name?: string; defa
   }
 }
 
-// Inline rename
 const editing = ref<string | null>(null);
 const editName = ref('');
 function startRename(j: JournalConfigDto) {
@@ -81,7 +80,6 @@ async function saveRename(j: JournalConfigDto) {
   editing.value = null;
 }
 
-// Three-way matching policy
 const qtyTolerance = ref(0);
 const priceTolerance = ref(0);
 const blockPosting = ref(true);

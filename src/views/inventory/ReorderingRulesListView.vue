@@ -28,7 +28,6 @@ const locationId = ref<string | null>(q('locationId'));
 const page = ref(1);
 const limit = ref(25);
 
-// Add/Edit rule modal
 const isModalOpen = ref(false);
 const isEditing = ref(false);
 const editingRuleId = ref<string | null>(null);
@@ -46,7 +45,6 @@ const form = ref({
   leadTimeDays: 0,
 });
 
-// Delete confirm dialog
 const isDeleteOpen = ref(false);
 const deletingRule = ref<ReorderingRuleDto | null>(null);
 const deleteLoading = ref(false);
@@ -331,7 +329,6 @@ function openReplenishment() {
       </template>
     </DataTable>
 
-    <!-- Modal Form -->
     <v-dialog v-model="isModalOpen" max-width="500" persistent>
       <v-card class="pa-4">
         <v-card-title class="text-h6 font-weight-bold px-0 pt-0">

@@ -32,13 +32,11 @@ const contact = ref<ContactDetailDto | null>(null);
 const isLoading = ref(true);
 const errorMessage = ref<string | null>(null);
 
-// Modals
 const isArchiveModalOpen = ref(false);
 const archiveActionType = ref<'archive' | 'restore'>('archive');
 const isMergeModalOpen = ref(false);
 const mergeNotice = ref<string | null>(null);
 
-// Permissions
 const canUpdate = computed(() => authStore.hasPermission('contacts.update'));
 const canArchive = computed(() => authStore.hasPermission('contacts.archive'));
 const canFinancial = computed(() => authStore.hasPermission('contacts.financial'));
@@ -284,6 +282,15 @@ const formatIdr = (v: string | number | undefined) => {
                 <span v-else class="empty">—</span>
               </dd>
             </div>
+            <div v-if="contact.internalReference"><dt>Internal reference</dt><dd>{{ contact.internalReference }}</dd></div>
+          </dl>
+        </section>
+
+        <section v-if="contact.isVendor && (contact.vendorPaymentTermName || contact.vendorPaymentMethod)" class="wp-doc-section">
+          <h2 class="wp-doc-section-title">When you buy from them</h2>
+          <dl class="wp-facts">
+            <div v-if="contact.vendorPaymentTermName"><dt>Payment terms</dt><dd>{{ contact.vendorPaymentTermName }}</dd></div>
+            <div v-if="contact.vendorPaymentMethod"><dt>Payment method</dt><dd>{{ contact.vendorPaymentMethod }}</dd></div>
           </dl>
         </section>
 

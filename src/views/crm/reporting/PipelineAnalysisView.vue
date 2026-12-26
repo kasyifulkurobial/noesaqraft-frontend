@@ -38,7 +38,6 @@ const STATUS_ITEMS = [
   { value: 'LOST', title: 'Lost' },
 ];
 
-// ----- graph
 const chartType = ref<'bar' | 'line' | 'pie'>('bar');
 const measure = ref<PipelineMeasure>('expectedRevenue');
 const rowBy = ref<CrmAnalysisDimension>('stage');
@@ -82,7 +81,6 @@ const chartLabel = computed(
   () => `${measureTitle.value} by ${dimensionTitle(rowBy.value).toLowerCase()}${colBy.value && chartType.value !== 'pie' ? ` and ${dimensionTitle(colBy.value).toLowerCase()}` : ''}`,
 );
 
-// ----- records list
 const search = ref('');
 const page = ref(1);
 const limit = ref(20);

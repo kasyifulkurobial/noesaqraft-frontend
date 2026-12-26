@@ -117,7 +117,6 @@ async function handleConfirm() {
           Why was <strong>"{{ opportunity?.title }}"</strong> lost? Tagging the primary reason helps the sales team review conversion bottlenecks.
         </p>
 
-        <!-- Master Lost Reason Dropdown -->
         <v-select
           v-model="selectedReasonId"
           :items="lostReasonsList"
@@ -132,7 +131,6 @@ async function handleConfirm() {
           clearable
         />
 
-        <!-- Quick Reason Chips -->
         <div v-if="lostReasonsList.length > 0" class="mb-4">
           <div class="text-caption text-medium-emphasis mb-1">Quick select</div>
           <div class="d-flex flex-wrap ga-1">
@@ -149,7 +147,6 @@ async function handleConfirm() {
           </div>
         </div>
 
-        <!-- Additional Detail Textarea -->
         <v-textarea
           v-model="lostReasonDetail"
           label="Additional notes / competitor details (optional)"

@@ -1,12 +1,11 @@
 /**
- * Payment Terms Foundation (Phase 18.1a)
+ * Payment Terms Foundation
  * Shared contracts and calculation logic for customer/vendor payment terms.
  */
 
 import type { EarlyDiscountComputation } from './tax-calc';
 
 export type PaymentTermValueType = 'PERCENT' | 'FIXED' | 'BALANCE';
-/** Odoo account.payment.term.line delay_type */
 export type PaymentTermDelayType = 'days_after' | 'days_after_end_of_month' | 'days_after_end_of_next_month' | 'days_end_of_month_on_the';
 
 export interface PaymentTermLineDto {
@@ -146,7 +145,6 @@ export function computePaymentSchedule(
       amount = Math.min(Math.round(lineVal * 100) / 100, remainingAmount);
       percentage = totalAmount > 0 ? Math.round((amount / totalAmount) * 10000) / 100 : 0;
     } else {
-      // BALANCE
       amount = remainingAmount;
       percentage = totalAmount > 0 ? Math.round((remainingAmount / totalAmount) * 10000) / 100 : 100;
     }

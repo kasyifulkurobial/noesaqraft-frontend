@@ -1,4 +1,4 @@
-// Manufacturing (Phase 18.13, Odoo 19 `mrp`): work centers, bills of materials and manufacturing orders.
+// Manufacturing (Odoo 19 `mrp`): work centers, bills of materials and manufacturing orders.
 
 export type MrpProductionStatus = 'DRAFT' | 'CONFIRMED' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
 export type MrpWorkOrderStatus = 'PENDING' | 'IN_PROGRESS' | 'DONE';
@@ -321,8 +321,6 @@ export interface MrpScrapPayload {
   lotId?: string | null;
   reason?: string | null;
 }
-
-// ---- Subcontracting (Odoo mrp_subcontracting) ----
 
 export interface MrpSubcontractComponentDto {
   productId: string;

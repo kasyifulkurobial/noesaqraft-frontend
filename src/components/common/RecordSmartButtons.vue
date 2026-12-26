@@ -44,15 +44,15 @@ const allItems = computed(() => props.items || props.buttons || []);
 
 const visibleButtons = computed(() => {
   return allItems.value.filter((btn) => {
-    // 1. If target module is declared, check if installed
+    // If target module is declared, check if installed
     if (btn.module && !moduleRegistry.isModuleInstalled(btn.module)) {
       return false;
     }
-    // 2. If permission is declared, check authorization
+    // If permission is declared, check authorization
     if (btn.permission && !authStore.hasPermission(btn.permission)) {
       return false;
     }
-    // 3. Only buttons with something behind them: a counted button appears once its count is known and above zero
+    // Only buttons with something behind them: a counted button appears once its count is known and above zero
     if (btn.disabled) return false;
     if (btn.count === null) return false;
     if (!btn.alwaysShow && btn.count !== undefined && Number(btn.count) === 0) return false;

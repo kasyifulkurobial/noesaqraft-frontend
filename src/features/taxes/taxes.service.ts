@@ -24,7 +24,7 @@ export const taxesApi = {
   createFiscalPosition: (payload: Partial<FiscalPositionDto>) => apiClient.post<FiscalPositionDto>('/taxes/fiscal-positions', payload),
   updateFiscalPosition: (id: string, payload: Partial<FiscalPositionDto>) => apiClient.patch<FiscalPositionDto>(`/taxes/fiscal-positions/${id}`, payload),
   orderFiscalPositions: (ids: string[]) => apiClient.put<FiscalPositionDto[]>('/taxes/fiscal-positions/order', { ids }),
-  fiscalMap: (partnerId: string) => apiClient.get<FiscalMapDto>(`/taxes/fiscal-map/${partnerId}`),
+  fiscalMap: (partnerId: string, positionId?: string | null) => apiClient.get<FiscalMapDto>(`/taxes/fiscal-map/${partnerId}${positionId ? `?positionId=${positionId}` : ''}`),
 
   listWithholding: (params: { scope?: TaxScope; includeInactive?: boolean } = {}) => {
     const q = new URLSearchParams();

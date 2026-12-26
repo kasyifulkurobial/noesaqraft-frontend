@@ -2,6 +2,8 @@
 import { taxesApi } from '@/features/taxes/taxes.service';
 import { CONTACT_ADDRESS_TYPES, COUNTRIES, getStatesForCountries, TAX_ID_TYPES, TAX_ID_TYPE_LABELS, validateTaxIdentity, type ContactAddressType, type ContactType, type TagDto, type TaxIdType } from '@nusa-erp/core-manifest';
 import { commercialApi } from '@/features/commercial/api';
+import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
+import { paymentTermsApi } from '@/features/invoicing/payment-terms.api';
 import { contactsApiService } from '@/features/contacts/contacts.service';
 import type { ContactDuplicateDto } from '@nusa-erp/core-manifest';
 import { useLeaveGuard } from '@/composables/useLeaveGuard';
@@ -24,18 +26,19 @@ const openTab = useTabNavigation('contacts');
 const isEditMode = computed(() => !!route.params.id && route.params.id !== 'new');
 const contactId = computed(() => (isEditMode.value ? (route.params.id as string) : ''));
 
-// Form States
 const type = ref<ContactType>('COMPANY');
 const name = ref('');
-const isCustomer = ref(true);
-const isVendor = ref(false);
+// "New vendor" opens the form for a vendor only
+const startsAsVendor = route.query.category === 'vendor';
+const isCustomer = ref(!startsAsVendor);
+const isVendor = ref(startsAsVendor);
 const email = ref('');
 const phone = ref('');
 const mobile = ref('');
 const website = ref('');
 const parentContactId = ref<string | null>(null);
 const notes = ref('');
-// Tax identity (Phase 17.1): same rules as the API, shared in core-manifest
+// Tax identity: same rules as the API, shared in core-manifest
 const taxIdType = ref<TaxIdType | null>(null);
 const taxIdNumber = ref('');
 const nitku = ref('');
@@ -48,10 +51,26 @@ onMounted(() =>
     .then((rows) => (fiscalPositions.value = rows.filter((p) => p.isActive).map((p) => ({ value: p.id, title: p.name }))))
     .catch(() => {}),
 );
+const internalReference = ref('');
+// What a new bill of this vendor starts with. The choices need the Invoicing app and access to it: without them the fields stay out
+const vendorPaymentTermId = ref<string | null>(null);
+const vendorPaymentMethod = ref<string | null>(null);
+const paymentTerms = ref<{ value: string; title: string }[]>([]);
+const paymentMethods = ref<string[]>([]);
+onMounted(() => {
+  paymentTermsApi
+    .list(true)
+    .then((rows) => (paymentTerms.value = rows.filter((t) => t.isActive || t.id === vendorPaymentTermId.value).map((t) => ({ value: t.id, title: t.name }))))
+    .catch(() => {});
+  invoicingApi
+    .getJournals()
+    .then((rows) => (paymentMethods.value = [...new Set(rows.filter((j) => j.isActive).flatMap((j) => j.outboundMethods ?? []))]))
+    .catch(() => {});
+});
 const taxIdTypeItems = TAX_ID_TYPES.map((value) => ({ value, title: TAX_ID_TYPE_LABELS[value] }));
 const hasTin = computed(() => taxIdType.value === 'NPWP' || taxIdType.value === 'NIK');
 
-// Credit Limit & Partner Bank Accounts (Phase 18.4d)
+// Credit Limit & Partner Bank Accounts
 // Bank accounts and the credit limit are for contacts.financial: without it the section is hidden and the request leaves both out
 const canFinancial = computed(() => useAuthStore().hasPermission('contacts.financial'));
 const creditLimit = ref<number>(0);
@@ -134,7 +153,6 @@ function removeExtraAddress(index: number) {
   onFormChanged();
 }
 
-// Address States
 const addressLabel = ref('Head office');
 const street = ref('');
 const street2 = ref('');
@@ -146,7 +164,6 @@ const countryItems = COUNTRIES.map((c) => ({ value: c.code, title: c.name }));
 // Suggestions only: fiscal positions match the province by name, any other text is kept
 const provinceItems = (code: string) => getStatesForCountries([code]).map((s) => s.name);
 
-// UI States
 const isSubmitting = ref(false);
 const isLoadingContact = ref(false);
 const formErrors = ref<Record<string, string>>({});
@@ -182,6 +199,9 @@ onMounted(async () => {
         website.value = contact.website || '';
         parentContactId.value = contact.parentContactId || null;
         notes.value = contact.notes || '';
+        internalReference.value = contact.internalReference ?? '';
+        vendorPaymentTermId.value = contact.vendorPaymentTermId ?? null;
+        vendorPaymentMethod.value = contact.vendorPaymentMethod ?? null;
         taxIdType.value = contact.taxIdType;
         taxIdNumber.value = contact.taxIdNumber || '';
         nitku.value = contact.nitku || '';
@@ -352,6 +372,9 @@ async function handleSave() {
         ...(canFinancial.value ? { creditLimit: isCustomer.value ? Math.max(0, Number(creditLimit.value) || 0) : 0, bankAccounts: cleanBankAccounts } : {}),
         ...taxPayload,
         fiscalPositionId: fiscalPositionId.value,
+        internalReference: internalReference.value.trim() || null,
+        vendorPaymentTermId: vendorPaymentTermId.value,
+        vendorPaymentMethod: vendorPaymentMethod.value || null,
         address: addressData,
         extraAddresses: extraPayload,
         tagIds: tagIds.value,
@@ -380,6 +403,9 @@ async function handleSave() {
         ...(canFinancial.value ? { creditLimit: isCustomer.value ? Math.max(0, Number(creditLimit.value) || 0) : 0, bankAccounts: cleanBankAccounts } : {}),
         ...taxPayload,
         fiscalPositionId: fiscalPositionId.value ?? undefined,
+        internalReference: internalReference.value.trim() || null,
+        vendorPaymentTermId: vendorPaymentTermId.value,
+        vendorPaymentMethod: vendorPaymentMethod.value || null,
         address: addressData ?? undefined,
         extraAddresses: extraPayload,
         tagIds: tagIds.value,
@@ -402,11 +428,10 @@ async function handleSave() {
 }
 </script>
 
-
 <template>
   <div class="wp-page pa-4 pa-md-6">
     <PageHeader
-      :title="isEditMode ? `Edit ${name || 'contact'}` : 'New contact'"
+      :title="isEditMode ? `Edit ${name || 'contact'}` : startsAsVendor ? 'New vendor' : 'New contact'"
       subtitle="Contact data is used in sales, purchasing and invoicing."
     >
       <template #actions>
@@ -497,6 +522,16 @@ async function handleSave() {
           <v-text-field v-model="phone" label="Office phone" type="tel" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
           <v-text-field v-model="mobile" label="Mobile or WhatsApp" type="tel" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
           <v-text-field v-model="website" label="Website" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
+          <v-text-field v-model="internalReference" label="Internal reference" placeholder="Your own code, e.g. V-0012" maxlength="60" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
+        </div>
+      </section>
+
+      <section v-if="isVendor && (paymentTerms.length || paymentMethods.length)" class="form-section">
+        <h2 class="wp-section-title">When you buy from them</h2>
+        <p class="wp-muted mb-3">New bills of this vendor start with these.</p>
+        <div class="form-grid">
+          <v-autocomplete v-model="vendorPaymentTermId" :items="paymentTerms" label="Payment terms" clearable variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
+          <v-combobox v-model="vendorPaymentMethod" :items="paymentMethods" label="Payment method" clearable variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
         </div>
       </section>
 

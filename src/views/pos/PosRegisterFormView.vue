@@ -31,7 +31,7 @@ const cashJournalId = ref<string | null>(null);
 const defaultCustomerId = ref<string | null>(null);
 const differenceAccountId = ref<string | null>(null);
 const maxDiscountPercent = ref<number>(0);
-/** Cash rounding (Phase 17.2c): all-cash totals round to this step, the difference goes to account 4910 */
+/** Cash rounding: all-cash totals round to this step, the difference goes to account 4910 */
 const cashRoundingStep = ref<number>(0);
 const roundingItems = [
   { value: 0, title: 'No rounding' },

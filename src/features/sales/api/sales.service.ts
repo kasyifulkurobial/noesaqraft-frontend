@@ -123,9 +123,7 @@ function listQuery(params?: SalesQueryParams): string {
 }
 
 export const salesApiService = {
-  // -------------------------------------------------------------
-  // DASHBOARD METRICS
-  // -------------------------------------------------------------
+
   async getDashboard(params?: { startDate?: string; endDate?: string }): Promise<SalesDashboardMetricsDto> {
     const query = new URLSearchParams();
     if (params?.startDate) query.append('startDate', params.startDate);
@@ -134,16 +132,10 @@ export const salesApiService = {
     return apiClient.get<SalesDashboardMetricsDto>(`/sales/dashboard${qs ? `?${qs}` : ''}`);
   },
 
-  // -------------------------------------------------------------
-  // QUOTATIONS
-  // -------------------------------------------------------------
   async getQuotations(params?: SalesQueryParams): Promise<PaginatedSalesOrdersResponse> {
     return apiClient.get<PaginatedSalesOrdersResponse>(`/sales/quotations${listQuery(params)}`);
   },
 
-  // -------------------------------------------------------------
-  // ORDERS
-  // -------------------------------------------------------------
   async getOrders(params?: SalesQueryParams): Promise<PaginatedSalesOrdersResponse> {
     return apiClient.get<PaginatedSalesOrdersResponse>(`/sales/orders${listQuery(params)}`);
   },
@@ -181,9 +173,6 @@ export const salesApiService = {
     return apiClient.post<SalesOrderDetailDto>(`/sales/orders/${id}/cancel`, payload);
   },
 
-  // -------------------------------------------------------------
-  // TO INVOICE & WORKFLOW (Phase 18.2)
-  // -------------------------------------------------------------
   async getOrdersToInvoice(params?: SalesQueryParams): Promise<PaginatedSalesOrdersResponse> {
     const query = new URLSearchParams();
     if (params) {
@@ -218,9 +207,6 @@ export const salesApiService = {
     return apiClient.get<WhatsAppShareDto>(`/sales/orders/${id}/whatsapp-share`);
   },
 
-  // -------------------------------------------------------------
-  // PROMOTIONS (Discount & Loyalty programs on a quotation)
-  // -------------------------------------------------------------
   async getEligiblePrograms(id: string): Promise<SalesPromotionDto[]> {
     return apiClient.get<SalesPromotionDto[]>(`/sales/orders/${id}/eligible-programs`);
   },
@@ -255,9 +241,6 @@ export const salesApiService = {
     return apiClient.post('/sales/price-lines', body);
   },
 
-  // -------------------------------------------------------------
-  // QUOTATION TEMPLATES (Phase 18.2)
-  // -------------------------------------------------------------
   async getQuotationTemplates(): Promise<any[]> {
     return apiClient.get<any[]>('/sales/quotation-templates');
   },
@@ -278,9 +261,6 @@ export const salesApiService = {
     return apiClient.delete<{ success: boolean; id: string }>(`/sales/quotation-templates/${id}`);
   },
 
-  // -------------------------------------------------------------
-  // DELIVERY METHODS (delegated to independent Delivery module)
-  // -------------------------------------------------------------
   async getDeliveryMethods(): Promise<DeliveryCarrierDto[]> {
     return deliveryApi.getDeliveryMethods();
   },
@@ -301,9 +281,6 @@ export const salesApiService = {
     return deliveryApi.deleteDeliveryMethod(id);
   },
 
-  // -------------------------------------------------------------
-  // PRODUCT TAGS (delegated to independent Products API)
-  // -------------------------------------------------------------
   async getProductTags(): Promise<ProductTagDto[]> {
     return productExtrasApi.getProductTags();
   },
@@ -324,9 +301,6 @@ export const salesApiService = {
     return productExtrasApi.deleteProductTag(id);
   },
 
-  // -------------------------------------------------------------
-  // COMBO CHOICES (delegated to independent Products API)
-  // -------------------------------------------------------------
   async getComboChoices(): Promise<ProductComboDto[]> {
     return productExtrasApi.getComboChoices();
   },
@@ -347,9 +321,6 @@ export const salesApiService = {
     return productExtrasApi.deleteComboChoice(id);
   },
 
-  // -------------------------------------------------------------
-  // HEADERS / FOOTERS (Odoo 19 quotation.document)
-  // -------------------------------------------------------------
   async getHeadersFooters(): Promise<QuotationDocumentDto[]> {
     return apiClient.get<QuotationDocumentDto[]>('/sales/headers-footers');
   },
@@ -375,9 +346,6 @@ export const salesApiService = {
     return `${apiBase}/sales/headers-footers/${id}/pdf`;
   },
 
-  // -------------------------------------------------------------
-  // ONLINE PAYMENTS (delegated to independent Payment module)
-  // -------------------------------------------------------------
   async getPaymentProviders(): Promise<PaymentProviderDto[]> {
     return paymentApi.getPaymentProviders();
   },
@@ -418,9 +386,6 @@ export const salesApiService = {
     return paymentApi.deletePaymentMethod(id);
   },
 
-  // -------------------------------------------------------------
-  // EMAIL TEMPLATES (delegated to independent Collaboration mail-templates API)
-  // -------------------------------------------------------------
   async getMailTemplates(model = 'sales.order'): Promise<MailTemplateDto[]> {
     return mailTemplatesApi.getMailTemplates(model);
   },
@@ -463,10 +428,6 @@ export const salesApiService = {
     return apiClient.get<PaginatedSalesOrdersResponse>(`/sales/orders/upselling${qs ? `?${qs}` : ''}`);
   },
 
-
-  // -------------------------------------------------------------
-  // LOYALTY PROGRAMS (delegated to independent Loyalty module)
-  // -------------------------------------------------------------
   async getLoyaltyPrograms(params?: { search?: string; programType?: string; isActive?: boolean }): Promise<LoyaltyProgramRecord[]> {
     return loyaltyApi.getLoyaltyPrograms(params);
   },
@@ -498,9 +459,6 @@ export const salesApiService = {
     return apiClient.get<any>(`/sales/reports/breakdown${qs ? `?${qs}` : ''}`);
   },
 
-  // -------------------------------------------------------------
-  // SUBSCRIPTIONS & RECURRING BILLING (delegated to Subscriptions module)
-  // -------------------------------------------------------------
   async getSubscriptions(params?: {
     search?: string;
     status?: string;
@@ -545,9 +503,6 @@ export const salesApiService = {
     return subscriptionsApi.processDueRecurringInvoices();
   },
 
-  // -------------------------------------------------------------
-  // SUBSCRIPTION PLANS
-  // -------------------------------------------------------------
   async getSubscriptionPlans(): Promise<SubscriptionPlanDto[]> {
     return subscriptionsApi.getSubscriptionPlans();
   },
@@ -564,9 +519,6 @@ export const salesApiService = {
     return subscriptionsApi.deleteSubscriptionPlan(id);
   },
 
-  // -------------------------------------------------------------
-  // SUBSCRIPTION CLOSE REASONS
-  // -------------------------------------------------------------
   async getSubscriptionCloseReasons(): Promise<SubscriptionCloseReasonDto[]> {
     return subscriptionsApi.getSubscriptionCloseReasons();
   },
@@ -588,9 +540,6 @@ export const salesApiService = {
     return `${apiBase}/sales/orders/${id}/pdf?type=${type}`;
   },
 
-  // -------------------------------------------------------------
-  // GIFT CARDS & EWALLET (delegated to independent Loyalty module)
-  // -------------------------------------------------------------
   async getGiftCardPrograms(programType?: SalesGiftCardProgramType): Promise<GiftCardProgramDto[]> {
     return loyaltyApi.getGiftCardPrograms(programType);
   },
@@ -627,9 +576,6 @@ export const salesApiService = {
     return loyaltyApi.deleteLoyaltyCard(cardId);
   },
 
-  // -------------------------------------------------------------
-  // COMMISSIONS (Odoo 19 sale_commission)
-  // -------------------------------------------------------------
   async getCommissionPlans(): Promise<CommissionPlanDto[]> {
     return apiClient.get<CommissionPlanDto[]>('/sales/commissions/plans');
   },

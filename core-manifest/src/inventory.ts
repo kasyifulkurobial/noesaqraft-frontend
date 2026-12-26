@@ -1,10 +1,7 @@
 export type ReceptionSteps = 'one_step' | 'two_steps' | 'three_steps';
 export type DeliverySteps = 'ship_only' | 'pick_ship' | 'pick_pack_ship';
 
-// =============================================================
-// INVENTORY MODULE CONTRACTS (Phase 10)
 // Quantities are serialized as decimal strings to preserve precision.
-// =============================================================
 
 export type StockLocationType = 'INTERNAL' | 'TRANSIT' | 'SUPPLIER' | 'CUSTOMER' | 'INVENTORY_ADJUSTMENT' | 'PRODUCTION';
 /** PRODUCTION is posted only by the Manufacturing module; it cannot be created from the stock screens */
@@ -402,9 +399,8 @@ export interface StockValuationLayerDto {
   description: string | null;
 }
 
-// -------------------------------------------------------------
-// Lots and Serial Numbers (Phase 18.5a)
-// -------------------------------------------------------------
+// Lots and Serial Numbers
+
 export type LotExpirationStatus = 'GOOD' | 'EXPIRING_SOON' | 'EXPIRED' | 'NO_EXPIRY';
 
 export interface LotLocationBreakdownDto {
@@ -491,9 +487,8 @@ export interface LotTraceabilityReportDto {
   downstream?: LotTraceEventDto[];
 }
 
-// -------------------------------------------------------------
-// Reordering Rules & Automated Replenishment (Phase 18.5b)
-// -------------------------------------------------------------
+// Reordering Rules & Automated Replenishment
+
 export interface ReorderingRuleDto {
   id: string;
   companyId: string;
@@ -584,10 +579,6 @@ export interface RunReplenishmentResultDto {
   generatedRfqs: GeneratedRfqRef[];
 }
 
-// -------------------------------------------------------------
-// SCRAP ORDERS (Phase 18.5c)
-// -------------------------------------------------------------
-
 export type ScrapStatus = 'DRAFT' | 'VALIDATED' | 'CANCELLED';
 
 export interface ScrapOrderDto {
@@ -658,10 +649,6 @@ export interface CreateReturnOperationPayload {
   lines: CreateReturnLinePayload[];
   notes?: string | null;
 }
-
-// -------------------------------------------------------------
-// OPERATION TYPES CONFIGURATION (Odoo 19 stock.picking.type parity)
-// -------------------------------------------------------------
 
 export type BackorderPolicy = 'ASK' | 'ALWAYS' | 'NEVER';
 export type ReservationMethod = 'AT_CONFIRM' | 'MANUAL' | 'BY_DATE';

@@ -105,34 +105,30 @@ export function useMenuSearch() {
 
       let s = 0;
 
-      // 1. Exact app name match (e.g. "sales" -> Sales Overview is #1)
+      // Exact app name match (e.g. "sales" -> Sales Overview is #1)
       const isExactAppQuery = cleanQuery === appName || cleanQuery === appId;
       if (isExactAppQuery) {
         if (e.isHome) return 10000; // Unconditional #1
         s += 50;
       }
 
-      // 2. Exact match on item label (e.g. query "sales orders" matches item "sales orders")
       if (itemLabel === cleanQuery) {
         s += 500;
       } else if (itemLabel.startsWith(cleanQuery)) {
         s += 200;
       }
 
-      // 3. Word matches on item label
       for (const w of words) {
         if (itemLabel === w) s += 40;
         else if (itemLabel.startsWith(w)) s += 25;
         else if (itemLabel.includes(w)) s += 15;
       }
 
-      // 4. Word matches on app name
       for (const w of words) {
         if (appName === w) s += 20;
         else if (appName.startsWith(w)) s += 10;
       }
 
-      // 5. Prefer shorter breadcrumbs for cleaner navigation
       s -= Math.min(e.breadcrumb.length * 0.1, 5);
 
       return s;

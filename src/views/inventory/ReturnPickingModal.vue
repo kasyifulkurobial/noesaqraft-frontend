@@ -113,7 +113,6 @@ async function submitReturn() {
     return;
   }
 
-  // Validate quantities
   for (const l of activeLines) {
     if (l.returnQuantity > l.maxReturnable) {
       error.value = `Return quantity for "${l.productName}" (${l.returnQuantity}) exceeds max returnable (${l.maxReturnable}).`;
@@ -165,7 +164,6 @@ async function submitReturn() {
       <v-divider />
 
       <v-card-text class="pt-4 pb-2">
-        <!-- Direction Info Badge -->
         <div class="direction-banner mb-4 pa-3 rounded-lg d-flex align-center">
           <v-icon icon="mdi-swap-horizontal-bold" class="mr-2 text-primary" size="20" />
           <div class="text-body-2 font-weight-medium text-primary">
@@ -189,7 +187,6 @@ async function submitReturn() {
           </div>
         </div>
 
-        <!-- Return Lines Table (strict left-aligned) -->
         <v-table density="comfortable" class="return-table mb-4">
           <thead>
             <tr>
@@ -249,7 +246,6 @@ async function submitReturn() {
           </tbody>
         </v-table>
 
-        <!-- Notes -->
         <v-textarea
           v-model="notes"
           label="Return Reason / Notes"

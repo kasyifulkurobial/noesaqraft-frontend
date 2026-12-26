@@ -1,5 +1,7 @@
-/* Shared workspace page styles (cards, report tables, KPI strip, toolbars) with a `wp-` prefix.
-   Promoted from Accounting (Phase 12) when POS (Phase 13) reused it; imported once in main.ts. */
+/*
+ * Shared workspace page styles (cards, report tables, KPI strip, toolbars) with a `wp-` prefix.
+ * Promoted from Accounting when POS reused it; imported once in main.ts.
+ */
 
 .wp-page {
   background-color: var(--erp-background);
@@ -307,7 +309,7 @@ table.wp-table .wp-indent {
   border-radius: 2px;
 }
 
-/* Utility aliases used by the Phase 5–9 pages (Tailwind-style names that were never defined), mapped onto tokens */
+/* Utility aliases used by the older pages (Tailwind-style names that were never defined), mapped onto tokens */
 .text-slate-800,
 .text-slate-700 {
   color: var(--erp-text-primary) !important;
@@ -482,7 +484,6 @@ table.wp-table .wp-indent {
 .product-link-btn {
   flex-shrink: 0;
 }
-
 
 /* List screens (Products, Product Variants, Price Lists, Discount & Loyalty): same page padding */
 .wp-list-page {

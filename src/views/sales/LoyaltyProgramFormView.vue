@@ -89,9 +89,9 @@ const typeItems = computed(() =>
   posOnly.value
     ? Object.entries(PROGRAM_TYPE_LABEL).map(([value, title]) => ({ value, title }))
     : [
-        { value: 'COUPON', title: 'Discount Code' },
-        { value: 'PROMOTION', title: 'Promotions' },
-      ],
+      { value: 'COUPON', title: 'Discount Code' },
+      { value: 'PROMOTION', title: 'Promotions' },
+    ],
 );
 
 const smartButtons = computed<SmartButtonItem[]>(() => [
@@ -299,9 +299,6 @@ onMounted(async () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// RULE WIZARD (Create / Edit Conditional rules)
-// ---------------------------------------------------------------------------
 const ruleDialogOpen = ref(false);
 const editingRuleId = ref<string | null>(null);
 const ruleError = ref<string | null>(null);
@@ -369,9 +366,6 @@ function removeRule(ruleId: string) {
   form.value.rules = form.value.rules.filter((r) => r.id !== ruleId);
 }
 
-// ---------------------------------------------------------------------------
-// REWARD WIZARD (Create / Edit Rewards)
-// ---------------------------------------------------------------------------
 const rewardDialogOpen = ref(false);
 const editingRewardId = ref<string | null>(null);
 const rewardError = ref<string | null>(null);
@@ -581,174 +575,103 @@ async function save() {
 <template>
   <div class="wp-page pa-4 pa-md-6">
     <LoadingState v-if="loading" :rows="4" :columns="2" />
-    <EmptyState v-else-if="loadError" icon="mdi-alert-circle-outline" title="The program could not be loaded" :description="loadError" />
+    <EmptyState v-else-if="loadError" icon="mdi-alert-circle-outline" title="The program could not be loaded"
+      :description="loadError" />
 
     <template v-else>
-      <RecordHeader
-        :title="isEdit ? savedName : 'New Program'"
+      <RecordHeader :title="isEdit ? savedName : 'New Program'"
         :subtitle="isEdit ? PROGRAM_TYPE_LABEL[form.programType] : 'Discount & Loyalty program configuration.'"
-        :smart-buttons="smartButtons"
-        :actions="recordForm.actions.value"
-      />
+        :smart-buttons="smartButtons" :actions="recordForm.actions.value" />
 
       <v-alert v-if="posOnly" type="info" variant="tonal" density="compact" class="mb-4">
         <div class="d-flex flex-wrap align-center justify-space-between ga-3">
           <span v-if="isGiftCardOrEwallet">
-            This Gift Card / eWallet program is managed in <strong>Products → Gift Cards &amp; eWallet</strong> so you can edit it and generate cards/balances there.
+            This Gift Card / eWallet program is managed in <strong>Products → Gift Cards &amp; eWallet</strong> so you
+            can edit it and generate cards/balances there.
           </span>
           <span v-else>
-            This program is managed in the Point of Sale: loyalty cards and point rewards cannot be used on sales orders or changed here.
+            This program is managed in the Point of Sale: loyalty cards and point rewards cannot be used on sales orders
+            or changed here.
           </span>
-          <v-btn
-            v-if="isGiftCardOrEwallet && id"
-            size="small"
-            color="primary"
-            variant="flat"
-            class="text-none"
+          <v-btn v-if="isGiftCardOrEwallet && id" size="small" color="primary" variant="flat" class="text-none"
             prepend-icon="mdi-pencil-outline"
-            @click="openRoute(`/sales/gift-cards-ewallet/${id}`, savedName || form.name)"
-          >
+            @click="openRoute(`/sales/gift-cards-ewallet/${id}`, savedName || form.name)">
             Edit in Gift Cards &amp; eWallet
           </v-btn>
         </div>
       </v-alert>
 
-      <v-alert v-if="recordForm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="recordForm.error.value = null">
+      <v-alert v-if="recordForm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable
+        @click:close="recordForm.error.value = null">
         {{ recordForm.error.value }}
       </v-alert>
 
       <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
         <div class="wp-card mb-4">
-          <!-- Odoo Program Name hero header -->
           <div class="d-flex flex-wrap align-center justify-space-between ga-4 mb-5">
             <div class="flex-grow-1" style="min-width: 260px">
-              <v-text-field
-                v-model="form.name"
-                label="Program Name *"
-                placeholder="e.g. Code for 10% on orders"
-                variant="outlined"
-                density="comfortable"
-                :maxlength="NAME_MAX"
-                hide-details="auto"
-                class="loyalty-name-field"
-                :error-messages="shown('name')"
-              />
+              <v-text-field v-model="form.name" label="Program Name *" placeholder="e.g. Code for 10% on orders"
+                variant="outlined" density="comfortable" :maxlength="NAME_MAX" hide-details="auto"
+                class="loyalty-name-field" :error-messages="shown('name')" />
             </div>
             <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details />
           </div>
 
-          <!-- Two-column Odoo properties header -->
           <div class="wp-form-grid mb-6">
             <div class="d-flex flex-column ga-4">
               <div>
-                <v-autocomplete
-                  v-model="form.programType"
-                  :items="typeItems"
-                  label="Program Type *"
-                  variant="outlined"
-                  density="comfortable"
-                  hide-details="auto"
-                />
+                <v-autocomplete v-model="form.programType" :items="typeItems" label="Program Type *" variant="outlined"
+                  density="comfortable" hide-details="auto" />
                 <div class="text-caption wp-muted mt-1">{{ PROGRAM_TYPE_DESCRIPTION[form.programType] }}</div>
               </div>
 
-              <v-autocomplete
-                v-model="form.currencyCode"
-                :items="CURRENCIES"
-                label="Currency"
-                variant="outlined"
-                density="comfortable"
-                hide-details="auto"
-              />
+              <v-autocomplete v-model="form.currencyCode" :items="CURRENCIES" label="Currency" variant="outlined"
+                density="comfortable" hide-details="auto" />
 
-              <v-autocomplete
-                v-model="form.pricelistIds"
-                :items="pricelistOptions"
-                label="Pricelist"
-                placeholder="All pricelists"
-                multiple
-                chips
-                closable-chips
-                clearable
-                variant="outlined"
-                density="comfortable"
-                hide-details="auto"
-              />
+              <v-autocomplete v-model="form.pricelistIds" :items="pricelistOptions" label="Pricelist"
+                placeholder="All pricelists" multiple chips closable-chips clearable variant="outlined"
+                density="comfortable" hide-details="auto" />
             </div>
 
             <div class="d-flex flex-column ga-4">
               <div class="wp-form-grid">
-                <AppDatePicker v-model="form.startDate" label="Start Date" :max="form.endDate ?? undefined" :readonly="recordForm.readonly.value" hide-details="auto" />
-                <AppDatePicker v-model="form.endDate" label="End date" :min="form.startDate ?? undefined" :readonly="recordForm.readonly.value" hide-details="auto" />
+                <AppDatePicker v-model="form.startDate" label="Start Date" :max="form.endDate ?? undefined"
+                  :readonly="recordForm.readonly.value" hide-details="auto" />
+                <AppDatePicker v-model="form.endDate" label="End date" :min="form.startDate ?? undefined"
+                  :readonly="recordForm.readonly.value" hide-details="auto" />
               </div>
               <p v-if="shown('dates')" class="date-problem" role="alert">
                 <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />{{ shown('dates') }}
               </p>
 
-              <v-text-field
-                :model-value="companyName"
-                label="Company"
-                variant="outlined"
-                density="comfortable"
-                readonly
-                hide-details
-              />
+              <v-text-field :model-value="companyName" label="Company" variant="outlined" density="comfortable" readonly
+                hide-details />
 
               <div>
                 <div class="d-flex align-center flex-wrap ga-4">
-                  <v-checkbox v-model="form.limitUsage" label="Limit Usage" color="primary" density="compact" hide-details />
+                  <v-checkbox v-model="form.limitUsage" label="Limit Usage" color="primary" density="compact"
+                    hide-details />
                 </div>
                 <div v-if="form.limitUsage" class="wp-form-grid mt-2">
-                  <NumberField
-                    v-model="form.usageLimit"
-                    label="Total uses"
-                    placeholder="Unlimited"
-                    integer
-                    nullable
-                    :min="1"
-                    :max="LIMIT_MAX"
-                    variant="outlined"
-                    density="comfortable"
-                    :error-messages="shown('usageLimit')"
-                  />
-                  <NumberField
-                    v-model="form.perCustomerLimit"
-                    label="Uses per customer"
-                    placeholder="Unlimited"
-                    integer
-                    nullable
-                    :min="1"
-                    :max="LIMIT_MAX"
-                    variant="outlined"
-                    density="comfortable"
-                    :error-messages="shown('perCustomerLimit')"
-                  />
+                  <NumberField v-model="form.usageLimit" label="Total uses" placeholder="Unlimited" integer nullable
+                    :min="1" :max="LIMIT_MAX" variant="outlined" density="comfortable"
+                    :error-messages="shown('usageLimit')" />
+                  <NumberField v-model="form.perCustomerLimit" label="Uses per customer" placeholder="Unlimited" integer
+                    nullable :min="1" :max="LIMIT_MAX" variant="outlined" density="comfortable"
+                    :error-messages="shown('perCustomerLimit')" />
                 </div>
               </div>
 
               <div class="d-flex align-center flex-wrap ga-4">
                 <span class="text-body-2 font-weight-medium wp-muted">Available On</span>
-                <v-checkbox
-                  v-model="form.availableOnSales"
-                  label="Sales"
-                  color="primary"
-                  density="compact"
-                  :disabled="!canManageSalesChannel"
-                  hide-details
-                />
-                <v-checkbox
-                  v-model="form.availableOnPos"
-                  label="Point of Sale"
-                  color="primary"
-                  density="compact"
-                  :disabled="!canManagePosChannel"
-                  hide-details
-                />
+                <v-checkbox v-model="form.availableOnSales" label="Sales" color="primary" density="compact"
+                  :disabled="!canManageSalesChannel" hide-details />
+                <v-checkbox v-model="form.availableOnPos" label="Point of Sale" color="primary" density="compact"
+                  :disabled="!canManagePosChannel" hide-details />
               </div>
             </div>
           </div>
 
-          <!-- Notebook Tabs -->
           <section aria-label="Loyalty rules and rewards">
             <v-tabs v-model="activeTab" density="compact" color="primary" class="odoo-tabs">
               <v-tab value="rules_rewards" prepend-icon="mdi-tune-variant">Rules &amp; Rewards</v-tab>
@@ -758,99 +681,66 @@ async function save() {
               <v-window v-model="activeTab">
                 <v-window-item value="rules_rewards">
                   <div class="wp-form-grid rules-rewards-grid">
-                    <!-- Conditional rules column -->
                     <div>
                       <h3 class="text-subtitle-1 font-weight-bold mb-3">Conditional rules</h3>
                       <p v-if="shown('rules')" class="date-problem mb-2" role="alert">{{ shown('rules') }}</p>
 
                       <div class="d-flex flex-column ga-2">
-                        <div
-                          v-for="(rule, idx) in form.rules"
-                          :key="rule.id"
-                          class="loyalty-box-card"
+                        <div v-for="(rule, idx) in form.rules" :key="rule.id" class="loyalty-box-card"
                           :class="{ clickable: !recordForm.readonly.value && canManage }"
                           :role="!recordForm.readonly.value && canManage ? 'button' : undefined"
                           :tabindex="!recordForm.readonly.value && canManage ? 0 : undefined"
                           @click="!recordForm.readonly.value && canManage && openRuleWizard(rule)"
-                          @keydown.enter.prevent="!recordForm.readonly.value && canManage && openRuleWizard(rule)"
-                        >
+                          @keydown.enter.prevent="!recordForm.readonly.value && canManage && openRuleWizard(rule)">
                           <div class="d-flex align-start justify-space-between ga-2">
                             <div>
                               <div class="text-body-2 font-weight-bold">{{ ruleTitle(rule, idx) }}</div>
                               <div class="text-caption wp-muted mt-1">{{ ruleSubtitle(rule) }}</div>
                             </div>
                             <div v-if="canManage && !recordForm.readonly.value" class="d-flex align-center" @click.stop>
-                              <v-btn icon="mdi-pencil-outline" size="x-small" variant="text" aria-label="Edit rule" @click="openRuleWizard(rule)" />
-                              <v-btn
-                                v-if="form.rules.length > 1"
-                                icon="mdi-trash-can-outline"
-                                size="x-small"
-                                variant="text"
-                                color="error"
-                                aria-label="Remove rule"
-                                @click="removeRule(rule.id)"
-                              />
+                              <v-btn icon="mdi-pencil-outline" size="x-small" variant="text" aria-label="Edit rule"
+                                @click="openRuleWizard(rule)" />
+                              <v-btn v-if="form.rules.length > 1" icon="mdi-trash-can-outline" size="x-small"
+                                variant="text" color="error" aria-label="Remove rule" @click="removeRule(rule.id)" />
                             </div>
                           </div>
                         </div>
 
-                        <v-btn
-                          v-if="canManage && !recordForm.readonly.value"
-                          variant="outlined"
-                          color="primary"
-                          class="loyalty-add-box text-none"
-                          prepend-icon="mdi-plus"
-                          @click="openRuleWizard()"
-                        >
+                        <v-btn v-if="canManage && !recordForm.readonly.value" variant="outlined" color="primary"
+                          class="loyalty-add-box text-none" prepend-icon="mdi-plus" @click="openRuleWizard()">
                           Add a rule
                         </v-btn>
                       </div>
                     </div>
 
-                    <!-- Rewards column -->
                     <div>
                       <h3 class="text-subtitle-1 font-weight-bold mb-3">Rewards</h3>
                       <p v-if="shown('rewards')" class="date-problem mb-2" role="alert">{{ shown('rewards') }}</p>
 
                       <div class="d-flex flex-column ga-2">
-                        <div
-                          v-for="rw in form.rewards"
-                          :key="rw.id"
-                          class="loyalty-box-card"
+                        <div v-for="rw in form.rewards" :key="rw.id" class="loyalty-box-card"
                           :class="{ clickable: !recordForm.readonly.value && canManage }"
                           :role="!recordForm.readonly.value && canManage ? 'button' : undefined"
                           :tabindex="!recordForm.readonly.value && canManage ? 0 : undefined"
                           @click="!recordForm.readonly.value && canManage && openRewardWizard(rw)"
-                          @keydown.enter.prevent="!recordForm.readonly.value && canManage && openRewardWizard(rw)"
-                        >
+                          @keydown.enter.prevent="!recordForm.readonly.value && canManage && openRewardWizard(rw)">
                           <div class="d-flex align-start justify-space-between ga-2">
                             <div>
                               <div class="text-body-2 font-weight-bold">{{ rewardTitle(rw) }}</div>
-                              <div v-if="rewardSubtitle(rw)" class="text-caption wp-muted mt-1">{{ rewardSubtitle(rw) }}</div>
+                              <div v-if="rewardSubtitle(rw)" class="text-caption wp-muted mt-1">{{ rewardSubtitle(rw) }}
+                              </div>
                             </div>
                             <div v-if="canManage && !recordForm.readonly.value" class="d-flex align-center" @click.stop>
-                              <v-btn icon="mdi-pencil-outline" size="x-small" variant="text" aria-label="Edit reward" @click="openRewardWizard(rw)" />
-                              <v-btn
-                                v-if="form.rewards.length > 1"
-                                icon="mdi-trash-can-outline"
-                                size="x-small"
-                                variant="text"
-                                color="error"
-                                aria-label="Remove reward"
-                                @click="removeReward(rw.id)"
-                              />
+                              <v-btn icon="mdi-pencil-outline" size="x-small" variant="text" aria-label="Edit reward"
+                                @click="openRewardWizard(rw)" />
+                              <v-btn v-if="form.rewards.length > 1" icon="mdi-trash-can-outline" size="x-small"
+                                variant="text" color="error" aria-label="Remove reward" @click="removeReward(rw.id)" />
                             </div>
                           </div>
                         </div>
 
-                        <v-btn
-                          v-if="canManage && !recordForm.readonly.value"
-                          variant="outlined"
-                          color="primary"
-                          class="loyalty-add-box text-none"
-                          prepend-icon="mdi-plus"
-                          @click="openRewardWizard()"
-                        >
+                        <v-btn v-if="canManage && !recordForm.readonly.value" variant="outlined" color="primary"
+                          class="loyalty-add-box text-none" prepend-icon="mdi-plus" @click="openRewardWizard()">
                           Add a reward
                         </v-btn>
                       </div>
@@ -875,102 +765,45 @@ async function save() {
         </v-card-title>
 
         <v-card-text class="pa-5">
-          <v-alert v-if="ruleError" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="ruleError = null">
+          <v-alert v-if="ruleError" type="error" variant="tonal" density="compact" class="mb-4" closable
+            @click:close="ruleError = null">
             {{ ruleError }}
           </v-alert>
 
-          <v-text-field
-            v-model="ruleDraft.code"
-            label="Discount code"
-            placeholder="e.g. PROMO_CODE_499A"
-            variant="outlined"
-            density="comfortable"
-            :maxlength="CODE_MAX"
+          <v-text-field v-model="ruleDraft.code" label="Discount code" placeholder="e.g. PROMO_CODE_499A"
+            variant="outlined" density="comfortable" :maxlength="CODE_MAX"
             :readonly="recordForm.readonly.value || !canManage"
-            hint="Letters, digits, - and _. Leave empty if automatic promotion."
-            persistent-hint
-            class="mb-4"
-          />
+            hint="Letters, digits, - and _. Leave empty if automatic promotion." persistent-hint class="mb-4" />
 
           <div class="wizard-section-label">CONDITIONS</div>
           <div class="wp-form-grid mb-5">
-            <NumberField
-              v-model="ruleDraft.minimumQty"
-              label="Minimum Quantity"
-              integer
-              :min="0"
-              :max="LIMIT_MAX"
-              :readonly="recordForm.readonly.value || !canManage"
-              variant="outlined"
-              density="comfortable"
-            />
+            <NumberField v-model="ruleDraft.minimumQty" label="Minimum Quantity" integer :min="0" :max="LIMIT_MAX"
+              :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable" />
             <div class="d-flex ga-2 align-start">
-              <MoneyField
-                v-model="ruleDraft.minimumAmount"
-                label="Minimum Purchase"
-                :readonly="recordForm.readonly.value || !canManage"
-                variant="outlined"
-                density="comfortable"
-                class="flex-grow-1"
-              />
-              <v-select
-                v-model="ruleDraft.minimumAmountTaxMode"
-                :items="[
-                  { value: 'tax_excluded', title: 'tax excluded' },
-                  { value: 'tax_included', title: 'tax included' },
-                ]"
-                :readonly="recordForm.readonly.value || !canManage"
-                variant="outlined"
-                density="comfortable"
-                hide-details
-                style="max-width: 155px"
-              />
+              <MoneyField v-model="ruleDraft.minimumAmount" label="Minimum Purchase"
+                :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable"
+                class="flex-grow-1" />
+              <v-select v-model="ruleDraft.minimumAmountTaxMode" :items="[
+                { value: 'tax_excluded', title: 'tax excluded' },
+                { value: 'tax_included', title: 'tax included' },
+              ]" :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable"
+                hide-details style="max-width: 155px" />
             </div>
           </div>
 
           <div class="wizard-section-label">AMONG</div>
           <div class="d-flex flex-column ga-3">
-            <v-autocomplete
-              v-model="ruleDraft.productIds"
-              :items="productOptions"
-              :loading="productSearchLoading"
-              label="Products"
-              placeholder="All products"
-              multiple
-              chips
-              closable-chips
-              clearable
-              :readonly="recordForm.readonly.value || !canManage"
-              variant="outlined"
-              density="comfortable"
-              hide-details="auto"
-              @update:search="searchProducts"
-            />
-            <v-autocomplete
-              v-model="ruleDraft.categoryIds"
-              :items="categoryOptions"
-              label="Categories"
-              placeholder="All categories"
-              multiple
-              chips
-              closable-chips
-              clearable
-              :readonly="recordForm.readonly.value || !canManage"
-              variant="outlined"
-              density="comfortable"
-              hide-details="auto"
-            />
-            <v-autocomplete
-              v-model="ruleDraft.productTagId"
-              :items="tagOptions"
-              label="Product Tag"
-              placeholder="Any product tag"
-              clearable
-              :readonly="recordForm.readonly.value || !canManage"
-              variant="outlined"
-              density="comfortable"
-              hide-details="auto"
-            />
+            <v-autocomplete v-model="ruleDraft.productIds" :items="productOptions" :loading="productSearchLoading"
+              label="Products" placeholder="All products" multiple chips closable-chips clearable
+              :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable"
+              hide-details="auto" @update:search="searchProducts" />
+            <v-autocomplete v-model="ruleDraft.categoryIds" :items="categoryOptions" label="Categories"
+              placeholder="All categories" multiple chips closable-chips clearable
+              :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable"
+              hide-details="auto" />
+            <v-autocomplete v-model="ruleDraft.productTagId" :items="tagOptions" label="Product Tag"
+              placeholder="Any product tag" clearable :readonly="recordForm.readonly.value || !canManage"
+              variant="outlined" density="comfortable" hide-details="auto" />
           </div>
         </v-card-text>
 
@@ -980,12 +813,12 @@ async function save() {
             <v-btn color="primary" variant="tonal" class="text-none" @click="commitRule(true)">Save &amp; New</v-btn>
             <v-btn color="secondary" variant="tonal" class="text-none" @click="ruleDialogOpen = false">Discard</v-btn>
           </template>
-          <v-btn v-else color="secondary" variant="tonal" class="text-none" @click="ruleDialogOpen = false">Close</v-btn>
+          <v-btn v-else color="secondary" variant="tonal" class="text-none"
+            @click="ruleDialogOpen = false">Close</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <!-- Draggable Wizard 2: Create / Edit Rewards -->
     <v-dialog v-model="rewardDialogOpen" max-width="940">
       <v-card>
         <v-card-title class="d-flex align-center justify-space-between pa-4 border-b">
@@ -996,79 +829,43 @@ async function save() {
         </v-card-title>
 
         <v-card-text class="pa-5">
-          <v-alert v-if="rewardError" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="rewardError = null">
+          <v-alert v-if="rewardError" type="error" variant="tonal" density="compact" class="mb-4" closable
+            @click:close="rewardError = null">
             {{ rewardError }}
           </v-alert>
 
           <div class="wp-form-grid">
-            <!-- Left column: REWARD -->
             <div>
               <div class="wizard-section-label">REWARD</div>
-              <v-autocomplete
-                v-model="rewardDraft.rewardType"
-                :items="[
-                  { value: 'discount', title: 'Discount' },
-                  { value: 'product', title: 'Free Product' },
-                  { value: 'free_shipping', title: 'Free Shipping' },
-                  ...(posOnly ? [{ value: 'points', title: 'Loyalty Points' }] : []),
-                ]"
-                label="Reward Type *"
-                :readonly="recordForm.readonly.value || !canManage"
-                variant="outlined"
-                density="comfortable"
-                hide-details="auto"
-                class="mb-4"
-              />
+              <v-autocomplete v-model="rewardDraft.rewardType" :items="[
+                { value: 'discount', title: 'Discount' },
+                { value: 'product', title: 'Free Product' },
+                { value: 'free_shipping', title: 'Free Shipping' },
+                ...(posOnly ? [{ value: 'points', title: 'Loyalty Points' }] : []),
+              ]" label="Reward Type *" :readonly="recordForm.readonly.value || !canManage" variant="outlined"
+                density="comfortable" hide-details="auto" class="mb-4" />
 
               <template v-if="rewardDraft.rewardType === 'discount'">
                 <div class="d-flex ga-2 align-start mb-2">
-                  <NumberField
-                    v-if="rewardDraft.discountMode === 'percent'"
-                    v-model="rewardDraft.discount"
-                    label="Discount *"
-                    :min="0"
-                    :max="100"
-                    suffix="%"
-                    :readonly="recordForm.readonly.value || !canManage"
-                    variant="outlined"
-                    density="comfortable"
-                    hide-details="auto"
-                    class="flex-grow-1"
-                  />
-                  <MoneyField
-                    v-else
-                    v-model="rewardDraft.discount"
-                    label="Discount *"
-                    :readonly="recordForm.readonly.value || !canManage"
-                    variant="outlined"
-                    density="comfortable"
-                    hide-details="auto"
-                    class="flex-grow-1"
-                  />
-                  <v-select
-                    v-model="rewardDraft.discountMode"
-                    :items="[
-                      { value: 'percent', title: '%' },
-                      { value: 'per_order', title: form.currencyCode || 'IDR' },
-                    ]"
-                    :readonly="recordForm.readonly.value || !canManage"
-                    variant="outlined"
-                    density="comfortable"
-                    hide-details
-                    style="max-width: 110px"
-                  />
+                  <NumberField v-if="rewardDraft.discountMode === 'percent'" v-model="rewardDraft.discount"
+                    label="Discount *" :min="0" :max="100" suffix="%"
+                    :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable"
+                    hide-details="auto" class="flex-grow-1" />
+                  <MoneyField v-else v-model="rewardDraft.discount" label="Discount *"
+                    :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable"
+                    hide-details="auto" class="flex-grow-1" />
+                  <v-select v-model="rewardDraft.discountMode" :items="[
+                    { value: 'percent', title: '%' },
+                    { value: 'per_order', title: form.currencyCode || 'IDR' },
+                  ]" :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable"
+                    hide-details style="max-width: 110px" />
                 </div>
 
                 <div class="inline-radio-row mb-3">
                   <span class="inline-radio-label">Apply On</span>
-                  <v-radio-group
-                    v-model="rewardDraft.discountApplicability"
-                    :readonly="recordForm.readonly.value || !canManage"
-                    inline
-                    density="compact"
-                    hide-details
-                    class="inline-radio-group"
-                  >
+                  <v-radio-group v-model="rewardDraft.discountApplicability"
+                    :readonly="recordForm.readonly.value || !canManage" inline density="compact" hide-details
+                    class="inline-radio-group">
                     <v-radio label="Order" value="order" color="primary" class="mr-2" />
                     <v-radio label="Cheapest Product" value="cheapest" color="primary" class="mr-2" />
                     <v-radio label="Specific Products" value="specific" color="primary" />
@@ -1077,85 +874,36 @@ async function save() {
               </template>
 
               <template v-else-if="rewardDraft.rewardType === 'points'">
-                <NumberField
-                  v-model="rewardDraft.discount"
-                  label="Points *"
-                  :min="0"
-                  :max="AMOUNT_MAX"
-                  :readonly="recordForm.readonly.value || !canManage"
-                  variant="outlined"
-                  density="comfortable"
-                  hide-details="auto"
-                  class="mb-3"
-                />
+                <NumberField v-model="rewardDraft.discount" label="Points *" :min="0" :max="AMOUNT_MAX"
+                  :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable"
+                  hide-details="auto" class="mb-3" />
               </template>
 
-              <v-text-field
-                v-model="rewardDraft.description"
-                label="Description on order"
-                :readonly="recordForm.readonly.value || !canManage"
-                variant="outlined"
-                density="comfortable"
-                hide-details="auto"
-                @update:model-value="descriptionDirty = true"
-              />
+              <v-text-field v-model="rewardDraft.description" label="Description on order"
+                :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable"
+                hide-details="auto" @update:model-value="descriptionDirty = true" />
             </div>
 
             <!-- Right column: DISCOUNT / AMONG / FREE SHIPPING -->
             <div v-if="rewardDraft.rewardType === 'discount'">
               <div class="wizard-section-label">DISCOUNT</div>
               <div class="d-flex flex-column ga-3">
-                <MoneyField
-                  v-model="rewardDraft.discountMaxAmount"
-                  label="Max Discount"
-                  hint="0 means no maximum cap"
-                  persistent-hint
-                  :readonly="recordForm.readonly.value || !canManage"
-                  variant="outlined"
-                  density="comfortable"
-                />
+                <MoneyField v-model="rewardDraft.discountMaxAmount" label="Max Discount" hint="0 means no maximum cap"
+                  persistent-hint :readonly="recordForm.readonly.value || !canManage" variant="outlined"
+                  density="comfortable" />
                 <template v-if="rewardDraft.discountApplicability !== 'order'">
-                  <v-autocomplete
-                    v-model="rewardDraft.discountProductIds"
-                    :items="productOptions"
-                    :loading="productSearchLoading"
-                    label="Discounted Products"
-                    placeholder="Select products"
-                    multiple
-                    chips
-                    closable-chips
-                    clearable
-                    :readonly="recordForm.readonly.value || !canManage"
-                    variant="outlined"
-                    density="comfortable"
-                    hide-details="auto"
-                    @update:search="searchProducts"
-                  />
-                  <v-autocomplete
-                    v-model="rewardDraft.discountProductCategoryIds"
-                    :items="categoryOptions"
-                    label="Discounted Prod. Categories"
-                    placeholder="Select categories"
-                    multiple
-                    chips
-                    closable-chips
-                    clearable
-                    :readonly="recordForm.readonly.value || !canManage"
-                    variant="outlined"
-                    density="comfortable"
-                    hide-details="auto"
-                  />
-                  <v-autocomplete
-                    v-model="rewardDraft.discountProductTagId"
-                    :items="tagOptions"
-                    label="Discounted Prod. Tag"
-                    placeholder="Any tag"
-                    clearable
-                    :readonly="recordForm.readonly.value || !canManage"
-                    variant="outlined"
-                    density="comfortable"
-                    hide-details="auto"
-                  />
+                  <v-autocomplete v-model="rewardDraft.discountProductIds" :items="productOptions"
+                    :loading="productSearchLoading" label="Discounted Products" placeholder="Select products" multiple
+                    chips closable-chips clearable :readonly="recordForm.readonly.value || !canManage"
+                    variant="outlined" density="comfortable" hide-details="auto" @update:search="searchProducts" />
+                  <v-autocomplete v-model="rewardDraft.discountProductCategoryIds" :items="categoryOptions"
+                    label="Discounted Prod. Categories" placeholder="Select categories" multiple chips closable-chips
+                    clearable :readonly="recordForm.readonly.value || !canManage" variant="outlined"
+                    density="comfortable" hide-details="auto" />
+                  <v-autocomplete v-model="rewardDraft.discountProductTagId" :items="tagOptions"
+                    label="Discounted Prod. Tag" placeholder="Any tag" clearable
+                    :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable"
+                    hide-details="auto" />
                 </template>
                 <v-alert v-else type="info" variant="tonal" density="compact">
                   Applies the discount across the entire order.
@@ -1166,79 +914,47 @@ async function save() {
             <div v-else-if="rewardDraft.rewardType === 'product'">
               <div class="wizard-section-label">AMONG</div>
               <div class="d-flex flex-column ga-3">
-                <NumberField
-                  v-model="rewardDraft.rewardProductQty"
-                  label="Quantity rewarded"
-                  integer
-                  :min="1"
-                  :max="LIMIT_MAX"
-                  :readonly="recordForm.readonly.value || !canManage"
-                  variant="outlined"
-                  density="comfortable"
-                  hide-details="auto"
-                />
-                <v-autocomplete
-                  v-model="rewardDraft.rewardProductId"
-                  :items="productOptions"
-                  :loading="productSearchLoading"
-                  label="Product"
-                  placeholder="Select product"
-                  clearable
-                  :readonly="recordForm.readonly.value || !canManage"
-                  variant="outlined"
-                  density="comfortable"
-                  hide-details="auto"
-                  @update:search="searchProducts"
-                />
-                <v-autocomplete
-                  v-model="rewardDraft.rewardProductTagId"
-                  :items="tagOptions"
-                  label="Product Tag"
-                  placeholder="Any tag"
-                  clearable
-                  :readonly="recordForm.readonly.value || !canManage"
-                  variant="outlined"
-                  density="comfortable"
-                  hide-details="auto"
-                />
+                <NumberField v-model="rewardDraft.rewardProductQty" label="Quantity rewarded" integer :min="1"
+                  :max="LIMIT_MAX" :readonly="recordForm.readonly.value || !canManage" variant="outlined"
+                  density="comfortable" hide-details="auto" />
+                <v-autocomplete v-model="rewardDraft.rewardProductId" :items="productOptions"
+                  :loading="productSearchLoading" label="Product" placeholder="Select product" clearable
+                  :readonly="recordForm.readonly.value || !canManage" variant="outlined" density="comfortable"
+                  hide-details="auto" @update:search="searchProducts" />
+                <v-autocomplete v-model="rewardDraft.rewardProductTagId" :items="tagOptions" label="Product Tag"
+                  placeholder="Any tag" clearable :readonly="recordForm.readonly.value || !canManage" variant="outlined"
+                  density="comfortable" hide-details="auto" />
               </div>
             </div>
 
             <div v-else-if="rewardDraft.rewardType === 'free_shipping'">
               <div class="wizard-section-label">FREE SHIPPING</div>
-              <MoneyField
-                v-model="rewardDraft.discountMaxAmount"
-                label="Max Discount"
-                hint="0 means no maximum cap"
-                persistent-hint
-                :readonly="recordForm.readonly.value || !canManage"
-                variant="outlined"
-                density="comfortable"
-              />
+              <MoneyField v-model="rewardDraft.discountMaxAmount" label="Max Discount" hint="0 means no maximum cap"
+                persistent-hint :readonly="recordForm.readonly.value || !canManage" variant="outlined"
+                density="comfortable" />
             </div>
           </div>
         </v-card-text>
 
         <v-card-actions class="px-5 py-3 border-t d-flex ga-2 justify-start">
           <template v-if="canManage && !recordForm.readonly.value">
-            <v-btn color="primary" variant="flat" class="text-none" @click="commitReward(false)">Save &amp; Close</v-btn>
+            <v-btn color="primary" variant="flat" class="text-none" @click="commitReward(false)">Save &amp;
+              Close</v-btn>
             <v-btn color="primary" variant="tonal" class="text-none" @click="commitReward(true)">Save &amp; New</v-btn>
             <v-btn color="secondary" variant="tonal" class="text-none" @click="rewardDialogOpen = false">Discard</v-btn>
           </template>
-          <v-btn v-else color="secondary" variant="tonal" class="text-none" @click="rewardDialogOpen = false">Close</v-btn>
+          <v-btn v-else color="secondary" variant="tonal" class="text-none"
+            @click="rewardDialogOpen = false">Close</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <RecordFormDialogs
-      v-model:discard-open="recordForm.discardOpen.value"
-      v-model:delete-open="recordForm.deleteOpen.value"
-      v-model:notice="recordForm.notice.value"
+    <RecordFormDialogs v-model:discard-open="recordForm.discardOpen.value"
+      v-model:delete-open="recordForm.deleteOpen.value" v-model:notice="recordForm.notice.value"
       :deleting="recordForm.deleting.value"
       :delete-message="`Delete the program &quot;${savedName}&quot;? A program used on orders cannot be deleted; deactivate it instead.`"
       @confirm-discard="recordForm.confirmDiscard"
-      @confirm-delete="recordForm.erase(() => salesApiService.deleteLoyaltyProgram(id!))"
-    />
+      @confirm-delete="recordForm.erase(() => salesApiService.deleteLoyaltyProgram(id!))" />
   </div>
 </template>
 

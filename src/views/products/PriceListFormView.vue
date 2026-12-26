@@ -119,7 +119,6 @@ const recordForm = useRecordForm(form, {
   save,
 });
 
-// Create / Edit Rule Modal (Odoo Create Pricelist Rules)
 const ruleDialogOpen = ref(false);
 const editingRuleKey = ref<number | null>(null);
 const ruleModalError = ref<string | null>(null);
@@ -732,7 +731,6 @@ const headerActions = computed<RecordAction[]>(() => {
       />
     </template>
 
-    <!-- Create / Edit Pricelist Rule Modal (Odoo 19 style) -->
     <v-dialog v-model="ruleDialogOpen" max-width="1000" persistent>
       <v-card>
         <v-card-title class="d-flex align-center justify-space-between pt-4 px-6">
@@ -823,7 +821,6 @@ const headerActions = computed<RecordAction[]>(() => {
               </div>
             </div>
 
-            <!-- Row 3: Price Type inline across full row -->
             <div class="wizard-full-row">
               <div class="inline-radio-row">
                 <span class="inline-radio-label">Price Type</span>

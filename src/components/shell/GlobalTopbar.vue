@@ -147,7 +147,6 @@ function openActivitiesPage() {
         </v-list>
       </v-menu>
 
-      <!-- Activities Quick Indicator & Menu -->
       <v-menu location="bottom end" :close-on-content-click="false">
         <template #activator="{ props }">
           <button

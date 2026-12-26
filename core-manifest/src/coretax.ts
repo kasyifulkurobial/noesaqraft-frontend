@@ -1,8 +1,5 @@
-// =============================================================
-// e-FAKTUR CORETAX (Phase 17.3)
 // Reference values of the DJP import format "Faktur Pajak Keluaran" (TaxInvoiceBulk XML, template v1.4,
 // converter v1.6). Nusa produces the file; the user uploads and signs it in Coretax.
-// =============================================================
 
 /**
  * Transaction codes Nusa can export. Codes 05–10 need facility stamps, special bases or supporting documents

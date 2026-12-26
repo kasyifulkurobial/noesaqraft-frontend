@@ -1,4 +1,4 @@
-/** Landed costs (Phase 18.10, Odoo 19 stock_landed_costs). */
+/** Landed costs (Odoo 19 stock_landed_costs). */
 
 export type LandedCostStatus = 'DRAFT' | 'POSTED' | 'CANCELLED';
 

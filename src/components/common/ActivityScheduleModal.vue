@@ -151,7 +151,6 @@ onMounted(() => {
         </v-alert>
 
         <v-row dense>
-          <!-- Activity Type -->
           <v-col cols="12">
             <label class="field-label">Activity Type *</label>
             <v-select
@@ -178,7 +177,6 @@ onMounted(() => {
             </v-select>
           </v-col>
 
-          <!-- Summary -->
           <v-col cols="12">
             <label class="field-label">Summary *</label>
             <v-text-field
@@ -190,7 +188,6 @@ onMounted(() => {
             />
           </v-col>
 
-          <!-- Due Date & Assigned User -->
           <v-col cols="12" sm="6">
             <label class="field-label">Due Date *</label>
             <v-text-field
@@ -216,7 +213,6 @@ onMounted(() => {
             />
           </v-col>
 
-          <!-- Detailed Instructions / Notes -->
           <v-col cols="12">
             <label class="field-label">Notes & Instructions</label>
             <v-textarea

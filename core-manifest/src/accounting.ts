@@ -1,7 +1,3 @@
-// =============================================================
-// ACCOUNTING MODULE CONTRACTS (Phase 12)
-// Amounts are decimal strings (IDR, 2 decimals). Balances are always derived from posted journal lines.
-// =============================================================
 import type { FinancialAccountType, FinancialJournalType, JournalEntryDto } from './invoicing.js';
 
 export type ReportGroup =
@@ -1256,9 +1252,6 @@ export interface PurchaseOrderMatchDto {
   lines: Array<{ purchaseOrderLineId: string; productName: string; ordered: string; received: string | null; billed: string }>;
 }
 
-// -------------------------------------------------------------
-// CASH FLOW STATEMENT (Phase 18.9, Odoo 19 account_reports, direct method)
-// -------------------------------------------------------------
 export type CashFlowSectionKey = 'operating' | 'investing' | 'financing' | 'unclassified';
 
 export type CashFlowLineKey =
@@ -1389,10 +1382,7 @@ export interface AutoMatchResult {
   /** No journal item fits the line */
   notFound: number;
 }
-
-// ---------------------------------------------------------------
 // Invoicing reporting: tax report, invoice analysis, executive summary
-// ---------------------------------------------------------------
 
 export interface TaxReportRowDto {
   key: string;

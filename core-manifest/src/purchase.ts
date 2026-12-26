@@ -1,7 +1,7 @@
 import type { TaxedDocumentFields, TaxedLineFields } from './tax-calc.js';
 export type PurchaseOrderStatus = 'DRAFT' | 'RFQ_SENT' | 'TO_APPROVE' | 'CONFIRMED' | 'CANCELLED';
 
-/** Tax fields (Phase 17.2) via TaxedLineFields. */
+/** Tax fields via TaxedLineFields. */
 export interface PurchaseOrderLineDto extends TaxedLineFields {
   analyticDistribution?: Record<string, number> | null;
   id: string;
@@ -104,11 +104,11 @@ export interface CreatePurchaseOrderLinePayload {
   unitPrice: number;
   discountPercent?: number;
   leadTimeDays?: number;
-  /** PPN code (Phase 17.2); null = no tax */
+  /** PPN code; null = no tax */
   taxCodeId?: string | null;
-  /** PPh Withholding code (Phase 18.4a); null = no withholding */
+  /** PPh Withholding code; null = no withholding */
   withholdingTaxCodeId?: string | null;
-  /** Analytic distribution (Phase 18.8) */
+  /** Analytic distribution */
   analyticDistribution?: Record<string, number> | null;
 }
 
@@ -192,9 +192,6 @@ export interface CancelPurchaseOrderPayload {
   reason: string;
 }
 
-// -------------------------------------------------------------
-// VENDOR PRICE LIST
-// -------------------------------------------------------------
 export interface VendorProductPriceDto {
   id: string;
   companyId: string;
@@ -240,9 +237,6 @@ export interface UpdateVendorProductPricePayload {
   isActive?: boolean;
 }
 
-// -------------------------------------------------------------
-// RFQ ALTERNATIVES & PRICE COMPARISON
-// -------------------------------------------------------------
 export interface CreateAlternativeRfqPayload {
   sourceRfqId: string;
   targetVendorId: string;
@@ -291,9 +285,6 @@ export interface PurchaseOverviewKpiDto {
   recentOrders: PurchaseOrderListItemDto[];
 }
 
-// -------------------------------------------------------------
-// FUTURE INTEGRATION CONTRACTS (INVENTORY & INVOICING)
-// -------------------------------------------------------------
 export interface FutureGoodsReceiptContract {
   purchaseOrderId: string;
   companyId: string;

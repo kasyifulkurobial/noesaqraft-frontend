@@ -28,7 +28,7 @@ const filters = reactive<CrmReportFilterState>({ dateFrom: null, dateTo: null, t
 const measure = ref<PipelineMeasure>('expectedRevenue');
 const isRecordMode = computed(() => mode.value === 'kanban' || mode.value === 'list');
 
-// ----- records (kanban, list): every active opportunity, paged in blocks of 100
+// records (kanban, list): every active opportunity, paged in blocks of 100
 const PAGE_SIZE = 100;
 const MAX_PAGES = 10;
 const records = useRequest(async () => {
@@ -98,7 +98,7 @@ const listColumns: DataTableColumn[] = [
   { key: 'priority', label: 'Priority', width: '100px' },
 ];
 
-// ----- graph / pivot (analysis endpoint)
+// graph / pivot (analysis endpoint)
 const analysis = useRequest(crmApiService.getReportAnalysis);
 function loadAnalysis() {
   return analysis.run({
@@ -152,7 +152,6 @@ watch([() => filters.dateFrom, () => filters.dateTo], () => {
       Showing the first {{ MAX_PAGES * PAGE_SIZE }} open opportunities. Narrow the filters to see the rest.
     </p>
 
-    <!-- Kanban: one column per closing month -->
     <template v-if="mode === 'kanban'">
       <LoadingState v-if="records.loading.value && !records.data.value" :rows="4" :columns="4" />
       <EmptyState v-else-if="items.length === 0" icon="mdi-calendar-month-outline" title="No open opportunities" description="No open opportunities match the current filters." />
@@ -174,7 +173,6 @@ watch([() => filters.dateFrom, () => filters.dateTo], () => {
       </KanbanBoard>
     </template>
 
-    <!-- List -->
     <DataTable
       v-else-if="mode === 'list'"
       :columns="listColumns"
@@ -202,7 +200,6 @@ watch([() => filters.dateFrom, () => filters.dateTo], () => {
       <template #cell:priority="{ item }"><ErpStatusChip :status="item.priority" /></template>
     </DataTable>
 
-    <!-- Graph and pivot -->
     <section v-else class="wp-card report-card" :aria-busy="analysis.loading.value">
       <h2 class="wp-section-title">{{ mode === 'pivot' ? `${measureTitle} by month and stage` : chartLabel }}</h2>
       <p v-if="analysis.error.value" class="wp-negative" role="alert">{{ analysis.error.value }}</p>

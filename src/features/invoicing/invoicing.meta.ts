@@ -1,9 +1,12 @@
 import type {
+  AutoPostMode,
+  BatchPaymentState,
   EfakturState,
   InvoiceDocumentType,
   InvoicePaymentState,
   InvoiceStatus,
   PaymentMethod,
+  PaymentState,
   WithholdingCertificateStatus,
   WithholdingTaxType,
 } from '@nusa-erp/core-manifest';
@@ -12,7 +15,7 @@ export const DOCUMENT_META: Record<InvoiceDocumentType, { label: string; plural:
   CUSTOMER_INVOICE: { label: 'Customer invoice', plural: 'Customer Invoices', listPath: '/invoicing/customer-invoices', side: 'CUSTOMER', icon: 'mdi-receipt-text-outline' },
   CUSTOMER_CREDIT_NOTE: { label: 'Customer credit note', plural: 'Credit Notes', listPath: '/invoicing/credit-notes', side: 'CUSTOMER', icon: 'mdi-file-undo-outline' },
   VENDOR_BILL: { label: 'Vendor bill', plural: 'Vendor Bills', listPath: '/invoicing/vendor-bills', side: 'VENDOR', icon: 'mdi-file-document-arrow-right-outline' },
-  VENDOR_CREDIT_NOTE: { label: 'Vendor credit note', plural: 'Credit Notes', listPath: '/invoicing/credit-notes', side: 'VENDOR', icon: 'mdi-file-undo-outline' },
+  VENDOR_CREDIT_NOTE: { label: 'Vendor refund', plural: 'Vendor Refunds', listPath: '/invoicing/vendor-refunds', side: 'VENDOR', icon: 'mdi-file-undo-outline' },
 };
 
 /** Tab and breadcrumb title of an invoice: its number, or what it is while still a draft (Odoo: "Draft Invoice"). */
@@ -31,7 +34,30 @@ export const PAYMENT_STATE_META: Record<InvoicePaymentState, { label: string; co
   PAID: { label: 'Paid', color: 'var(--erp-status-success)', bg: 'var(--erp-status-success-bg)' },
 };
 
-/** e-Faktur Coretax state of a posted customer invoice with PPN (Phase 17.3) */
+/** Where the money of a payment is */
+export const PAYMENT_TONE: Record<PaymentState, { label: string; color: string; bg: string }> = {
+  DRAFT: { label: 'Draft', color: 'var(--erp-text-secondary)', bg: 'var(--erp-disabled-bg)' },
+  IN_PROCESS: { label: 'In process', color: 'var(--erp-status-warning)', bg: 'var(--erp-status-warning-bg)' },
+  PAID: { label: 'Paid', color: 'var(--erp-status-success)', bg: 'var(--erp-status-success-bg)' },
+  CANCELLED: { label: 'Cancelled', color: 'var(--erp-status-error)', bg: 'var(--erp-status-error-bg)' },
+  REJECTED: { label: 'Rejected', color: 'var(--erp-status-error)', bg: 'var(--erp-status-error-bg)' },
+};
+
+export const BATCH_TONE: Record<BatchPaymentState, { label: string; color: string; bg: string }> = {
+  NEW: { label: 'New', color: 'var(--erp-text-secondary)', bg: 'var(--erp-disabled-bg)' },
+  SENT: { label: 'Sent', color: 'var(--erp-status-warning)', bg: 'var(--erp-status-warning-bg)' },
+  RECONCILED: { label: 'Reconciled', color: 'var(--erp-status-success)', bg: 'var(--erp-status-success-bg)' },
+};
+
+export const AUTO_POST_OPTIONS: ReadonlyArray<{ value: AutoPostMode; title: string }> = [
+  { value: 'no', title: 'By hand' },
+  { value: 'at_date', title: 'On the accounting date' },
+  { value: 'monthly', title: 'Every month' },
+  { value: 'quarterly', title: 'Every quarter' },
+  { value: 'yearly', title: 'Every year' },
+];
+
+/** e-Faktur Coretax state of a posted customer invoice with PPN */
 export const EFAKTUR_STATE_META: Record<EfakturState, { label: string; color: string; bg: string }> = {
   BLOCKED: { label: 'Needs fixing', color: 'var(--erp-status-error)', bg: 'var(--erp-status-error-bg)' },
   READY: { label: 'Ready to export', color: 'var(--erp-status-info)', bg: 'var(--erp-status-info-bg)' },

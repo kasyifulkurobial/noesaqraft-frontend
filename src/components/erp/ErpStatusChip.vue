@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 
 /**
- * Document/record status chip shared by the Phase 5–9 modules (Phase 10+ pages pass their own tone to ToneChip,
+ * Document/record status chip shared by the older modules (newer pages pass their own tone to ToneChip,
  * which renders identically). Always shows a text label, so status never depends on colour alone.
  */
 const props = withDefaults(defineProps<{ status: string; label?: string; size?: 'small' | 'default' }>(), { label: undefined, size: 'small' });

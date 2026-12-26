@@ -282,7 +282,6 @@ watch(() => [props.productId, props.templateId], loadRules);
               </div>
             </td>
           </tr>
-          <!-- Odoo-style Add a price inside table body -->
           <tr v-if="canManage" class="add-price-row">
             <td :colspan="6" class="text-left py-2">
               <v-btn
@@ -300,7 +299,6 @@ watch(() => [props.productId, props.templateId], loadRules);
       </v-table>
     </div>
 
-    <!-- Odoo 19 Create Pricelist Rules Wizard -->
     <v-dialog v-model="modalOpen" max-width="1000" persistent>
       <v-card>
         <v-card-title class="d-flex align-center justify-space-between pt-4 px-6">
@@ -356,7 +354,6 @@ watch(() => [props.productId, props.templateId], loadRules);
               </div>
             </div>
 
-            <!-- Row 3: Only Price Type -->
             <div class="wizard-full-row">
               <div class="inline-radio-row">
                 <span class="inline-radio-label">Price Type</span>

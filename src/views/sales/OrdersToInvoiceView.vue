@@ -48,7 +48,6 @@ const totalPages = ref(1);
 const totalRecords = ref(0);
 const pageSize = ref(20);
 
-// Multi-selection state
 const selectedIds = ref<string[]>([]);
 const batchInvoiceDialogOpen = ref(false);
 const batchCreating = ref(false);
@@ -239,7 +238,6 @@ onMounted(loadData);
       </ul>
     </v-alert>
 
-    <!-- Batch Selection Bar -->
     <v-card
       v-if="selectedIds.length > 0"
       variant="flat"
@@ -375,7 +373,6 @@ onMounted(loadData);
       </template>
     </DataTable>
 
-    <!-- Batch Invoice Confirmation Dialog -->
     <v-dialog v-model="batchInvoiceDialogOpen" max-width="520" persistent>
       <v-card rounded="lg" class="pa-4">
         <v-card-title class="pa-0 mb-2 font-weight-bold d-flex align-center gap-2">

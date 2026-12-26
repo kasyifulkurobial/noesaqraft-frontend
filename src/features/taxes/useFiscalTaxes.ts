@@ -10,10 +10,13 @@ interface TaxedLine {
   taxCodeId?: string | null;
 }
 
-/** The partner's fiscal position (Odoo): which taxes replace the product defaults on a document or POS cart. */
-export function useFiscalTaxes(partnerId: Ref<string | null | undefined>) {
+/**
+ * The partner's fiscal position (Odoo): which taxes replace the product defaults on a document or POS cart.
+ * `positionId`: a position chosen on the document itself, used instead of the partner's.
+ */
+export function useFiscalTaxes(partnerId: Ref<string | null | undefined>, positionId?: Ref<string | null>) {
   const fiscal = ref<FiscalMapDto>(NONE);
-  const load = (id: string | null | undefined) => (id ? taxesApi.fiscalMap(id).catch(() => NONE) : Promise.resolve(NONE));
+  const load = (id: string | null | undefined) => (id ? taxesApi.fiscalMap(id, positionId?.value).catch(() => NONE) : Promise.resolve(NONE));
 
   watch(
     partnerId,

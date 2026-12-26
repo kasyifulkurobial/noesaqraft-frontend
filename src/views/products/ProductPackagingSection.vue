@@ -25,7 +25,6 @@ const hasPurchase = computed(() => registry.isModuleInstalled('purchase'));
 const loading = ref(false);
 const error = ref<string | null>(null);
 
-// Create / Edit Modal
 const isModalOpen = ref(false);
 const isEditing = ref(false);
 const editingId = ref<string | null>(null);
@@ -41,7 +40,6 @@ const form = ref({
   sequence: 0,
 });
 
-// Delete Confirm
 const isDeleteOpen = ref(false);
 const deletingPackaging = ref<ProductPackagingDto | null>(null);
 const deleteLoading = ref(false);

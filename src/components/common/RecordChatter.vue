@@ -28,20 +28,17 @@ const feed = ref<DocumentChatterFeedDto>({
   mailLogs: [],
 });
 
-// Composer state
 const composerOpen = ref(false);
 const composerMode = ref<'NOTE' | 'MESSAGE'>('NOTE');
 const composerText = ref('');
 const sendingMessage = ref(false);
 
-// Activity modal state
 const scheduleModalOpen = ref(false);
 const initialTypeId = ref<string | null>(null);
 
 const markDoneModalOpen = ref(false);
 const selectedActivity = ref<RecordActivityDto | null>(null);
 
-// File upload state
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const uploadingFile = ref(false);
 const errorMessage = ref('');
@@ -79,7 +76,6 @@ interface TimelineItem {
 const timelineItems = computed<TimelineItem[]>(() => {
   const items: TimelineItem[] = [];
 
-  // 1. Chatter messages
   for (const m of feed.value.messages) {
     items.push({
       id: `msg-${m.id}`,
@@ -99,7 +95,6 @@ const timelineItems = computed<TimelineItem[]>(() => {
     });
   }
 
-  // 2. Outbound mail logs
   for (const ml of feed.value.mailLogs) {
     items.push({
       id: `mail-${ml.id}`,
@@ -198,7 +193,6 @@ async function handleCancelActivity(activity: RecordActivityDto) {
   }
 }
 
-// File Upload Handlers
 function triggerFileUpload() {
   fileInputRef.value?.click();
 }
@@ -306,7 +300,6 @@ onMounted(() => {
 
 <template>
   <div class="record-chatter-container">
-    <!-- TOP COLLABORATION ACTION BAR -->
     <div class="chatter-topbar">
       <div class="topbar-actions">
         <button
@@ -339,7 +332,6 @@ onMounted(() => {
         </button>
       </div>
 
-      <!-- Activity Urgency Counters -->
       <div v-if="plannedActivities.length > 0" class="activity-urgency-badges">
         <span v-if="overdueCount > 0" class="urgency-badge overdue" title="Overdue activities">
           <v-icon icon="mdi-alert-circle" size="14" class="mr-1" />
@@ -356,7 +348,6 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- INLINE COMPOSER -->
     <transition name="expand">
       <div v-if="composerOpen" class="chatter-composer" :class="{ 'mode-note': composerMode === 'NOTE' }">
         <div class="composer-header">
@@ -407,7 +398,6 @@ onMounted(() => {
       </div>
     </transition>
 
-    <!-- PLANNED ACTIVITIES STRIP -->
     <div v-if="plannedActivities.length > 0" class="planned-activities-strip">
       <div class="strip-header">
         <v-icon icon="mdi-calendar-clock" size="16" class="mr-1" color="#0F4F9C" />
@@ -472,7 +462,6 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- TABS: TIMELINE & ATTACHMENTS -->
     <div class="chatter-tabs-nav">
       <button
         type="button"
@@ -509,7 +498,6 @@ onMounted(() => {
       </button>
     </div>
 
-    <!-- Hidden file input -->
     <input
       ref="fileInputRef"
       type="file"
@@ -517,7 +505,6 @@ onMounted(() => {
       @change="onFileSelected"
     />
 
-    <!-- TAB 1: TIMELINE FEED -->
     <div v-if="activeTab === 'timeline'" class="timeline-feed">
       <div v-if="loading && timelineItems.length === 0" class="py-6 text-center text-caption text-medium-emphasis">
         <v-progress-circular indeterminate size="24" width="2" color="primary" class="mr-2" />
@@ -537,14 +524,12 @@ onMounted(() => {
           class="timeline-item"
           :class="`type-${item.type.toLowerCase()}`"
         >
-          <!-- Left Avatar / Icon -->
           <div class="item-avatar-box">
             <div class="item-avatar" :class="`avatar-${item.type.toLowerCase()}`">
               {{ item.authorInitials }}
             </div>
           </div>
 
-          <!-- Content Box -->
           <div class="item-content-card">
             <div class="item-header-row">
               <span class="item-author">{{ item.authorName }}</span>
@@ -555,12 +540,10 @@ onMounted(() => {
               <span class="item-time">{{ formatDate(item.timestamp) }}</span>
             </div>
 
-            <!-- Body text -->
             <div v-if="item.body" class="item-body">
               {{ item.body }}
             </div>
 
-            <!-- Tracking Changes Pill Row -->
             <div v-if="item.trackingData && Array.isArray(item.trackingData) && item.trackingData.length > 0" class="tracking-diff-list">
               <div v-for="(diff, idx) in item.trackingData" :key="idx" class="tracking-diff-pill">
                 <span class="field-name">{{ diff.label || diff.field }}:</span>
@@ -570,7 +553,6 @@ onMounted(() => {
               </div>
             </div>
 
-            <!-- Mail Attachment Pill -->
             <div v-if="item.hasAttachment && item.attachmentName" class="mail-attachment-chip">
               <v-icon icon="mdi-paperclip" size="14" class="mr-1" />
               <span>{{ item.attachmentName }}</span>
@@ -580,7 +562,6 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- TAB 2: ATTACHMENTS VIEW -->
     <div v-else-if="activeTab === 'attachments'" class="attachments-panel">
       <div v-if="feed.attachments.length === 0" class="empty-attachments">
         <v-icon icon="mdi-paperclip" size="36" color="#A0AEC0" class="mb-2" />
@@ -630,7 +611,6 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- Modals -->
     <ActivityScheduleModal
       v-model="scheduleModalOpen"
       :document-type="documentType"
@@ -658,7 +638,6 @@ onMounted(() => {
   padding: 20px;
 }
 
-/* TOPBAR */
 .chatter-topbar {
   display: flex;
   align-items: center;
@@ -707,7 +686,6 @@ onMounted(() => {
   color: #92400E;
 }
 
-/* Urgency Badges */
 .activity-urgency-badges {
   display: flex;
   align-items: center;
@@ -738,7 +716,6 @@ onMounted(() => {
   color: #0F4F9C;
 }
 
-/* COMPOSER */
 .chatter-composer {
   border: 1px solid var(--erp-border-control);
   border-radius: var(--erp-radius-md, 8px);
@@ -816,7 +793,6 @@ onMounted(() => {
   border-radius: 6px;
 }
 
-/* PLANNED ACTIVITIES STRIP */
 .planned-activities-strip {
   background-color: #F8FAFC;
   border: 1px solid #E2E8F0;
@@ -938,7 +914,6 @@ onMounted(() => {
   border-radius: 4px;
 }
 
-/* TABS NAV */
 .chatter-tabs-nav {
   display: flex;
   align-items: center;
@@ -993,7 +968,6 @@ onMounted(() => {
   background-color: #EBF3EE;
 }
 
-/* TIMELINE FEED */
 .timeline-feed {
   padding-top: 8px;
 }
@@ -1128,7 +1102,6 @@ onMounted(() => {
   line-height: 1.5;
 }
 
-/* Tracking diff pill */
 .tracking-diff-list {
   display: flex;
   flex-wrap: wrap;
@@ -1174,7 +1147,6 @@ onMounted(() => {
   color: #1E40AF;
 }
 
-/* ATTACHMENTS GRID */
 .attachments-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

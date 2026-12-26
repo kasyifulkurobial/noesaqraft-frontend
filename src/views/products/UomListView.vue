@@ -26,7 +26,6 @@ const limit = ref(20);
 const selected = ref<string[]>([]);
 const bulk = useListBulkActions();
 
-// New UoM Category dialog
 const isNewCategoryOpen = ref(false);
 const newCategoryName = ref('');
 const newCategoryError = ref<string | null>(null);
@@ -136,7 +135,6 @@ async function bulkDelete() {
   selected.value = [];
 }
 
-// Conversion check
 const calcCategoryId = ref('');
 const calcFromUomId = ref('');
 const calcToUomId = ref('');

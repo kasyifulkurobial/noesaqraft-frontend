@@ -1,5 +1,5 @@
 /**
- * Phase 15 — self-hosted licensing contracts shared by the API, the web client and the issuer CLI.
+ * Self-hosted licensing contracts shared by the API, the web client and the issuer CLI.
  * The API is the only place a license is verified; the web client only reads the resolved DTOs below.
  */
 
@@ -182,10 +182,6 @@ export function canonicalJson(value: unknown): string {
   }
   return JSON.stringify(value);
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
-// API DTOs
-// ---------------------------------------------------------------------------------------------------------------------
 
 /** Safe for every authenticated user: drives menus and locked states, never authorization. */
 export interface LicenseEntitlementsDto {

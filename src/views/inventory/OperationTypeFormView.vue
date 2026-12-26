@@ -31,7 +31,6 @@ const existing = ref<OperationTypeConfigDto | null>(null);
 const warehouses = ref<WarehouseDto[]>([]);
 const allLocations = ref<StockLocationDto[]>([]);
 
-// Form fields
 const name = ref('');
 const type = ref<StockOperationType>('RECEIPT');
 const warehouseId = ref<string | null>(null);

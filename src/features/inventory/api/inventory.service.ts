@@ -198,7 +198,7 @@ export const inventoryApi = {
   createReturn: (id: string, payload: CreateReturnOperationPayload) =>
     apiClient.post<StockOperationDetailDto>(`/inventory/operations/${id}/return`, payload),
 
-  // Lots & Serial Numbers (Phase 18.5a)
+  // Lots & Serial Numbers
   getLots: (params: LotQuery = {}) =>
     apiClient.get<PaginatedResult<LotSerialDto>>(`/inventory/lots${qs({ ...params })}`),
   getLot: (id: string) => apiClient.get<LotSerialDto>(`/inventory/lots/${id}`),
@@ -208,7 +208,7 @@ export const inventoryApi = {
   getLotTraceability: (id: string) =>
     apiClient.get<LotTraceabilityReportDto>(`/inventory/lots/${id}/traceability`),
 
-  // Reordering Rules & Replenishment (Phase 18.5b)
+  // Reordering Rules & Replenishment
   getReorderingRules: (params: ReorderingRuleQuery = {}) =>
     apiClient.get<PaginatedResult<ReorderingRuleDto>>(`/inventory/reordering-rules${qs({ ...params })}`),
   getReorderingRule: (id: string) => apiClient.get<ReorderingRuleDto>(`/inventory/reordering-rules/${id}`),
@@ -243,7 +243,7 @@ export const inventoryApi = {
   getRevaluations: (params: { search?: string; productId?: string; page?: number; limit?: number } = {}) =>
     apiClient.get<PaginatedResult<StockRevaluationDto>>(`/inventory/valuation/revaluations${qs({ ...params })}`),
 
-  // Scrap Orders (Phase 18.5c)
+  // Scrap Orders
   getScraps: (params: QueryScrapOrdersPayload = {}) =>
     apiClient.get<PaginatedResult<ScrapOrderDto>>(`/inventory/scraps${qs({ ...params })}`),
   getScrap: (id: string) => apiClient.get<ScrapOrderDto>(`/inventory/scraps/${id}`),

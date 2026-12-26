@@ -42,7 +42,6 @@ const order = computed(() => salesStore.currentOrder);
 // Named after the document, as in Odoo; the store may still hold the previously opened record while this one loads
 useRecordTitle(() => (order.value?.id === orderId.value ? order.value.documentNumber : undefined));
 
-// Active Tab
 const activeTab = ref<'lines' | 'other' | 'notes'>('lines');
 
 // Delivery Smart Button (inert when Inventory is not installed)
@@ -78,14 +77,12 @@ const smartButtons = computed<SmartButtonItem[]>(() => {
   return items;
 });
 
-// Dialogs
 const isConfirmDialogOpen = ref(false);
 const isCancelModalOpen = ref(false);
 const isEmailDialogOpen = ref(false);
 const isWhatsAppDialogOpen = ref(false);
 const isSetToQuotationDialogOpen = ref(false);
 
-// Outbound Email state
 const emailRecipient = ref('');
 const emailRecipientName = ref('');
 const emailSubject = ref('');
@@ -94,17 +91,14 @@ const emailAttachPdf = ref(true);
 const isSendingEmail = ref(false);
 const emailError = ref<string | null>(null);
 
-// WhatsApp state
 const waRecipientPhone = ref('');
 const waMessage = ref('');
 const waError = ref<string | null>(null);
 const isLoadingWhatsApp = ref(false);
 const isCopiedWhatsApp = ref(false);
 
-// Set to quotation state
 const isSettingToQuotation = ref(false);
 
-// Permissions
 const canUpdate = computed(() => authStore.hasPermission('sales.update'));
 const canConfirm = computed(() => authStore.hasPermission('sales.confirm'));
 const canCancel = computed(() => authStore.hasPermission('sales.cancel'));
@@ -409,8 +403,6 @@ async function executeSetToQuotation() {
   }
 }
 
-
-// Subscription Actions (Phase 18.6)
 const subConfirm = useConfirmAction();
 const isSubCloseDialogOpen = ref(false);
 const subCloseReasonId = ref('');
@@ -554,7 +546,6 @@ const actions = computed<RecordAction[]>(() => {
     list.push({ id: 'email', label: 'Send', icon: 'mdi-email-outline', primary: o.status === 'DRAFT', onClick: openSendEmailDialog });
   }
 
-  // WhatsApp Share (Phase 18.2)
   if (o.status !== 'CANCELLED') {
     list.push({
       id: 'whatsapp',
@@ -645,8 +636,6 @@ const actions = computed<RecordAction[]>(() => {
       <v-alert v-if="subConfirm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="subConfirm.clearError">{{ subConfirm.error.value }}</v-alert>
       <v-alert v-if="stock.error.value" type="warning" variant="tonal" density="compact" class="mb-4">{{ stock.error.value }}</v-alert>
 
-
-      <!-- Subscription Banner (Phase 18.6) -->
       <div v-if="order.isSubscription" class="subscription-banner mb-4">
         <div class="sub-banner-left">
           <v-icon icon="mdi-autorenew" color="primary" class="mr-3" size="28" />
@@ -731,7 +720,6 @@ const actions = computed<RecordAction[]>(() => {
         </div>
       </div>
       <div class="wp-card">
-        <!-- Top Facts Section -->
         <section class="wp-doc-section" aria-label="Document information">
           <dl class="wp-facts">
             <div>
@@ -792,7 +780,6 @@ const actions = computed<RecordAction[]>(() => {
           </dl>
         </section>
 
-        <!-- Tab Navigation -->
         <div class="px-4 pt-2">
           <v-tabs v-model="activeTab" density="compact" color="primary">
             <v-tab value="lines" prepend-icon="mdi-format-list-bulleted">
@@ -810,7 +797,6 @@ const actions = computed<RecordAction[]>(() => {
         <v-divider />
 
         <v-window v-model="activeTab">
-          <!-- Tab 1: Order Lines -->
           <v-window-item value="lines">
             <section id="so-lines" class="wp-doc-section" aria-label="Order lines">
               <div v-if="canUsePromotions" class="promo-bar">
@@ -861,10 +847,8 @@ const actions = computed<RecordAction[]>(() => {
             </section>
           </v-window-item>
 
-          <!-- Tab 2: Other Info -->
           <v-window-item value="other">
             <div class="pa-4">
-              <!-- Sales Information -->
               <section class="wp-doc-section mb-6">
                 <h2 class="wp-doc-section-title">Sales Information</h2>
                 <dl class="wp-facts">
@@ -899,7 +883,6 @@ const actions = computed<RecordAction[]>(() => {
                 </dl>
               </section>
 
-              <!-- Invoicing & Delivery -->
               <section class="wp-doc-section mb-6">
                 <h2 class="wp-doc-section-title">Invoicing & Delivery</h2>
                 <dl class="wp-facts">
@@ -930,7 +913,6 @@ const actions = computed<RecordAction[]>(() => {
                 </dl>
               </section>
 
-              <!-- Tracking & UTM -->
               <section class="wp-doc-section">
                 <h2 class="wp-doc-section-title">Tracking & UTM</h2>
                 <dl class="wp-facts">
@@ -955,7 +937,6 @@ const actions = computed<RecordAction[]>(() => {
             </div>
           </v-window-item>
 
-          <!-- Tab 3: Notes & Terms -->
           <v-window-item value="notes">
             <section class="wp-doc-section" aria-labelledby="so-notes">
               <h2 id="so-notes" class="wp-doc-section-title">Notes and terms</h2>
@@ -975,7 +956,6 @@ const actions = computed<RecordAction[]>(() => {
 
       </div>
 
-      <!-- Universal Collaboration: Activities & Chatter -->
       <RecordChatter
         document-type="SALES_ORDER"
         :document-id="order.id"
@@ -1010,7 +990,6 @@ const actions = computed<RecordAction[]>(() => {
         @confirm="executeCancelOrder"
       />
 
-      <!-- Send by Email Dialog -->
       <v-dialog v-model="isEmailDialogOpen" max-width="640">
         <v-card class="pa-4">
           <v-card-title class="d-flex align-center gap-2">
@@ -1104,7 +1083,6 @@ const actions = computed<RecordAction[]>(() => {
         </v-card>
       </v-dialog>
 
-      <!-- WhatsApp Share Dialog -->
       <v-dialog v-model="isWhatsAppDialogOpen" max-width="580">
         <v-card class="pa-4">
           <v-card-title class="d-flex align-center gap-2">
@@ -1180,7 +1158,6 @@ const actions = computed<RecordAction[]>(() => {
 
       <PromotionsDialog v-if="canUsePromotions" v-model="isPromotionsOpen" :order-id="order.id" :document-number="order.documentNumber" @applied="takeServerOrder" />
 
-      <!-- Set to Quotation Confirm Dialog -->
       <ConfirmDialog
         v-model="isSetToQuotationDialogOpen"
         title="Revert to Quotation?"
@@ -1193,7 +1170,6 @@ const actions = computed<RecordAction[]>(() => {
       />
     </template>
 
-    <!-- Subscription Dialogs -->
     <v-dialog v-model="isSubCloseDialogOpen" max-width="480px" :persistent="isClosingSub">
       <v-card class="close-dialog-card">
         <v-card-title class="dialog-title">Close Subscription (Churn)</v-card-title>
@@ -1371,7 +1347,6 @@ const actions = computed<RecordAction[]>(() => {
   justify-content: space-between;
 }
 
-/* Subscription Banner (Phase 18.6) */
 .subscription-banner {
   display: flex;
   justify-content: space-between;

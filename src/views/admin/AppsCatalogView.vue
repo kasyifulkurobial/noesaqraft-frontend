@@ -12,11 +12,9 @@ const registry = useModuleRegistryStore();
 const authStore = useAuthStore();
 const licenseStore = useLicenseStore();
 
-// Local state
 const searchQuery = ref('');
 const selectedFilter = ref<'all' | 'community' | 'enterprise' | 'installed'>('all');
 
-// Dialog states
 const isPlanDialogOpen = ref(false);
 const isDisableDialogOpen = ref(false);
 const selectedModule = ref<ModuleCatalogItem | null>(null);
@@ -24,7 +22,6 @@ const currentPlan = ref<ModuleInstallationPlan | null>(null);
 const isActionLoading = ref(false);
 const dialogErrorMessage = ref<string | null>(null);
 
-// Notification feedback
 const snackbar = ref({
   show: false,
   message: '',
@@ -40,18 +37,16 @@ onMounted(async () => {
   ]);
 });
 
-// Effective edition from the verified license (Phase 15)
+// Effective edition from the verified license
 const tenantEdition = computed(() => licenseStore.edition);
 
 /** The server decides entitlement per module; an installed module keeps its data when it is locked. */
 const isLocked = (item: ModuleCatalogItem) => item.isEntitled === false;
 
-// Can manage modules check
 const canManage = computed(() => {
   return authStore.isSystemAdmin;
 });
 
-// Filtered module list
 const filteredModules = computed(() => {
   const query = searchQuery.value.trim().toLowerCase();
   let list = registry.catalog.filter((m) => m.isApplication !== false);
@@ -77,7 +72,6 @@ const filteredModules = computed(() => {
   return list;
 });
 
-// Open Install Plan Dialog
 async function handleInstallClick(module: ModuleCatalogItem) {
   selectedModule.value = module;
   dialogErrorMessage.value = null;
@@ -95,7 +89,6 @@ async function handleInstallClick(module: ModuleCatalogItem) {
   }
 }
 
-// Confirm Installation
 async function confirmInstall() {
   if (!selectedModule.value) return;
   isActionLoading.value = true;
@@ -116,14 +109,12 @@ async function confirmInstall() {
   }
 }
 
-// Open Disable Dialog
 function handleDisableClick(module: ModuleCatalogItem) {
   selectedModule.value = module;
   dialogErrorMessage.value = null;
   isDisableDialogOpen.value = true;
 }
 
-// Confirm Disable
 async function confirmDisable() {
   if (!selectedModule.value) return;
   isActionLoading.value = true;
@@ -144,7 +135,6 @@ async function confirmDisable() {
   }
 }
 
-// Quick Re-enable
 async function handleEnableClick(module: ModuleCatalogItem) {
   isActionLoading.value = true;
   try {

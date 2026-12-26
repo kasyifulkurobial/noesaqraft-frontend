@@ -1,5 +1,5 @@
 /**
- * Line and document amounts with PPN (Phase 17.2) and PPh Withholding (Phase 18.4a).
+ * Line and document amounts with PPN and PPh Withholding.
  * One implementation for the API (authoritative) and the web previews.
  * Integer arithmetic (BigInt, cents) so both sides produce identical results; ties round away from zero, the same as
  * Decimal ROUND_HALF_UP used for money elsewhere.
@@ -162,7 +162,7 @@ export interface TaxedLineFields {
   /** DPP nilai lain, whole Rupiah */
   taxBase: string;
   taxAmount: string;
-  /** PPh Withholding snapshot (Phase 18.4a) */
+  /** PPh Withholding snapshot */
   withholdingTaxCodeId?: string | null;
   withholdingTaxName?: string | null;
   withholdingTaxType?: WithholdingTaxType | null;
@@ -344,7 +344,7 @@ export function cashRoundingDifference(total: string | number, precision: string
 }
 
 /**
- * Cash rounding (Phase 17.2c): the amount that rounds `total` to the nearest `step` Rupiah (ties round up), e.g.
+ * Cash rounding: the amount that rounds `total` to the nearest `step` Rupiah (ties round up), e.g.
  * 12.345 with step 100 → "-45.00" (pays 12.300). "0.00" without a step.
  */
 export function cashRoundingOf(total: string | number, step: number): string {
