@@ -13,7 +13,7 @@ import { formatIdr } from '@/features/invoicing/invoicing.meta';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useLeaveGuard } from '@/composables/useLeaveGuard';
 import { useTabBack } from '@/composables/useTabNavigation';
-import PageHeader from '@/components/common/PageHeader.vue';
+import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 
@@ -155,19 +155,21 @@ function confirmDiscard() {
   discardOpen.value = false;
   tabBack(backToSettings);
 }
+const headerActions = computed<RecordAction[]>(() => {
+  return [
+    { id: 'save', label: 'Save', icon: 'mdi-content-save-outline', primary: true, loading: saving.value, disabled: loading.value, onClick: save },
+    { id: 'discard', label: 'Discard', icon: 'mdi-close', disabled: saving.value, onClick: discard },
+  ];
+});
 </script>
 
 <template>
   <div class="wp-page pa-4 pa-md-6">
-    <PageHeader
+    <RecordHeader
       :title="isEdit ? `Edit withholding tax ${code}` : 'New withholding tax (PPh)'"
       subtitle="PPh withholding is calculated on the untaxed gross amount (before PPN) and deducted from the payable or receivable total."
-    >
-      <template #actions>
-        <v-btn variant="outlined" class="text-none" :disabled="saving" @click="discard">Discard</v-btn>
-        <v-btn color="primary" elevation="0" class="text-none" prepend-icon="mdi-content-save-outline" :loading="saving" :disabled="loading" @click="save">Save</v-btn>
-      </template>
-    </PageHeader>
+      :actions="headerActions"
+    />
 
     <LoadingState v-if="loading" :rows="3" :columns="3" />
     <form v-else class="wp-card tax-form" novalidate @submit.prevent="save">

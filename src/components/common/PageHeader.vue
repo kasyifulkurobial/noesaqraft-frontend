@@ -3,8 +3,10 @@ import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useTruncation } from '@/composables/useTruncation';
+import RecordPager from './RecordPager.vue';
 
-defineProps<{ title: string; subtitle?: string }>();
+// hidePager: the parent places the record pager itself
+defineProps<{ title: string; subtitle?: string; hidePager?: boolean }>();
 
 const router = useRouter();
 const workspace = useWorkspaceStore();
@@ -21,7 +23,8 @@ function goBack(index: number) {
 
 <template>
   <header class="page-header">
-    <div class="page-heading">
+    <!-- Its own row, so the pager never crowds smart buttons or the stage bar -->
+    <div class="page-top">
       <nav v-if="trail.length" class="crumbs" aria-label="Breadcrumb">
         <ol>
           <li v-for="(c, i) in trail" :key="`${i}-${c.path}`">
@@ -34,6 +37,9 @@ function goBack(index: number) {
           </li>
         </ol>
       </nav>
+      <RecordPager v-if="!hidePager" />
+    </div>
+    <div class="page-heading">
       <div class="title-row">
         <h1 class="page-title">{{ title }}</h1>
         <slot name="title-extra" />
@@ -65,7 +71,7 @@ function goBack(index: number) {
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 0;
-  margin: 0 0 4px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -132,6 +138,19 @@ function goBack(index: number) {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.page-top {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: -8px;
+}
+
+.page-top:empty {
+  display: none;
 }
 
 @media (max-width: 600px) {

@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { COUNTRIES, type TaxCodeDto } from '@nusa-erp/core-manifest';
-import PageHeader from '@/components/common/PageHeader.vue';
+import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import RecordFormBody from '@/components/common/RecordFormBody.vue';
@@ -132,22 +132,25 @@ function confirmDiscard() {
   discardOpen.value = false;
   endEdit();
 }
+const headerActions = computed<RecordAction[]>(() => {
+  if (editing.value) {
+    return [
+      { id: 'save', label: 'Save', icon: 'mdi-content-save-outline', primary: true, loading: saving.value, disabled: loading.value, onClick: save },
+      { id: 'discard', label: 'Discard', icon: 'mdi-close', disabled: saving.value, onClick: discard },
+    ];
+  }
+  const back = { id: 'back', label: 'Back', icon: 'mdi-arrow-left', onClick: () => void tabBack(backToList) };
+  if (!canManage.value) return [back];
+  return [{ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', primary: true, disabled: loading.value, onClick: () => (editing.value = true) }, back];
+});
 </script>
 
 <template>
   <div class="wp-page pa-4 pa-md-6">
-    <PageHeader :title="isEdit ? name || 'Fiscal position' : 'New fiscal position'">
-      <template #actions>
-        <template v-if="editing">
-          <v-btn variant="outlined" class="text-none" :disabled="saving" @click="discard">Discard</v-btn>
-          <v-btn color="primary" elevation="0" class="text-none" prepend-icon="mdi-content-save-outline" :loading="saving" :disabled="loading" @click="save">Save</v-btn>
-        </template>
-        <template v-else>
-          <v-btn variant="outlined" class="text-none" @click="tabBack(backToList)">Back</v-btn>
-          <v-btn v-if="canManage" color="primary" elevation="0" class="text-none" prepend-icon="mdi-pencil-outline" :disabled="loading" @click="editing = true">Edit</v-btn>
-        </template>
-      </template>
-    </PageHeader>
+    <RecordHeader
+      :title="isEdit ? name || 'Fiscal position' : 'New fiscal position'"
+      :actions="headerActions"
+    />
 
     <LoadingState v-if="loading" :rows="3" :columns="2" />
     <RecordFormBody v-else class="wp-card" :readonly="!editing" @submit="save">

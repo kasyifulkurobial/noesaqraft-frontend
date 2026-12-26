@@ -17,7 +17,7 @@ import SalesOrderLines, { type EditableOrderLine } from './SalesOrderLines.vue';
 import { useCompanyTaxes } from '@/features/taxes/useCompanyTaxes';
 import LoadingState from '@/components/common/LoadingState.vue';
 import ContactSelect from '@/components/common/ContactSelect.vue';
-import PageHeader from '@/components/common/PageHeader.vue';
+import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
 import PromotionsDialog from './PromotionsDialog.vue';
@@ -775,32 +775,31 @@ function openCustomerContact(id: string | null) {
   );
   router.push(`/contacts/${id}`);
 }
+const headerActions = computed<RecordAction[]>(() => {
+  const issued = isAlreadyIssued.value;
+  const save = {
+    id: 'save',
+    label: issued ? 'Save changes' : 'Save draft',
+    icon: 'mdi-content-save-outline',
+    primary: issued,
+    loading: isSubmitting.value,
+    disabled: isLoadingOrder.value,
+    onClick: () => void handleSave(false),
+  };
+  const discard = { id: 'discard', label: 'Discard', icon: 'mdi-close', disabled: isSubmitting.value, onClick: handleCancel };
+  if (issued) return [save, discard];
+  const send = { id: 'send', label: 'Save and mark as sent', icon: 'mdi-send-outline', primary: true, loading: isSubmitting.value, disabled: isLoadingOrder.value, onClick: () => void handleSave(true) };
+  return [send, save, discard];
+});
 </script>
 
 <template>
   <div class="wp-page pa-4 pa-md-6">
-    <PageHeader
+    <RecordHeader
       :title="isEditMode ? `Edit ${documentNumber || 'sales document'}` : 'New quotation'"
       :subtitle="isConfirmedOrder ? 'A confirmed order can still change: quantities, lines and notes.' : 'Customer, validity and order lines of the quotation. A draft can be edited until it is confirmed.'"
-    >
-      <template #actions>
-        <v-btn variant="outlined" class="text-none" :disabled="isSubmitting" @click="handleCancel">Discard</v-btn>
-        <v-btn
-          :variant="isAlreadyIssued ? 'flat' : 'outlined'"
-          :color="isAlreadyIssued ? 'primary' : undefined"
-          class="text-none"
-          prepend-icon="mdi-content-save-outline"
-          :loading="isSubmitting"
-          :disabled="isLoadingOrder"
-          @click="handleSave(false)"
-        >
-          {{ isAlreadyIssued ? 'Save changes' : 'Save draft' }}
-        </v-btn>
-        <v-btn v-if="!isAlreadyIssued" color="primary" elevation="0" class="text-none" prepend-icon="mdi-send-outline" :loading="isSubmitting" :disabled="isLoadingOrder" @click="handleSave(true)">
-          Save and mark as sent
-        </v-btn>
-      </template>
-    </PageHeader>
+      :actions="headerActions"
+    />
 
     <v-alert v-if="isConfirmedOrder" type="info" variant="tonal" density="compact" class="mb-4">
       This order is confirmed. Changing a quantity or adding a line updates the open delivery and what is left to invoice; a quantity cannot go below what is

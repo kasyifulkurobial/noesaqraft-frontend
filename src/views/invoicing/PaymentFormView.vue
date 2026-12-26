@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
 import type { ContactListItemDto, FinancialAccountDto, FinancialJournalDto, InvoiceListItemDto, PaymentMethod } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
-import PageHeader from '@/components/common/PageHeader.vue';
+import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useTabBack } from '@/composables/useTabNavigation';
@@ -147,18 +147,21 @@ function stay() {
   const own = workspace.tabs.find((t) => t.path === route.fullPath);
   if (own) workspace.setActiveTab(own.id);
 }
+const headerActions = computed<RecordAction[]>(() => {
+  return [
+    { id: 'register', label: `Register ${formatIdr(amount.value)}`, icon: 'mdi-cash-check', primary: true, loading: saving.value, disabled: amount.value <= 0, onClick: submit },
+    { id: 'discard', label: 'Discard', icon: 'mdi-close', disabled: saving.value, onClick: () => void tabBack(() => router.push('/invoicing/payments')) },
+  ];
+});
 </script>
 
 <template>
   <div class="fin-page pa-4 pa-md-6">
-    <PageHeader title="New payment" subtitle="One payment can settle several documents of the same partner. Whatever is not allocated stays open as a credit of the partner, to apply to a document later.">
-      <template #actions>
-        <v-btn variant="outlined" class="text-none" :disabled="saving" @click="tabBack(() => router.push('/invoicing/payments'))">Discard</v-btn>
-        <v-btn color="primary" elevation="0" class="text-none" prepend-icon="mdi-cash-check" :loading="saving" :disabled="amount <= 0" @click="submit">
-          Register {{ formatIdr(amount) }}
-        </v-btn>
-      </template>
-    </PageHeader>
+    <RecordHeader
+      title="New payment"
+      subtitle="One payment can settle several documents of the same partner. Whatever is not allocated stays open as a credit of the partner, to apply to a document later."
+      :actions="headerActions"
+    />
 
     <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4">{{ error }}</v-alert>
 

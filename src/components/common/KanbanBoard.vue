@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T extends { id: string }">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
+import { rememberList } from '@/composables/useRecordPager';
 
 /**
  * Status board shared by feature pages (garment production, project tasks). Drag-and-drop emits `move`;
@@ -16,6 +17,8 @@ const props = defineProps<{
   counts?: Record<string, number>;
 }>();
 const emit = defineEmits<{ (e: 'move', item: T, column: string, index: number): void; (e: 'open', item: T): void }>();
+
+watch(() => props.items, rememberList, { immediate: true });
 
 const draggedId = ref<string | null>(null);
 const dragged = () => props.items.find((i) => i.id === draggedId.value) ?? null;

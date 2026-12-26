@@ -7,7 +7,7 @@ import { useRecordTitle } from '@/composables/useRecordTitle';
 import { computePaymentSchedule, type ContactInvoicingSummaryDto, type ContactListItemDto, type InvoiceDetailDto, type PaymentTermDto, type ProductListItemDto, type UomDto } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
-import PageHeader from '@/components/common/PageHeader.vue';
+import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useTabBack } from '@/composables/useTabNavigation';
@@ -322,21 +322,21 @@ function stayOnForm() {
   const own = workspace.tabs.find((t) => t.path === route.fullPath);
   if (own) workspace.setActiveTab(own.id);
 }
+const headerActions = computed<RecordAction[]>(() => {
+  return [
+    { id: 'save', label: 'Save draft', icon: 'mdi-content-save-outline', primary: true, loading: saving.value, disabled: loading.value || (isEdit.value && existing.value?.status !== 'DRAFT'), onClick: save },
+    { id: 'discard', label: 'Discard', icon: 'mdi-close', disabled: saving.value, onClick: cancel },
+  ];
+});
 </script>
 
 <template>
   <div class="fin-page pa-4 pa-md-6">
-    <PageHeader
+    <RecordHeader
       :title="isEdit ? `Edit ${existing?.documentNumber ?? `draft ${meta.label.toLowerCase()}`}` : `New ${meta.label.toLowerCase()}`"
       subtitle="Drafts have no journal impact. The document number is assigned when it is posted."
-    >
-      <template #actions>
-        <v-btn variant="outlined" class="text-none" :disabled="saving" @click="cancel">Discard</v-btn>
-        <v-btn color="primary" elevation="0" class="text-none" prepend-icon="mdi-content-save-outline" :loading="saving" :disabled="loading || (isEdit && existing?.status !== 'DRAFT')" @click="save">
-          Save draft
-        </v-btn>
-      </template>
-    </PageHeader>
+      :actions="headerActions"
+    />
 
     <LoadingState v-if="loading" :rows="4" :columns="3" />
     <template v-else>

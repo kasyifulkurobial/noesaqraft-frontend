@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useDisplay } from 'vuetify';
 import PageHeader from './PageHeader.vue';
+import RecordPager from './RecordPager.vue';
 import ToneChip from './ToneChip.vue';
 import RecordSmartButtons, { type SmartButtonItem } from './RecordSmartButtons.vue';
 
@@ -67,7 +68,7 @@ function pickStep(key: string) {
 
 <template>
   <div class="record-header">
-    <PageHeader :title="title" :subtitle="subtitle">
+    <PageHeader :title="title" :subtitle="subtitle" :hide-pager="actions.length > 0 && !steps.length">
       <template v-if="status" #title-extra><ToneChip :tone="status" /></template>
       <template v-if="smartButtons.length" #actions>
         <RecordSmartButtons :items="smartButtons" compact />
@@ -144,6 +145,9 @@ function pickStep(key: string) {
           </li>
         </ol>
       </template>
+
+      <!-- No stage bar: the pager shares the button row. Beside stages it would read as one more stage. -->
+      <RecordPager v-if="!steps.length" />
     </div>
   </div>
 </template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, useSlots } from 'vue';
+import { computed, useSlots, watch } from 'vue';
+import { rememberList } from '@/composables/useRecordPager';
 import LoadingState from './LoadingState.vue';
 import EmptyState from './EmptyState.vue';
 import PaginationControl from '../fragments/PaginationControl.vue';
@@ -62,6 +63,9 @@ const emit = defineEmits<{
   (e: 'update:selected', ids: string[]): void;
   (e: 'empty-action'): void;
 }>();
+
+// The record pager of a row's page steps through what this table shows
+watch(() => props.rows, rememberList, { immediate: true });
 
 const rowIds = computed(() => props.rows.map((r) => r.id as string).filter(Boolean));
 const allSelected = computed(() => rowIds.value.length > 0 && rowIds.value.every((id) => props.selected.includes(id)));
