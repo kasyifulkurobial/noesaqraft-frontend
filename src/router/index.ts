@@ -106,13 +106,13 @@ import LandedCostsListView from '@/views/inventory/LandedCostsListView.vue';
 import LandedCostFormView from '@/views/inventory/LandedCostFormView.vue';
 import InventoryReportsView from '@/views/inventory/InventoryReportsView.vue';
 import InvoicingOverviewView from '@/views/invoicing/InvoicingOverviewView.vue';
-import InvoicesListView from '@/views/invoicing/InvoicesListView.vue';
-import VendorDocumentsListView from '@/views/invoicing/VendorDocumentsListView.vue';
-import VendorsListView from '@/views/invoicing/VendorsListView.vue';
+import DocumentsListView from '@/views/invoicing/DocumentsListView.vue';
+import PartnersListView from '@/views/invoicing/PartnersListView.vue';
 import BatchPaymentsListView from '@/views/invoicing/BatchPaymentsListView.vue';
 import BatchPaymentView from '@/views/invoicing/BatchPaymentView.vue';
 import InvoiceDetailView from '@/views/invoicing/InvoiceDetailView.vue';
 import InvoiceFormView from '@/views/invoicing/InvoiceFormView.vue';
+import InvoiceJournalItemsView from '@/views/invoicing/InvoiceJournalItemsView.vue';
 import PaymentsListView from '@/views/invoicing/PaymentsListView.vue';
 import PaymentDetailView from '@/views/invoicing/PaymentDetailView.vue';
 import PaymentFormView from '@/views/invoicing/PaymentFormView.vue';
@@ -211,6 +211,7 @@ import SalesTeamFormView from '@/views/commercial/SalesTeamFormView.vue';
 import TagsListView from '@/views/commercial/TagsListView.vue';
 import CrmLostReasonsView from '@/views/commercial/CrmLostReasonsView.vue';
 import UtmConfigView from '@/views/commercial/UtmConfigView.vue';
+import { cleanUrl, parseQuery, stringifyQuery } from '@/lib/clean-url';
 import { useAuthStore } from '@/stores/auth';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useModuleRegistryStore } from '@/stores/moduleRegistry';
@@ -218,6 +219,8 @@ import { useLicenseStore } from '@/stores/license';
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  parseQuery,
+  stringifyQuery,
   routes: [
     {
       path: '/login',
@@ -1389,25 +1392,25 @@ const router = createRouter({
     {
       path: '/invoicing/customer-invoices',
       name: 'invoicing-customer-invoices',
-      component: InvoicesListView,
-      meta: { moduleId: 'invoicing', permission: 'invoicing.read', documentGroup: 'customer', tab: { viewId: 'customer-invoices', title: 'Customer Invoices', icon: 'mdi-receipt-text-outline' } },
+      component: DocumentsListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', documentType: 'CUSTOMER_INVOICE', tab: { viewId: 'customer-invoices', title: 'Customer Invoices', icon: 'mdi-receipt-text-outline' } },
     },
     {
       path: '/invoicing/vendor-bills',
       name: 'invoicing-vendor-bills',
-      component: VendorDocumentsListView,
+      component: DocumentsListView,
       meta: { moduleId: 'invoicing', permission: 'invoicing.read', documentType: 'VENDOR_BILL', tab: { viewId: 'vendor-bills', title: 'Vendor Bills', icon: 'mdi-file-document-arrow-right-outline' } },
     },
     {
       path: '/invoicing/credit-notes',
       name: 'invoicing-credit-notes',
-      component: InvoicesListView,
-      meta: { moduleId: 'invoicing', permission: 'invoicing.read', documentGroup: 'customer-credit', tab: { viewId: 'credit-notes', title: 'Credit Notes', icon: 'mdi-file-undo-outline' } },
+      component: DocumentsListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', documentType: 'CUSTOMER_CREDIT_NOTE', tab: { viewId: 'credit-notes', title: 'Credit Notes', icon: 'mdi-file-undo-outline' } },
     },
     {
       path: '/invoicing/vendor-refunds',
       name: 'invoicing-vendor-refunds',
-      component: VendorDocumentsListView,
+      component: DocumentsListView,
       meta: { moduleId: 'invoicing', permission: 'invoicing.read', documentType: 'VENDOR_CREDIT_NOTE', tab: { viewId: 'vendor-refunds', title: 'Vendor Refunds', icon: 'mdi-file-undo-outline' } },
     },
     {
@@ -1417,10 +1420,36 @@ const router = createRouter({
       meta: { moduleId: 'invoicing', permission: 'invoicing.payments.read', partnerType: 'VENDOR', tab: { viewId: 'vendor-payments', title: 'Vendor Payments', icon: 'mdi-cash-multiple' } },
     },
     {
+      path: '/invoicing/customer-payments',
+      name: 'invoicing-customer-payments',
+      component: PaymentsListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.payments.read', partnerType: 'CUSTOMER', tab: { viewId: 'customer-payments', title: 'Customer Payments', icon: 'mdi-cash-multiple' } },
+    },
+    {
+      path: '/invoicing/customer-batch-payments',
+      name: 'invoicing-customer-batch-payments',
+      component: BatchPaymentsListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.payments.read', direction: 'INBOUND', tab: { viewId: 'customer-batch-payments', title: 'Customer Batch Payments', icon: 'mdi-bank-transfer-in' } },
+    },
+    {
+      path: '/invoicing/customer-products',
+      name: 'invoicing-customer-products',
+      component: ProductsListView,
+      props: { preset: 'can_sell' },
+      meta: { moduleId: 'invoicing', permission: 'products.read', tab: { viewId: 'customer-products', title: 'Products', icon: 'mdi-package-variant-closed' } },
+    },
+    {
+      path: '/invoicing/customers',
+      name: 'invoicing-customers',
+      component: PartnersListView,
+      props: { side: 'CUSTOMER' },
+      meta: { moduleId: 'invoicing', permission: 'contacts.read', tab: { viewId: 'customers', title: 'Customers', icon: 'mdi-account-group-outline' } },
+    },
+    {
       path: '/invoicing/batch-payments',
       name: 'invoicing-batch-payments',
       component: BatchPaymentsListView,
-      meta: { moduleId: 'invoicing', permission: 'invoicing.payments.read', tab: { viewId: 'batch-payments', title: 'Batch Payments', icon: 'mdi-bank-transfer-out' } },
+      meta: { moduleId: 'invoicing', permission: 'invoicing.payments.read', direction: 'OUTBOUND', tab: { viewId: 'batch-payments', title: 'Batch Payments', icon: 'mdi-bank-transfer-out' } },
     },
     {
       path: '/invoicing/batch-payments/new',
@@ -1444,7 +1473,8 @@ const router = createRouter({
     {
       path: '/invoicing/vendors',
       name: 'invoicing-vendors',
-      component: VendorsListView,
+      component: PartnersListView,
+      props: { side: 'VENDOR' },
       meta: { moduleId: 'invoicing', permission: 'contacts.read', tab: { viewId: 'vendors', title: 'Vendors', icon: 'mdi-store-outline' } },
     },
     {
@@ -1458,6 +1488,12 @@ const router = createRouter({
       name: 'invoicing-invoice-edit',
       component: InvoiceFormView,
       meta: { moduleId: 'invoicing', permission: 'invoicing.update', tab: { viewId: 'invoice-edit', title: 'Edit Document', icon: 'mdi-pencil-outline' } },
+    },
+    {
+      path: '/invoicing/invoices/:id/journal-items',
+      name: 'invoicing-invoice-journal-items',
+      component: InvoiceJournalItemsView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'invoice-journal-items', title: 'Journal Items', icon: 'mdi-book-open-page-variant-outline' } },
     },
     {
       path: '/invoicing/invoices/:id',
@@ -2310,7 +2346,16 @@ const router = createRouter({
   ],
 });
 
+for (const method of ['push', 'replace'] as const) {
+  const go = router[method];
+  router[method] = (to) => go(typeof to === 'string' ? cleanUrl(to) : to);
+}
+
 router.beforeEach(async (to) => {
+  // A typed or saved address in the old form
+  const clean = cleanUrl(to.fullPath);
+  if (clean !== to.fullPath) return clean;
+
   const authStore = useAuthStore();
   const moduleRegistry = useModuleRegistryStore();
 

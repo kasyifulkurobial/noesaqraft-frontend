@@ -9,6 +9,7 @@ import type {
   ContactBankAccountDto,
   PaginatedContactsResponse,
 } from '@nusa-erp/core-manifest';
+import type { ContactProfile } from '@/features/contacts/contact-profile';
 import { contactsApiService } from '@/features/contacts/contacts.service';
 
 export interface ContactsQueryParams {
@@ -35,11 +36,7 @@ export interface ExtraAddressPayload {
   countryCode?: string;
 }
 
-export interface CreateContactPayload {
-  fiscalPositionId?: string | null;
-  internalReference?: string | null;
-  vendorPaymentTermId?: string | null;
-  vendorPaymentMethod?: string | null;
+export interface CreateContactPayload extends Partial<ContactProfile> {
   tagIds?: string[];
   /** Further addresses (invoice, delivery, other) besides the main one */
   extraAddresses?: ExtraAddressPayload[];
@@ -72,11 +69,7 @@ export interface CreateContactPayload {
   };
 }
 
-export interface UpdateContactPayload {
-  fiscalPositionId?: string | null;
-  internalReference?: string | null;
-  vendorPaymentTermId?: string | null;
-  vendorPaymentMethod?: string | null;
+export interface UpdateContactPayload extends Partial<ContactProfile> {
   tagIds?: string[];
   extraAddresses?: ExtraAddressPayload[];
   type?: ContactType;

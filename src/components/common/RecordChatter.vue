@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
 import { collaborationApi } from '@/features/collaboration/api';
+import { UPLOAD_LIMIT, uploadSizeError } from '@/lib/upload';
 import ActivityScheduleModal from './ActivityScheduleModal.vue';
 import ActivityMarkDoneModal from './ActivityMarkDoneModal.vue';
 import type {
@@ -202,8 +203,9 @@ async function onFileSelected(event: Event) {
   const file = target.files?.[0];
   if (!file) return;
 
-  if (file.size > 5 * 1024 * 1024) {
-    alert('File size exceeds the 5MB limit.');
+  const tooLarge = uploadSizeError(file);
+  if (tooLarge) {
+    alert(tooLarge);
     target.value = '';
     return;
   }
@@ -566,7 +568,7 @@ onMounted(() => {
       <div v-if="feed.attachments.length === 0" class="empty-attachments">
         <v-icon icon="mdi-paperclip" size="36" color="#A0AEC0" class="mb-2" />
         <div class="text-body-2 font-weight-medium text-medium-emphasis">No attachments yet</div>
-        <div class="text-caption text-disabled mb-3">Upload supporting proposals, purchase orders, or technical drawings (max 5MB)</div>
+        <div class="text-caption text-disabled mb-3">Upload supporting proposals, purchase orders, or technical drawings (max {{ UPLOAD_LIMIT }})</div>
         <button type="button" class="upload-btn" @click="triggerFileUpload">
           <v-icon icon="mdi-upload" size="16" class="mr-1" />
           Choose file to upload

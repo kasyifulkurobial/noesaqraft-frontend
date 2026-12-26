@@ -15,8 +15,8 @@ import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterT
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
 
-// `preset`: the filter the list starts with (Invoicing > Vendors: what can be purchased)
-const props = defineProps<{ preset?: 'can_purchase' }>();
+// `preset`: the filter the list starts with (Invoicing: what can be sold or purchased)
+const props = defineProps<{ preset?: 'can_sell' | 'can_purchase' }>();
 
 const productsStore = useProductsStore();
 const authStore = useAuthStore();
@@ -33,7 +33,7 @@ const filterOptions = computed<FilterOption[]>(() => [
   { id: 'goods', label: 'Goods' },
   { id: 'service', label: 'Services' },
   { id: 'can_sell', label: 'Can be sold' },
-  ...(hasPurchase.value || props.preset ? [{ id: 'can_purchase', label: 'Can be purchased' }] : []),
+  ...(hasPurchase.value || props.preset === 'can_purchase' ? [{ id: 'can_purchase', label: 'Can be purchased' }] : []),
   { id: 'archived', label: 'Archived' },
 ]);
 

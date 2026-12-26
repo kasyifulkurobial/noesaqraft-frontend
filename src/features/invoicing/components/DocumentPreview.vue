@@ -1,11 +1,17 @@
 <script setup lang="ts">
-/** The original document of a bill, beside the data typed from it */
-defineProps<{ view: { url: string; name: string; isPdf: boolean }; removable?: boolean }>();
+import type { BillDocumentView } from '../composables/useBillDocument';
+
+/** A bill on paper, beside its data: the vendor's own file when there is one, else the document made from the bill */
+defineProps<{ view: BillDocumentView | null; removable?: boolean; loading?: boolean }>();
 const emit = defineEmits<{ remove: []; hide: [] }>();
 </script>
 
 <template>
-  <aside class="preview" aria-label="Original document">
+  <aside v-if="!view" class="preview blank" aria-label="Document preview">
+    <v-progress-circular v-if="loading" indeterminate size="24" color="primary" aria-label="Loading the document" />
+    <p v-else class="blank-text">The preview could not be loaded.</p>
+  </aside>
+  <aside v-else class="preview" aria-label="Document preview">
     <header class="preview-head">
       <v-icon :icon="view.isPdf ? 'mdi-file-pdf-box' : 'mdi-file-image-outline'" size="18" />
       <span class="preview-name" :title="view.name">{{ view.name }}</span>
@@ -13,7 +19,7 @@ const emit = defineEmits<{ remove: []; hide: [] }>();
       <v-btn v-if="removable" icon="mdi-close" size="small" variant="text" aria-label="Remove the document" @click="emit('remove')" />
       <v-btn v-else icon="mdi-chevron-double-right" size="small" variant="text" aria-label="Hide the document" @click="emit('hide')" />
     </header>
-    <iframe v-if="view.isPdf" :src="view.url" :title="view.name" class="preview-body" />
+    <iframe v-if="view.isPdf" :src="`${view.url}#navpanes=0&view=FitH`" :title="view.name" class="preview-body" />
     <div v-else class="preview-body image"><img :src="view.url" :alt="view.name" /></div>
   </aside>
 </template>
@@ -28,6 +34,22 @@ const emit = defineEmits<{ remove: []; hide: [] }>();
   border: 1px solid var(--erp-border);
   border-radius: var(--erp-radius-lg);
   background-color: var(--erp-surface);
+}
+
+.preview.blank {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: auto;
+  min-height: 260px;
+  padding: 16px;
+  text-align: center;
+}
+
+.blank-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--erp-text-secondary);
 }
 
 .preview-head {

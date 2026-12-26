@@ -36,8 +36,11 @@ const cancelOpen = ref(false);
 const reason = ref('');
 const rejecting = ref(false);
 const deleteOpen = ref(false);
+const resetOpen = ref(false);
 
-const titleOf = (d: PaymentDetailDto) => (d.status === 'DRAFT' ? 'Draft payment' : d.paymentNumber);
+/** Went back to draft after it was confirmed: it has a number and journal entries */
+const confirmedBefore = (d: PaymentDetailDto) => d.status === 'DRAFT' && d.journalEntries.length > 0;
+const titleOf = (d: PaymentDetailDto) => (d.status === 'DRAFT' && !confirmedBefore(d) ? 'Draft payment' : d.paymentNumber);
 
 async function load() {
   loading.value = true;
@@ -59,7 +62,8 @@ function onRefunded(refund: PaymentDetailDto) {
   load();
 }
 const canRefund = computed(() => p.value?.status === 'POSTED' && Number(p.value.unallocatedAmount) > 0 && !p.value.refundOfId && auth.hasPermission('invoicing.payments.register'));
-const canCancel = computed(() => p.value?.status === 'POSTED' && auth.hasPermission('invoicing.cancel') && auth.hasPermission('invoicing.payments.register'));
+const mayUndo = computed(() => auth.hasPermission('invoicing.cancel') && auth.hasPermission('invoicing.payments.register'));
+const canCancel = computed(() => p.value?.status === 'POSTED' && mayUndo.value);
 
 async function run(action: (d: PaymentDetailDto) => Promise<PaymentDetailDto>) {
   if (!p.value) return false;
@@ -84,6 +88,10 @@ async function cancel() {
   cancelOpen.value = false;
   if (done) reason.value = '';
 }
+async function resetToDraft() {
+  await run((d) => invoicingApi.resetPaymentToDraft(d.id, d.version));
+  resetOpen.value = false;
+}
 function askCancel(rejected: boolean) {
   rejecting.value = rejected;
   cancelOpen.value = true;
@@ -91,7 +99,7 @@ function askCancel(rejected: boolean) {
 
 async function deleteDraft() {
   if (!p.value) return;
-  const list = p.value.partnerType === 'VENDOR' ? '/invoicing/vendor-payments' : '/invoicing/payments';
+  const list = p.value.partnerType === 'VENDOR' ? '/invoicing/vendor-payments' : '/invoicing/customer-payments';
   busy.value = true;
   error.value = null;
   try {
@@ -147,7 +155,11 @@ const actions = computed<RecordAction[]>(() => {
     return [
       { id: 'confirm', label: 'Confirm', icon: 'mdi-check', primary: true, loading: busy.value, onClick: () => void run((x) => invoicingApi.confirmPayment(x.id, x.version)) },
       { id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', disabled: busy.value, onClick: () => void openRoute(`/invoicing/payments/${d.id}/edit`) },
-      { id: 'delete', label: 'Delete', icon: 'mdi-delete-outline', danger: true, disabled: busy.value, onClick: () => (deleteOpen.value = true) },
+      ...(!confirmedBefore(d)
+        ? [{ id: 'delete', label: 'Delete', icon: 'mdi-delete-outline', danger: true, disabled: busy.value, onClick: () => (deleteOpen.value = true) }]
+        : mayUndo.value
+          ? [{ id: 'cancel', label: 'Cancel', icon: 'mdi-cancel', danger: true, disabled: busy.value, onClick: () => askCancel(false) }]
+          : []),
     ];
   }
   const list: RecordAction[] = [
@@ -158,6 +170,8 @@ const actions = computed<RecordAction[]>(() => {
   if (register && d.status === 'POSTED' && d.journalType === 'BANK' && !d.batchId && d.state === 'IN_PROCESS') {
     list.push({ id: 'sent', label: d.sentAt ? 'Mark as not sent' : 'Mark as sent', icon: d.sentAt ? 'mdi-undo' : 'mdi-send-outline', loading: busy.value, onClick: () => void run((x) => invoicingApi.markPaymentSent(x.id, !x.sentAt)) });
   }
+  // A payment of a batch is taken out of it first; a refund is made again
+  if (mayUndo.value && !d.refundOfId && (d.status === 'CANCELLED' || !d.batchId)) list.push({ id: 'reset', label: 'Reset to draft', icon: 'mdi-restore', disabled: busy.value, onClick: () => (resetOpen.value = true) });
   if (canCancel.value && d.sentAt) list.push({ id: 'reject', label: 'Rejected by the bank', icon: 'mdi-bank-remove', danger: true, onClick: () => askCancel(true) });
   if (canCancel.value) list.push({ id: 'cancel', label: 'Cancel', icon: 'mdi-cancel', danger: true, onClick: () => askCancel(false) });
   return list;
@@ -184,7 +198,7 @@ const actions = computed<RecordAction[]>(() => {
         {{ p.state === 'REJECTED' ? 'Rejected by the bank' : 'Cancelled' }} on {{ formatDate(p.cancelledAt) }}: {{ p.cancelReason }}. A reversing journal entry was posted and the amounts due were restored.
       </v-alert>
       <v-alert v-else-if="p.status === 'DRAFT'" type="info" variant="tonal" density="compact" class="mb-4">
-        A draft books nothing: the documents stay unpaid until you confirm it.
+        {{ confirmedBefore(p) ? 'Back in draft: its journal entries are reversed and the documents are due again. Change what you need and confirm it; the number stays the same.' : 'A draft books nothing: the documents stay unpaid until you confirm it.' }}
       </v-alert>
       <v-alert v-if="p.possibleDuplicates.length && p.status !== 'CANCELLED'" type="warning" variant="tonal" density="compact" class="mb-4">
         Same partner, amount and date as
@@ -208,6 +222,7 @@ const actions = computed<RecordAction[]>(() => {
               <template v-else>{{ p.partnerName }}</template>
             </dd>
           </div>
+          <div><dt>Payment type</dt><dd>{{ p.direction === 'OUTBOUND' ? 'Send' : 'Receive' }}</dd></div>
           <div><dt>Amount</dt><dd class="amount">{{ formatIdr(p.amount) }}</dd></div>
           <div v-if="p.refundOfId">
             <dt>Refund of</dt>
@@ -223,9 +238,9 @@ const actions = computed<RecordAction[]>(() => {
           <div><dt>Date</dt><dd>{{ formatDate(p.paymentDate) }}</dd></div>
           <div><dt>Journal</dt><dd>{{ p.journalCode }} — {{ p.journalName }}</dd></div>
           <div><dt>Method</dt><dd>{{ p.methodLine ?? METHOD_LABELS[p.method] }}</dd></div>
-          <div v-if="p.partnerBankAccountLabel"><dt>Paid to account</dt><dd>{{ p.partnerBankAccountLabel }}</dd></div>
+          <div v-if="p.partnerBankAccountLabel"><dt>{{ p.partnerType === 'VENDOR' ? 'Vendor' : 'Customer' }} bank account</dt><dd>{{ p.partnerBankAccountLabel }}</dd></div>
           <div v-if="p.sentAt"><dt>Sent to the bank</dt><dd>{{ formatDate(p.sentAt) }}</dd></div>
-          <div><dt>Reference</dt><dd>{{ p.reference || '—' }}</dd></div>
+          <div><dt>Memo</dt><dd>{{ p.reference || '—' }}</dd></div>
           <div><dt>Recorded by</dt><dd>{{ p.createdByName || 'System' }}</dd></div>
         </dl>
       </section>
@@ -253,7 +268,7 @@ const actions = computed<RecordAction[]>(() => {
         </div>
       </section>
 
-      <JournalEntriesPanel v-if="p.status !== 'DRAFT'" :entries="p.journalEntries" />
+      <JournalEntriesPanel v-if="p.status !== 'DRAFT' || confirmedBefore(p)" :entries="p.journalEntries" />
 
       <RecordChatter class="mt-4" document-type="PAYMENT_RECEIPT" :document-id="p.id" :document-number="titleOf(p)" />
 
@@ -261,7 +276,7 @@ const actions = computed<RecordAction[]>(() => {
       <ConfirmDialog
         v-model="cancelOpen"
         :title="rejecting ? 'Did the bank reject this payment?' : 'Cancel payment?'"
-        message="A reversing journal entry will be posted and the amounts due on the related documents are restored."
+        :message="p.status === 'DRAFT' ? 'This draft has a number, so it is kept as cancelled. Its journal entries are already reversed.' : 'A reversing journal entry will be posted and the amounts due on the related documents are restored.'"
         :confirm-text="rejecting ? 'Mark as rejected' : 'Cancel payment'"
         cancel-text="Back"
         color="error"
@@ -271,6 +286,16 @@ const actions = computed<RecordAction[]>(() => {
       >
         <v-textarea v-model="reason" :label="rejecting ? 'Reason given by the bank *' : 'Cancellation reason *'" rows="2" auto-grow density="compact" variant="outlined" class="mt-3" :hint="reason.trim().length < 3 ? 'At least 3 characters' : ''" persistent-hint />
       </ConfirmDialog>
+      <ConfirmDialog
+        v-model="resetOpen"
+        title="Reset to draft?"
+        :message="`${p.status === 'CANCELLED' ? 'The cancelled payment opens again' : 'The journal entry is reversed and the documents are due again'}. You can change ${p.paymentNumber} and confirm it once more under the same number.`"
+        confirm-text="Reset to draft"
+        cancel-text="Back"
+        icon="mdi-restore"
+        :loading="busy"
+        @confirm="resetToDraft"
+      />
       <ConfirmDialog v-model="deleteOpen" title="Delete this draft?" message="Nothing was booked for it. This cannot be undone." confirm-text="Delete" cancel-text="Back" color="error" icon="mdi-delete-outline" :loading="busy" @confirm="deleteDraft" />
     </template>
   </div>

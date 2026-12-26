@@ -1,8 +1,16 @@
 import { onBeforeUnmount, ref } from 'vue';
 import { collaborationApi } from '@/features/collaboration/api';
+import { invoicingApi } from '../api/invoicing.service';
 import { DOCUMENT_ACCEPT } from '../pending-upload';
 
-const DOCUMENT_TYPE = 'VENDOR_BILL';
+export interface BillDocumentView {
+  url: string;
+  name: string;
+  isPdf: boolean;
+}
+
+/** How the chatter files the attachments of each side */
+const chatterType = (customer: boolean) => (customer ? 'INVOICE' : 'VENDOR_BILL');
 
 function toBlob(dataUrl: string, type: string): Blob {
   const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0));
@@ -17,9 +25,27 @@ const readAsDataUrl = (file: File) =>
     reader.readAsDataURL(file);
   });
 
-/** The scan or PDF of a vendor bill, kept with its attachments and shown beside it */
-export function useBillDocument() {
-  const view = ref<{ url: string; name: string; isPdf: boolean } | null>(null);
+async function newestAttachment(id: string, customer: boolean): Promise<{ blob: Blob; name: string } | null> {
+  const files = (await collaborationApi.getFeed(chatterType(customer), id)).attachments.filter((a) => DOCUMENT_ACCEPT.split(',').includes(a.mimeType));
+  const newest = files.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  if (!newest) return null;
+  const { fileData } = await collaborationApi.getAttachment(newest.id);
+  return { blob: toBlob(fileData, newest.mimeType), name: newest.fileName };
+}
+
+async function printed(id: string): Promise<{ blob: Blob; name: string } | null> {
+  const res = await fetch(invoicingApi.invoicePdfUrl(id), { credentials: 'include' });
+  return res.ok ? { blob: await res.blob(), name: 'Preview' } : null;
+}
+
+/**
+ * The vendor's file is kept with the attachments of the bill; a bill without one is shown as it prints.
+ * Our own document (`isCustomer`) is always shown as the customer gets it.
+ */
+export function useBillDocument(isCustomer: () => boolean = () => false) {
+  const view = ref<BillDocumentView | null>(null);
+  const loading = ref(false);
+  let wanted = '';
 
   function clear() {
     if (view.value) URL.revokeObjectURL(view.value.url);
@@ -32,23 +58,26 @@ export function useBillDocument() {
     if (DOCUMENT_ACCEPT.split(',').includes(blob.type)) view.value = { url: URL.createObjectURL(blob), name, isPdf: blob.type === 'application/pdf' };
   }
 
-  /** The newest PDF or image attached to the document; without one, or without access to it, nothing is shown */
-  async function load(id: string) {
+  /** The newest PDF or image attached to the document; `print`: without one, the document made from its data */
+  async function load(id: string, print = false) {
     clear();
+    wanted = id;
+    loading.value = true;
     try {
-      const files = (await collaborationApi.getFeed(DOCUMENT_TYPE, id)).attachments.filter((a) => DOCUMENT_ACCEPT.split(',').includes(a.mimeType));
-      const newest = files.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-      if (!newest) return;
-      const { fileData } = await collaborationApi.getAttachment(newest.id);
-      show(toBlob(fileData, newest.mimeType), newest.fileName);
+      const attached = print && isCustomer() ? null : await newestAttachment(id, isCustomer()).catch(() => null);
+      const doc = attached ?? (print ? await printed(id) : null);
+      // Another document was opened meanwhile
+      if (doc && wanted === id) show(doc.blob, doc.name);
     } catch {
-      clear();
+      if (wanted === id) clear();
+    } finally {
+      if (wanted === id) loading.value = false;
     }
   }
 
   async function upload(id: string, file: File) {
     await collaborationApi.uploadAttachment({
-      documentType: DOCUMENT_TYPE,
+      documentType: chatterType(isCustomer()),
       documentId: id,
       fileName: file.name,
       fileSize: file.size,
@@ -57,6 +86,9 @@ export function useBillDocument() {
     });
   }
 
-  onBeforeUnmount(clear);
-  return { view, show, clear, load, upload };
+  onBeforeUnmount(() => {
+    wanted = '';
+    clear();
+  });
+  return { view, loading, show, clear, load, upload };
 }

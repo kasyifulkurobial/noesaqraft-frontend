@@ -141,5 +141,4 @@ export type UpdateCompanyProfileInput = Partial<
   Omit<CompanyProfileDto, 'id' | 'code' | 'isDefault' | 'logoUpdatedAt'>
 >;
 
-export const COMPANY_LOGO_MAX_BYTES = 256 * 1024;
 export const COMPANY_LOGO_TYPES = ['image/png', 'image/jpeg'] as const;

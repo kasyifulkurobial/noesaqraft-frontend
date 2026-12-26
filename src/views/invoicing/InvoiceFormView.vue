@@ -4,13 +4,15 @@ import { addDaysIso, todayIso } from '@/lib/date';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
 import { useRecordTitle } from '@/composables/useRecordTitle';
-import { computePaymentSchedule, type CashRoundingDto, type ContactDetailDto, type ContactInvoicingSummaryDto, type ContactListItemDto, type InvoiceDetailDto, type PaymentTermDto, type ProductListItemDto, type UomDto, type VendorDocumentFields as VendorFields } from '@nusa-erp/core-manifest';
+import { computePaymentSchedule, type CashRoundingDto, type ContactDetailDto, type ContactInvoicingSummaryDto, type ContactListItemDto, type InvoiceDetailDto, type PaymentTermDto, type ProductListItemDto, type UomDto, type DocumentOtherInfo, type InvoiceDocumentType } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
+import { useAuthStore } from '@/stores/auth';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useTabBack } from '@/composables/useTabNavigation';
+import { commercialApi } from '@/features/commercial/api';
 import { contactsApiService } from '@/features/contacts/contacts.service';
 import { productsApiService } from '@/features/products/products.service';
 import { useAnalyticAccounts } from '@/composables/useAnalyticAccounts';
@@ -20,22 +22,25 @@ import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
 import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvoicingNavigation';
 import { DOCUMENT_META, isDiscountLine } from '@/features/invoicing/invoicing.meta';
 import { useCompanyTaxes } from '@/features/taxes/useCompanyTaxes';
+import BillAutoComplete from '@/features/invoicing/components/BillAutoComplete.vue';
 import DocumentPreview from '@/features/invoicing/components/DocumentPreview.vue';
-import VendorDocumentFields from '@/features/invoicing/components/VendorDocumentFields.vue';
+import DocumentOtherInfoFields from '@/features/invoicing/components/DocumentOtherInfoFields.vue';
 import { useBillDocument } from '@/features/invoicing/composables/useBillDocument';
-import { DOCUMENT_ACCEPT, documentFileError, setPendingUpload, takePendingUpload } from '@/features/invoicing/pending-upload';
+import { documentFileError, pickDocumentFile, setPendingUpload, takePendingUpload } from '@/features/invoicing/pending-upload';
 
 const route = useRoute();
 const router = useRouter();
 const workspace = useWorkspaceStore();
+const auth = useAuthStore();
 const nav = useInvoicingNavigation();
 const tabBack = useTabBack();
 
 const id = computed(() => route.params.id as string | undefined);
 const isEdit = computed(() => Boolean(id.value));
-const documentType = ref<InvoiceDetailDto['documentType']>(route.query.type === 'VENDOR_BILL' || route.query.type === 'VENDOR_CREDIT_NOTE' ? route.query.type : 'CUSTOMER_INVOICE');
+const documentType = ref<InvoiceDocumentType>(String(route.query.type) in DOCUMENT_META ? (route.query.type as InvoiceDocumentType) : 'CUSTOMER_INVOICE');
 const meta = computed(() => DOCUMENT_META[documentType.value]);
 const isVendor = computed(() => meta.value.side === 'VENDOR');
+const dateLabel = computed(() => ({ CUSTOMER_INVOICE: 'Invoice date', CUSTOMER_CREDIT_NOTE: 'Credit note date', VENDOR_BILL: 'Bill date', VENDOR_CREDIT_NOTE: 'Refund date' })[documentType.value]);
 
 const existing = ref<InvoiceDetailDto | null>(null);
 const partnerId = ref<string | null>(null);
@@ -46,9 +51,10 @@ const paymentTerms = ref<PaymentTermDto[]>([]);
 // A due date typed by the user wins over the one computed from the payment term
 const dueManual = ref(false);
 const vendorReference = ref('');
-// What only bills and refunds have (accounting date, bank account, fiscal position, …)
-const vendor = ref<VendorFields>({
+const other = ref<DocumentOtherInfo>({
   accountingDate: null,
+  deliveryAddress: null,
+  deliveryDate: null,
   paymentReference: '',
   partnerBankAccountId: null,
   preferredMethod: null,
@@ -57,6 +63,9 @@ const vendor = ref<VendorFields>({
   incotermLocation: '',
   autoPost: 'no',
   autoPostUntil: null,
+  isReceipt: false,
+  reviewed: false,
+  journalId: typeof route.query.journalId === 'string' ? route.query.journalId : null,
 });
 const notes = ref('');
 const lines = ref<EditableInvoiceLine[]>([
@@ -73,6 +82,7 @@ const lines = ref<EditableInvoiceLine[]>([
     taxCodeId: null,
     withholdingTaxCodeId: null,
     analyticDistribution: null,
+    deductiblePercent: 100,
   },
 ]);
 const companyTaxes = useCompanyTaxes();
@@ -89,6 +99,7 @@ const saving = ref(false);
 const error = ref<string | null>(null);
 const fieldErrors = ref<{ partner?: string }>({});
 const lineErrors = ref<Record<number, string>>({});
+const tab = ref<'lines' | 'other'>('lines');
 const isDirty = ref(false);
 const discardOpen = ref(false);
 let pendingTarget: string | null = null;
@@ -109,8 +120,10 @@ onMounted(async () => {
       paymentTermId.value = inv.paymentTerm?.id ?? null;
       dueManual.value = true;
       vendorReference.value = inv.vendorReference ?? '';
-      vendor.value = {
+      other.value = {
         accountingDate: inv.accountingDate?.slice(0, 10) ?? null,
+        deliveryAddress: inv.deliveryAddress,
+        deliveryDate: inv.deliveryDate?.slice(0, 10) ?? null,
         paymentReference: inv.paymentReference ?? '',
         partnerBankAccountId: inv.partnerBankAccountId,
         preferredMethod: inv.preferredMethod,
@@ -119,11 +132,13 @@ onMounted(async () => {
         incotermLocation: inv.incotermLocation ?? '',
         autoPost: inv.autoPost,
         autoPostUntil: inv.autoPostUntil?.slice(0, 10) ?? null,
+        isReceipt: inv.isReceipt,
+        reviewed: inv.reviewed,
+        journalId: inv.journalId,
+        salespersonId: inv.salespersonId,
       };
-      if (isVendor.value) {
-        void original.load(inv.id);
-        void loadVendor(inv.partnerId);
-      }
+      void original.load(inv.id);
+      void loadPartner(inv.partnerId);
       notes.value = inv.notes ?? '';
       cashRoundingId.value = inv.cashRoundingId;
       lines.value = inv.lines.map((l, i) => ({
@@ -140,10 +155,13 @@ onMounted(async () => {
         taxCodeId: l.taxCodeId,
         withholdingTaxCodeId: l.withholdingTaxCodeId ?? null,
         analyticDistribution: l.analyticDistribution ?? null,
+        deferredStartDate: l.deferredStartDate?.slice(0, 10) ?? null,
+        deferredEndDate: l.deferredEndDate?.slice(0, 10) ?? null,
+        deductiblePercent: Number(l.deductiblePercent),
       }));
       if (inv.status !== 'DRAFT') error.value = 'Only draft documents can be edited. Use a credit note for corrections.';
     }
-    const [, , c, p, u, terms, roundings] = await Promise.all([
+    const [, , c, p, u, terms, roundings, users] = await Promise.all([
       companyTaxes.load(isVendor.value ? 'PURCHASE' : 'SALE'),
       analytic.load(),
       contactsApiService.getContacts({ isActive: true, limit: 100, ...(isVendor.value ? { isVendor: true } : { isCustomer: true }) }),
@@ -151,7 +169,10 @@ onMounted(async () => {
       productsApiService.getUoms(),
       paymentTermsApi.list().catch(() => [] as PaymentTermDto[]),
       invoicingApi.getCashRoundings().catch(() => [] as CashRoundingDto[]),
+      isVendor.value ? [] : commercialApi.getCompanyUsers().catch(() => []),
     ]);
+    salespeople.value = users.map((x) => ({ value: x.id, title: x.fullName }));
+    if (!isEdit.value) proposeSalesperson();
     cashRoundings.value = roundings;
     paymentTerms.value = terms;
     partners.value = c.data;
@@ -166,7 +187,7 @@ onMounted(async () => {
   }
 });
 
-watch([partnerId, invoiceDate, dueDate, paymentTermId, vendorReference, vendor, notes, lines, cashRoundingId], () => (isDirty.value = true), { deep: true });
+watch([partnerId, invoiceDate, dueDate, paymentTermId, vendorReference, other, notes, lines, cashRoundingId], () => (isDirty.value = true), { deep: true });
 
 const paymentTermOptions = computed(() => {
   const options = paymentTerms.value.map((t) => ({ value: t.id, title: t.name }));
@@ -197,7 +218,7 @@ function onPaymentTermChange() {
 }
 
 // A down payment invoice cannot be rounded (the deduction must match it exactly)
-const showCashRounding = computed(() => cashRoundings.value.length > 0 && !existing.value?.isDownPayment);
+const showCashRounding = computed(() => !existing.value?.isDownPayment);
 const selectedRounding = computed(() => cashRoundings.value.find((r) => r.id === cashRoundingId.value) ?? null);
 
 // "Always (upon invoice)" lowers the PPN as soon as the term is chosen; the server does the same
@@ -227,7 +248,7 @@ const formatIdr = (amount: number) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
 
 const creditLimitWarning = computed(() => {
-  if (isVendor.value) return null;
+  if (documentType.value !== 'CUSTOMER_INVOICE') return null;
   const s = partnerCreditSummary.value;
   if (!s) return null;
   const limit = Number(s.creditLimit ?? 0);
@@ -247,7 +268,17 @@ const partnerOptions = computed(() => {
   }
   return options;
 });
-const productOptions = computed(() => products.value.map((p) => ({ value: p.id, title: p.internalReference ? `[${p.internalReference}] ${p.name}` : p.name })));
+const productOptions = computed(() => {
+  const options = products.value.map((p) => ({ value: p.id, title: p.internalReference ? `[${p.internalReference}] ${p.name}` : p.name }));
+  // A line keeps its product, also when that is outside the first page of products
+  const known = new Set(options.map((o) => o.value));
+  for (const l of lines.value) if (l.productId && l.productName && !known.has(l.productId)) options.push({ value: l.productId, title: l.productName });
+  return options;
+});
+const onStock = (productId: string | null) => {
+  const p = products.value.find((x) => x.id === productId);
+  return Boolean(p && (p.productType === 'GOODS' || p.landedCostOk));
+};
 function uomOptionsFor(productId: string | null) {
   const product = products.value.find((p) => p.id === productId);
   const base = uoms.value.find((u) => u.id === product?.baseUomId);
@@ -270,13 +301,11 @@ function defaultTax(id: string | null): string | null {
   return id && companyTaxes.codes.value.some((c) => c.id === id && c.isActive) ? id : null;
 }
 
-const { fiscal, mapTax, remapLines } = useFiscalTaxes(partnerId, computed(() => vendor.value.fiscalPositionId ?? null));
+const { fiscal, mapTax, remapLines } = useFiscalTaxes(partnerId, computed(() => other.value.fiscalPositionId ?? null));
 function pickPartner(id: string | null) {
   partnerId.value = id;
-  if (isVendor.value) {
-    vendor.value.partnerBankAccountId = null;
-    void loadVendor(id, true);
-  }
+  if (isVendor.value) other.value.partnerBankAccountId = null;
+  void loadPartner(id, true);
   remapTaxes();
 }
 function remapTaxes() {
@@ -284,24 +313,46 @@ function remapTaxes() {
   void remapLines(id, lines, isVendor.value ? 'purchase' : 'sale', (taxId) => defaultTax(taxId) !== null);
 }
 
-// The vendor's bank accounts and what their bills start with. Accounts need contacts.financial; without it the list stays empty
-const vendorContact = ref<ContactDetailDto | null>(null);
-async function loadVendor(id: string | null, applyDefaults = false) {
-  vendorContact.value = null;
+// The salesperson of the customer, otherwise whoever makes the invoice, until one is chosen by hand
+const salespeople = ref<Array<{ value: string; title: string }>>([]);
+let proposedSalesperson: string | undefined;
+function proposeSalesperson(ofContact?: string | null) {
+  if (isVendor.value || other.value.salespersonId !== proposedSalesperson) return;
+  proposedSalesperson = [ofContact, auth.user?.id].find((x) => salespeople.value.some((s) => s.value === x)) ?? undefined;
+  other.value.salespersonId = proposedSalesperson;
+}
+const salespersonOptions = computed(() => {
+  const stored = existing.value;
+  if (!stored?.salespersonId || salespeople.value.some((s) => s.value === stored.salespersonId)) return salespeople.value;
+  return [{ value: stored.salespersonId, title: stored.salespersonName ?? 'Former user' }, ...salespeople.value];
+});
+
+// The partner's bank accounts, warning, and what their documents start with. Accounts need contacts.financial; without it the list stays empty
+const partnerContact = ref<ContactDetailDto | null>(null);
+const partnerWarning = computed(() => (isVendor.value ? partnerContact.value?.purchaseWarning : partnerContact.value?.saleWarning) || null);
+async function loadPartner(id: string | null, applyDefaults = false) {
+  partnerContact.value = null;
   if (!id) return;
   const contact = await contactsApiService.getContactById(id).catch(() => null);
   if (!contact || partnerId.value !== id) return;
-  vendorContact.value = contact;
+  partnerContact.value = contact;
   if (!applyDefaults) return;
-  vendor.value.preferredMethod = contact.vendorPaymentMethod ?? null;
-  vendor.value.partnerBankAccountId = (contact.bankAccounts?.find((b) => b.isPrimary) ?? contact.bankAccounts?.[0])?.id ?? null;
-  if (contact.vendorPaymentTermId && !documentType.value.endsWith('CREDIT_NOTE')) {
-    paymentTermId.value = contact.vendorPaymentTermId;
+  if (isVendor.value) {
+    other.value.preferredMethod = contact.vendorPaymentMethod ?? null;
+    other.value.partnerBankAccountId = (contact.bankAccounts?.find((b) => b.isPrimary) ?? contact.bankAccounts?.[0])?.id ?? null;
+  } else {
+    const to = contact.addresses.find((a) => a.type === 'DELIVERY');
+    other.value.deliveryAddress = to ? [to.street, to.street2, to.city, to.province, to.postalCode].filter(Boolean).join(', ') : null;
+    proposeSalesperson(contact.salespersonId);
+  }
+  const termId = isVendor.value ? contact.vendorPaymentTermId : contact.customerPaymentTermId;
+  if (termId && !documentType.value.endsWith('CREDIT_NOTE')) {
+    paymentTermId.value = termId;
     onPaymentTermChange();
   }
 }
 const bankAccounts = computed(() => {
-  const options = (vendorContact.value?.bankAccounts ?? []).flatMap((b) => (b.id ? [{ value: b.id, title: `${b.bankName} ${b.accountNumber} (${b.accountHolder})` }] : []));
+  const options = (partnerContact.value?.bankAccounts ?? []).flatMap((b) => (b.id ? [{ value: b.id, title: `${b.bankName} ${b.accountNumber} (${b.accountHolder})` }] : []));
   const stored = existing.value;
   if (stored?.partnerBankAccountId && stored.partnerId === partnerId.value && !options.some((o) => o.value === stored.partnerBankAccountId)) {
     options.unshift({ value: stored.partnerBankAccountId, title: stored.partnerBankAccountLabel ?? 'Saved account' });
@@ -325,10 +376,39 @@ watch([partnerId, vendorReference], ([pid, reference]) => {
 });
 onBeforeUnmount(() => clearTimeout(duplicateTimer));
 
-// The PDF or photo the bill is typed from: shown beside the form, stored with the bill once that is saved
-const original = useBillDocument();
+/** Lines of an earlier document go below the ones already typed; its vendor counts only while none is chosen */
+function copyFrom(source: InvoiceDetailDto) {
+  if (!partnerId.value) pickPartner(source.partnerId);
+  const typed = lines.value.filter((l) => l.productId || l.description.trim() || l.unitPrice);
+  let key = Date.now();
+  const copies = source.lines
+    .filter((l) => l.lineKind === 'PRODUCT' && Number(l.unitPrice) >= 0)
+    .map((l) => ({
+      key: key++,
+      lineKind: l.lineKind,
+      productId: l.productId,
+      productName: l.productSkuSnapshot ? `[${l.productSkuSnapshot}] ${l.productNameSnapshot}` : l.productNameSnapshot,
+      description: l.description ?? (l.productId ? '' : l.productNameSnapshot),
+      quantity: Number(l.quantity),
+      uomId: l.uomId,
+      unitPrice: Number(l.unitPrice),
+      discountPercent: Number(l.discountPercent),
+      taxCodeId: defaultTax(l.taxCodeId),
+      withholdingTaxCodeId: companyTaxes.withholdingCodes.value.some((c) => c.id === l.withholdingTaxCodeId && c.isActive) ? l.withholdingTaxCodeId ?? null : null,
+      analyticDistribution: l.analyticDistribution ?? null,
+      deductiblePercent: Number(l.deductiblePercent),
+    }));
+  if (copies.length) lines.value = [...typed, ...copies];
+}
+/** The order has its own draft bill now: this empty form makes way for it */
+function openOrderBill(bill: { id: string; documentNumber: string | null }) {
+  isDirty.value = false;
+  nav.editInvoice(bill);
+}
+
+// The PDF or photo the document is typed from: shown beside the form, stored with the document once that is saved
+const original = useBillDocument(() => !isVendor.value);
 const newFile = ref<File | null>(null);
-const fileInput = ref<HTMLInputElement | null>(null);
 function useFile(file: File | null | undefined) {
   if (!file) return;
   const problem = documentFileError(file);
@@ -337,7 +417,7 @@ function useFile(file: File | null | undefined) {
   original.show(file, file.name);
   isDirty.value = true;
 }
-if (isVendor.value && !isEdit.value) useFile(takePendingUpload());
+if (!isEdit.value) useFile(takePendingUpload());
 function removeFile() {
   newFile.value = null;
   if (id.value) void original.load(id.value);
@@ -367,7 +447,10 @@ function validate(): boolean {
     else if (!l.quantity || l.quantity <= 0) lineErrors.value[l.key] = 'Quantity must be greater than 0';
     else if (l.unitPrice === null || l.unitPrice < 0) lineErrors.value[l.key] = 'Unit price cannot be empty or negative';
   }
-  if (Object.keys(lineErrors.value).length) error.value = 'Check the highlighted document lines.';
+  if (Object.keys(lineErrors.value).length) {
+    error.value = 'Check the highlighted document lines.';
+    tab.value = 'lines';
+  }
   return Object.keys(fieldErrors.value).length === 0 && Object.keys(lineErrors.value).length === 0;
 }
 
@@ -388,30 +471,29 @@ async function save() {
           taxCodeId: l.taxCodeId,
           withholdingTaxCodeId: l.withholdingTaxCodeId,
           analyticDistribution: l.analyticDistribution ?? null,
+          ...(isDiscountLine(l) || (isVendor.value && onStock(l.productId)) ? {} : { deferredStartDate: l.deferredStartDate ?? null, deferredEndDate: l.deferredEndDate ?? null }),
+          ...(isVendor.value && !isDiscountLine(l) && !onStock(l.productId) ? { deductiblePercent: l.deductiblePercent ?? 100 } : {}),
         },
   );
   const iso = (day: string | null | undefined) => (day ? new Date(day).toISOString() : null);
   const header = {
-    ...(isVendor.value
-      ? {
-          ...vendor.value,
-          accountingDate: iso(vendor.value.accountingDate),
-          autoPostUntil: iso(vendor.value.autoPostUntil),
-          paymentReference: vendor.value.paymentReference?.trim() || null,
-          incotermLocation: vendor.value.incotermLocation?.trim() || null,
-        }
-      : {}),
+    ...other.value,
+    accountingDate: iso(other.value.accountingDate),
+    deliveryDate: iso(other.value.deliveryDate),
+    autoPostUntil: iso(other.value.autoPostUntil),
+    paymentReference: other.value.paymentReference?.trim() || null,
+    incotermLocation: other.value.incotermLocation?.trim() || null,
     invoiceDate: new Date(invoiceDate.value).toISOString(),
     paymentTermId: paymentTermId.value,
     dueDate: dueDate.value ? new Date(dueDate.value).toISOString() : null,
-    vendorReference: isVendor.value ? vendorReference.value.trim() || null : undefined,
+    vendorReference: vendorReference.value.trim() || null,
     notes: notes.value.trim() || null,
     cashRoundingId: cashRoundingId.value,
   };
   try {
     const saved = isEdit.value
       ? await invoicingApi.updateInvoice(id.value!, { version: existing.value!.version, ...(isLinked.value ? {} : { partnerId: partnerId.value! }), ...header, lines: payloadLines })
-      : await invoicingApi.createInvoice({ documentType: documentType.value as 'CUSTOMER_INVOICE' | 'VENDOR_BILL' | 'VENDOR_CREDIT_NOTE', partnerId: partnerId.value!, ...header, lines: payloadLines });
+      : await invoicingApi.createInvoice({ documentType: documentType.value, partnerId: partnerId.value!, ...header, lines: payloadLines });
     isDirty.value = false;
     if (newFile.value) {
       const file = newFile.value;
@@ -459,6 +541,7 @@ const headerActions = computed<RecordAction[]>(() => {
   return [
     { id: 'save', label: 'Save draft', icon: 'mdi-content-save-outline', primary: true, loading: saving.value, disabled: loading.value || (isEdit.value && existing.value?.status !== 'DRAFT'), onClick: save },
     { id: 'discard', label: 'Discard', icon: 'mdi-close', disabled: saving.value, onClick: cancel },
+    { id: 'attach', label: 'Attach file', icon: 'mdi-paperclip', disabled: saving.value, onClick: () => pickDocumentFile(useFile) },
   ];
 });
 </script>
@@ -474,6 +557,7 @@ const headerActions = computed<RecordAction[]>(() => {
     <LoadingState v-if="loading" :rows="4" :columns="3" />
     <template v-else>
       <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4">{{ error }}</v-alert>
+      <v-alert v-if="partnerWarning" type="warning" variant="tonal" density="compact" class="mb-4"><strong>{{ partnerContact?.name }}:</strong> {{ partnerWarning }}</v-alert>
       <v-alert v-if="creditLimitWarning" type="warning" variant="tonal" density="compact" class="mb-4">
         <strong>Credit limit warning:</strong> Customer credit limit is {{ formatIdr(creditLimitWarning.limit) }}. Current receivable due is {{ formatIdr(creditLimitWarning.due) }}; with this invoice ({{ formatIdr(creditLimitWarning.currentTotal) }}), total exposure will be {{ formatIdr(creditLimitWarning.projected) }}.
       </v-alert>
@@ -486,14 +570,16 @@ const headerActions = computed<RecordAction[]>(() => {
         <v-btn variant="text" class="link-btn" @click="nav.openInvoice(duplicate)">Open it</v-btn>
       </v-alert>
 
-      <div class="layout" :class="{ split: original.view.value }">
+      <div class="layout" :class="{ split: original.view.value || original.loading.value }">
       <div class="fields">
       <section class="form-card mb-4" aria-label="Document information">
-        <button v-if="isVendor && !original.view.value" type="button" class="attach" @click="fileInput?.click()" @dragover.prevent @drop.prevent="useFile($event.dataTransfer?.files[0])">
-          <v-icon icon="mdi-file-upload-outline" size="20" />
-          <span><strong>Attach the original</strong> PDF or photo, to read it while you type</span>
-        </button>
-        <input v-if="isVendor" ref="fileInput" type="file" :accept="DOCUMENT_ACCEPT" class="d-none" @change="useFile(($event.target as HTMLInputElement).files?.[0]); ($event.target as HTMLInputElement).value = ''" />
+        <div v-if="isVendor && !isLinked" class="start">
+          <v-btn-toggle v-if="documentType === 'VENDOR_BILL'" v-model="other.isReceipt" mandatory density="comfortable" variant="outlined" divided color="primary" aria-label="Kind of document">
+            <v-btn :value="false" class="text-none">Bill</v-btn>
+            <v-btn :value="true" class="text-none">Receipt</v-btn>
+          </v-btn-toggle>
+          <BillAutoComplete class="start-field" :partner-id="partnerId" :refund="documentType === 'VENDOR_CREDIT_NOTE'" :exclude-id="id" :orders="!isEdit" @copy="copyFrom" @bill="openOrderBill" @error="error = $event" />
+        </div>
         <div class="form-grid">
           <v-autocomplete
             :model-value="partnerId"
@@ -506,9 +592,9 @@ const headerActions = computed<RecordAction[]>(() => {
             hide-details="auto"
             :error-messages="fieldErrors.partner"
           />
-          <v-text-field v-if="isVendor" v-model="vendorReference" :label="documentType === 'VENDOR_CREDIT_NOTE' ? 'Refund reference' : 'Bill reference'" placeholder="The number on the vendor's document" hide-details="auto" density="comfortable" variant="outlined" maxlength="100" />
-          <AppDatePicker v-model="invoiceDate" :label="documentType === 'VENDOR_CREDIT_NOTE' ? 'Refund date' : isVendor ? 'Bill date' : 'Invoice date'" hide-details="auto" />
-          <AppDatePicker v-if="isVendor" v-model="vendor.accountingDate" label="Accounting date" placeholder="Same as the date" hide-details="auto" />
+          <v-text-field v-model="vendorReference" :label="isVendor ? 'Bill reference' : 'Customer reference'" :placeholder="isVendor ? `The number on the vendor's document` : `The customer's order number`" hide-details="auto" density="comfortable" variant="outlined" maxlength="100" />
+          <AppDatePicker v-model="invoiceDate" :label="dateLabel" hide-details="auto" />
+          <AppDatePicker v-if="isVendor" v-model="other.accountingDate" label="Accounting date" placeholder="Same as the date" hide-details="auto" />
           <v-autocomplete
             v-model="paymentTermId"
             :items="paymentTermOptions"
@@ -522,54 +608,71 @@ const headerActions = computed<RecordAction[]>(() => {
           <AppDatePicker v-model="dueDate" label="Due date" hide-details="auto" @update:model-value="dueManual = true" />
           <template v-if="isVendor">
             <v-select
-              v-model="vendor.partnerBankAccountId"
+              v-model="other.partnerBankAccountId"
               :items="bankAccounts"
-              :label="documentType === 'VENDOR_CREDIT_NOTE' ? 'Vendor bank account' : 'Pay to account'"
+              label="Recipient bank"
               :no-data-text="partnerId ? 'This vendor has no bank account yet' : 'Select a vendor first'"
               clearable
               density="comfortable"
               variant="outlined"
               hide-details="auto"
             />
-            <v-text-field v-model="vendor.paymentReference" label="Payment reference" :placeholder="vendorReference || 'Same as the reference'" maxlength="60" density="comfortable" variant="outlined" hide-details="auto" />
+            <v-text-field v-model="other.paymentReference" label="Payment reference" :placeholder="vendorReference || 'Same as the reference'" maxlength="60" density="comfortable" variant="outlined" hide-details="auto" />
           </template>
-          <v-autocomplete
-            v-if="showCashRounding"
-            v-model="cashRoundingId"
-            :items="cashRoundings"
-            item-title="name"
-            item-value="id"
-            label="Cash rounding method"
-            clearable
-            density="comfortable"
-            variant="outlined"
-            hide-details="auto"
-          />
+          <template v-else>
+            <AppDatePicker v-model="other.deliveryDate" label="Delivery date" hide-details="auto" />
+            <v-text-field v-model="other.deliveryAddress" label="Delivery address" placeholder="Same as the invoice address" maxlength="500" density="comfortable" variant="outlined" hide-details="auto" />
+          </template>
         </div>
-        <VendorDocumentFields v-if="isVendor" v-model="vendor" :detected-position="fiscal.fiscalPositionName" :refund="documentType === 'VENDOR_CREDIT_NOTE'" @fiscal-position="remapTaxes" />
         <v-textarea v-model="notes" label="Notes" rows="2" auto-grow density="comfortable" variant="outlined" hide-details class="mt-4" />
       </section>
 
-      <section class="form-card" aria-label="Document lines">
-        <h2 class="section-title">Lines</h2>
-        <InvoiceLinesEditor
-          v-model="lines"
-          :linked="isLinked"
-          :credit-note="documentType.endsWith('CREDIT_NOTE')"
-          :product-options="productOptions"
-          :uom-options-for="uomOptionsFor"
-          :errors="lineErrors"
-          :tax-codes="companyTaxes.codes.value"
-          :withholding-tax-codes="companyTaxes.withholdingCodes.value"
-          :analytic-accounts="analytic.accounts.value"
-          :cash-rounding="selectedRounding"
-          :tax-discount-percent="taxDiscountPercent"
-          @search-products="onSearchProducts"
-          @product-selected="onProductSelected"
-        />
+      <section class="form-card tabs-card" aria-label="Document details">
+        <v-tabs v-model="tab" density="comfortable" color="primary" class="tabs">
+          <v-tab value="lines" class="text-none">Invoice lines<span class="tab-count">{{ lines.length }}</span></v-tab>
+          <v-tab value="other" class="text-none">Other info</v-tab>
+        </v-tabs>
+        <v-window v-model="tab" :touch="false" class="panel">
+          <v-window-item value="lines" eager>
+            <InvoiceLinesEditor
+              v-model="lines"
+              :linked="isLinked"
+              :credit-note="documentType.endsWith('CREDIT_NOTE')"
+              :product-options="productOptions"
+              :uom-options-for="uomOptionsFor"
+              :errors="lineErrors"
+              :tax-codes="companyTaxes.codes.value"
+              :withholding-tax-codes="companyTaxes.withholdingCodes.value"
+              :analytic-accounts="analytic.accounts.value"
+              :cash-rounding="selectedRounding"
+              :tax-discount-percent="taxDiscountPercent"
+              :vendor="isVendor"
+              :on-stock="isVendor ? onStock : undefined"
+              @search-products="onSearchProducts"
+              @product-selected="onProductSelected"
+            />
+          </v-window-item>
+          <v-window-item value="other" eager>
+            <DocumentOtherInfoFields v-model="other" :detected-position="fiscal.fiscalPositionName" :partner="isVendor ? 'vendor' : 'customer'" :outbound="documentType === 'VENDOR_BILL' || documentType === 'CUSTOMER_CREDIT_NOTE'" :company-name="auth.activeCompany?.name ?? ''" :can-review="auth.hasPermission('invoicing.manage')" :salespeople="salespersonOptions" @fiscal-position="remapTaxes">
+              <v-autocomplete
+                v-if="showCashRounding"
+                v-model="cashRoundingId"
+                :items="cashRoundings"
+                item-title="name"
+                item-value="id"
+                label="Cash rounding method"
+                no-data-text="No method yet: add one under Configuration, Cash Roundings"
+                clearable
+                density="comfortable"
+                variant="outlined"
+                hide-details="auto"
+              />
+            </DocumentOtherInfoFields>
+          </v-window-item>
+        </v-window>
       </section>
       </div>
-      <DocumentPreview v-if="original.view.value" :view="original.view.value" removable class="original" @remove="removeFile" />
+      <DocumentPreview v-if="original.view.value || original.loading.value" :view="original.view.value" :loading="original.loading.value" :removable="Boolean(newFile)" class="original" @remove="removeFile" @hide="original.clear()" />
       </div>
     </template>
 
@@ -623,31 +726,16 @@ const headerActions = computed<RecordAction[]>(() => {
   }
 }
 
-.attach {
+.start {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  width: 100%;
+  gap: 12px 16px;
   margin-bottom: 16px;
-  padding: 10px 12px;
-  border: 1px dashed var(--erp-border-control);
-  border-radius: var(--erp-radius-md);
-  font-size: 13px;
-  color: var(--erp-text-secondary);
 }
 
-.attach strong {
-  font-weight: 600;
-  color: var(--erp-link);
-}
-
-.attach:hover {
-  background-color: var(--erp-hover);
-}
-
-.attach:focus-visible {
-  outline: 2px solid var(--erp-focus-ring);
-  outline-offset: 2px;
+.start-field {
+  flex: 1 1 280px;
 }
 
 .form-grid {
@@ -657,10 +745,25 @@ const headerActions = computed<RecordAction[]>(() => {
   gap: 12px 16px;
 }
 
-.section-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--erp-text-primary);
-  margin: 0 0 12px;
+.tabs-card {
+  padding: 0;
+}
+
+.tabs {
+  border-bottom: 1px solid var(--erp-divider);
+}
+
+.panel {
+  padding: 20px;
+}
+
+.tab-count {
+  margin-left: 8px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background-color: var(--erp-primary-soft);
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
 }
 </style>

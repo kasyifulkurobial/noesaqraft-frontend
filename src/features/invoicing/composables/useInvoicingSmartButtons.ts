@@ -107,32 +107,42 @@ export function useContactInvoiceButtons(contactId: Ref<string | undefined>, fla
     { immediate: true },
   );
 
-  return computed<SmartButtonItem[]>(() => {
+  const buttons = computed<SmartButtonItem[]>(() => {
     if (!available.value || !contactId.value || !flags.value) return [];
     const s = summary.value;
     const id = contactId.value;
     const items: SmartButtonItem[] = [];
-    if (flags.value.isCustomer || (s?.customerInvoices ?? 0) > 0) {
-      items.push({
-        id: `contact-inv-${id}`,
-        icon: 'mdi-receipt-text-outline',
-        label: s && Number(s.receivableDue) > 0 ? `Invoices (${formatIdr(s.receivableDue)} receivable)` : 'Invoices',
-        count: s?.customerInvoices ?? null,
-        module: 'invoicing',
-        permission: 'invoicing.read',
-        onClick: () => nav.open(`/invoicing/customer-invoices?partnerId=${id}`, 'Customer Invoices', 'mdi-receipt-text-outline', 'customer-invoices', `partnerId=${id}`),
-      });
-    }
-    if (flags.value.isVendor || (s?.vendorBills ?? 0) > 0) {
-      items.push({
-        id: `contact-bills-${id}`,
-        icon: 'mdi-file-document-arrow-right-outline',
-        label: s && Number(s.payableDue) > 0 ? `Vendor Bills (${formatIdr(s.payableDue)} payable)` : 'Vendor Bills',
-        count: s?.vendorBills ?? null,
-        module: 'invoicing',
-        permission: 'invoicing.read',
-        onClick: () => nav.open(`/invoicing/vendor-bills?partnerId=${id}`, 'Vendor Bills', 'mdi-file-document-arrow-right-outline', 'vendor-bills', `partnerId=${id}`),
-      });
+    const openInvoices = (extra = '') =>
+      nav.open(`/invoicing/customer-invoices?partnerId=${id}${extra}`, 'Customer Invoices', 'mdi-receipt-text-outline', 'customer-invoices', `partnerId=${id}${extra}`);
+    const openBills = (extra = '') =>
+      nav.open(`/invoicing/vendor-bills?partnerId=${id}${extra}`, 'Vendor Bills', 'mdi-file-document-arrow-right-outline', 'vendor-bills', `partnerId=${id}${extra}`);
+    // What was invoiced, the bills and the balance are always there, also when nothing happened yet
+    const hasDraftsOnly = Boolean(s && s.customerInvoices > 0 && Number(s.totalInvoiced) === 0);
+    items.push({
+      id: `contact-inv-${id}`,
+      icon: 'mdi-receipt-text-outline',
+      label: hasDraftsOnly ? 'Invoices' : 'Invoiced',
+      count: s ? (hasDraftsOnly ? s.customerInvoices : formatIdr(s.totalInvoiced)) : null,
+      module: 'invoicing',
+      permission: 'invoicing.read',
+      onClick: () => openInvoices(),
+    });
+    items.push({
+      id: `contact-bills-${id}`,
+      icon: 'mdi-file-document-arrow-right-outline',
+      label: 'Vendor Bills',
+      count: s?.vendorBills ?? null,
+      alwaysShow: flags.value.isVendor,
+      module: 'invoicing',
+      permission: 'invoicing.read',
+      onClick: () => openBills(),
+    });
+    for (const [key, label, due, always, open] of [
+      ['due', 'Due', s?.receivableDue, flags.value.isCustomer, openInvoices],
+      ['to-pay', 'To pay', s?.payableDue, flags.value.isVendor, openBills],
+    ] as const) {
+      if (due === undefined || (!always && Number(due) === 0)) continue;
+      items.push({ id: `contact-${key}-${id}`, icon: 'mdi-clock-alert-outline', label, count: formatIdr(due), module: 'invoicing', permission: 'invoicing.read', onClick: () => open('&due=OPEN') });
     }
     if (auth.hasPermission('invoicing.payments.read')) {
       items.push({
@@ -147,4 +157,5 @@ export function useContactInvoiceButtons(contactId: Ref<string | undefined>, fla
     }
     return items;
   });
+  return { buttons, summary };
 }

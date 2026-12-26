@@ -15,11 +15,13 @@ export function useInvoicingNavigation() {
 
   return {
     open,
-    openInvoice: (inv: { id: string; documentNumber: string | null; documentType: InvoiceDocumentType }) =>
+    openInvoice: (inv: { id: string; documentNumber: string | null; documentType: InvoiceDocumentType; isReceipt?: boolean }) =>
       open(`/invoicing/invoices/${inv.id}`, documentTitle(inv), DOCUMENT_META[inv.documentType].icon, 'invoice', inv.id),
+    openJournalItems: (inv: { id: string; documentNumber: string | null; documentType: InvoiceDocumentType; isReceipt?: boolean }) =>
+      open(`/invoicing/invoices/${inv.id}/journal-items`, `Journal items ${documentTitle(inv)}`, 'mdi-book-open-page-variant-outline', 'invoice-journal-items', inv.id),
     editInvoice: (inv: { id: string; documentNumber: string | null }) =>
       open(`/invoicing/invoices/${inv.id}/edit`, `Edit ${inv.documentNumber ?? 'draft'}`, 'mdi-pencil-outline', 'invoice-edit', inv.id),
-    newInvoice: (type: 'CUSTOMER_INVOICE' | 'VENDOR_BILL' | 'VENDOR_CREDIT_NOTE', partnerId?: string) =>
+    newInvoice: (type: InvoiceDocumentType, partnerId?: string) =>
       open(
         `/invoicing/invoices/new?type=${type}${partnerId ? `&partnerId=${partnerId}` : ''}`,
         `New ${type === 'CUSTOMER_INVOICE' ? 'invoice' : DOCUMENT_META[type].label.toLowerCase()}`,

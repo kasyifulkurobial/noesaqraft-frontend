@@ -98,7 +98,7 @@ async function submit() {
           <v-text-field v-model.number="amount" type="number" min="0.01" step="any" label="Amount *" prefix="Rp" density="comfortable" variant="outlined" />
           <v-text-field v-model="paymentDate" type="date" label="Date" density="comfortable" variant="outlined" />
         </div>
-        <v-text-field v-model="reference" label="Reference (transfer or receipt number)" density="comfortable" variant="outlined" maxlength="255" hide-details />
+        <v-text-field v-model="reference" label="Memo" density="comfortable" variant="outlined" maxlength="255" hide-details />
       </v-card-text>
       <v-card-actions class="dialog-actions">
         <v-spacer />

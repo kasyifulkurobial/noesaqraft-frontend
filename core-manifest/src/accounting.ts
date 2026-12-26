@@ -1384,12 +1384,29 @@ export interface AutoMatchResult {
 }
 // Invoicing reporting: tax report, invoice analysis, executive summary
 
+export type TaxReportGrouping = 'generic' | 'tax_account' | 'account_tax';
+
+export interface TaxReportAccountBreakdownDto {
+  accountId: string | null;
+  code: string;
+  name: string;
+  base: string;
+  tax: string;
+  compareBase: string | null;
+  compareTax: string | null;
+}
+
 export interface TaxReportRowDto {
   key: string;
   label: string;
   /** Tax base (DPP); credit notes count negative */
   base: string;
   tax: string;
+  rate?: string | null;
+  documentCount?: number;
+  compareBase?: string | null;
+  compareTax?: string | null;
+  accounts?: TaxReportAccountBreakdownDto[];
 }
 
 export interface TaxReportSectionDto {
@@ -1398,6 +1415,8 @@ export interface TaxReportSectionDto {
   rows: TaxReportRowDto[];
   totalBase: string;
   totalTax: string;
+  compareTotalBase?: string | null;
+  compareTotalTax?: string | null;
 }
 
 export interface TaxReportDto {
@@ -1406,9 +1425,26 @@ export interface TaxReportDto {
   sections: TaxReportSectionDto[];
   /** Output VAT minus input VAT: positive is payable */
   netVat: string;
+  compareFrom?: string | null;
+  compareTo?: string | null;
+  compareNetVat?: string | null;
+  netWithholding?: string;
+  compareNetWithholding?: string | null;
+  currencySymbol?: string;
+  unpostedEntriesCount?: number;
 }
 
-export type InvoiceAnalysisGroup = 'PARTNER' | 'PRODUCT' | 'CATEGORY' | 'SALESPERSON';
+export type InvoiceAnalysisGroup = 'PARTNER' | 'PRODUCT' | 'CATEGORY' | 'SALESPERSON' | 'STATUS' | 'JOURNAL';
+export type InvoiceAnalysisMeasure =
+  | 'untaxed'
+  | 'total'
+  | 'quantity'
+  | 'averagePrice'
+  | 'margin'
+  | 'inventoryValue'
+  | 'count';
+export type InvoiceAnalysisStatusFilter = 'POSTED' | 'DRAFT' | 'ALL';
+export type InvoiceAnalysisDocKind = 'ALL' | 'INVOICE' | 'CREDIT_NOTE';
 
 export interface InvoiceAnalysisRowDto {
   key: string;
@@ -1418,6 +1454,10 @@ export interface InvoiceAnalysisRowDto {
   untaxed: number;
   total: number;
   quantity: number;
+  margin?: number;
+  inventoryValue?: number;
+  averagePrice?: number;
+  count?: number;
 }
 
 export interface InvoiceAnalysisDto {
@@ -1426,6 +1466,9 @@ export interface InvoiceAnalysisDto {
   side: 'CUSTOMER' | 'VENDOR';
   groupBy: InvoiceAnalysisGroup;
   rows: InvoiceAnalysisRowDto[];
+  statusFilter?: InvoiceAnalysisStatusFilter;
+  docKind?: InvoiceAnalysisDocKind;
+  currencySymbol?: string;
 }
 
 export interface ExecutiveSummaryRowDto {
@@ -1435,6 +1478,9 @@ export interface ExecutiveSummaryRowDto {
   /** null when the figure cannot be computed (division by zero) */
   value: string | null;
   previous: string | null;
+  formulaHint?: string;
+  greenOnPositive?: boolean;
+  drillTarget?: 'cash-flow' | 'profit-loss' | 'balance-sheet' | 'aged-receivable' | 'aged-payable';
 }
 
 export interface ExecutiveSummaryDto {
@@ -1443,4 +1489,6 @@ export interface ExecutiveSummaryDto {
   compareFrom: string;
   compareTo: string;
   sections: Array<{ label: string; rows: ExecutiveSummaryRowDto[] }>;
+  currencySymbol?: string;
+  unpostedEntriesCount?: number;
 }

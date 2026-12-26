@@ -68,6 +68,8 @@ export interface ContactListItemDto {
   notes?: string | null;
   isActive: boolean;
   primaryCity?: string | null;
+  /** When the photo or logo was last set; null = none */
+  imageUpdatedAt?: string | null;
   tags?: ContactTagRef[];
   /** Tax identity; numbers are stored as digits only */
   taxIdType: TaxIdType | null;
@@ -80,7 +82,36 @@ export interface ContactListItemDto {
   updatedAt: string;
 }
 
-export interface ContactDetailDto extends ContactListItemDto {
+/** The same fields on create, update and read */
+export interface ContactProfileFields {
+  jobPosition?: string | null;
+  industry?: string | null;
+  /** Company registration number, when it differs from the tax number */
+  companyRegistry?: string | null;
+  /** What a new quotation or invoice of this customer starts with */
+  salespersonId?: string | null;
+  customerPaymentTermId?: string | null;
+  customerPaymentMethod?: string | null;
+  priceListId?: string | null;
+  deliveryCarrierId?: string | null;
+  /** Customer code and exemption reason in Avalara */
+  avalaraPartnerCode?: string | null;
+  avalaraExemption?: string | null;
+  tax1099Box?: string | null;
+  /** Address on the Peppol network: scheme (EAS) and number */
+  peppolScheme?: string | null;
+  peppolId?: string | null;
+  /** Shown to whoever picks the contact on a sales or a purchase document */
+  saleWarning?: string | null;
+  purchaseWarning?: string | null;
+  /** MANUAL: the automatic follow-up levels skip this customer */
+  followUpMode?: 'AUTOMATIC' | 'MANUAL';
+  followUpUserId?: string | null;
+  /** No automatic reminder before this day */
+  nextFollowUpDate?: string | null;
+}
+
+export interface ContactDetailDto extends ContactListItemDto, ContactProfileFields {
   /** Set by hand on the contact; empty = detected from the fiscal positions */
   fiscalPositionId?: string | null;
   internalReference?: string | null;
@@ -88,6 +119,12 @@ export interface ContactDetailDto extends ContactListItemDto {
   vendorPaymentTermId?: string | null;
   vendorPaymentTermName?: string | null;
   vendorPaymentMethod?: string | null;
+  fiscalPositionName?: string | null;
+  salespersonName?: string | null;
+  customerPaymentTermName?: string | null;
+  priceListName?: string | null;
+  deliveryCarrierName?: string | null;
+  followUpUserName?: string | null;
   parentContact?: {
     id: string;
     name: string;
@@ -101,6 +138,8 @@ export interface ContactDetailDto extends ContactListItemDto {
     email?: string | null;
     phone?: string | null;
     mobile?: string | null;
+    jobPosition?: string | null;
+    imageUpdatedAt?: string | null;
     isActive?: boolean;
   }>;
 }

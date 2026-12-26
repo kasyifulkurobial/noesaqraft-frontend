@@ -124,6 +124,9 @@ export interface TrackingChangeItem {
   newValue: any;
 }
 
+/** Largest file or picture that can be uploaded; the server stores it compressed */
+export const UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+
 export interface ChatterAttachmentDto {
   id: string;
   companyId: string;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContactAvatar from '@/features/contacts/components/ContactAvatar.vue';
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useViewModeSwitch } from '@/composables/useViewModeSwitch';
@@ -277,9 +278,7 @@ onMounted(() => {
           @keydown.space.self.prevent="openContactDetail(item)"
         >
           <div class="contact-card-head">
-            <span class="contact-avatar" aria-hidden="true">
-              <v-icon :icon="item.type === 'PERSON' ? 'mdi-account-outline' : 'mdi-domain'" size="22" />
-            </span>
+            <ContactAvatar :contact="item" :size="40" />
             <div class="contact-heading">
               <div class="contact-name wp-strong" :title="item.name">{{ item.name }}</div>
               <div class="contact-sub wp-muted" :title="item.parentContactName || undefined">
@@ -483,17 +482,6 @@ onMounted(() => {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-}
-.contact-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 40px;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background-color: var(--erp-primary-soft);
-  color: var(--erp-link);
 }
 .contact-heading {
   flex: 1 1 auto;

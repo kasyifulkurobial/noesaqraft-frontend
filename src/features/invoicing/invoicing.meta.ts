@@ -19,8 +19,8 @@ export const DOCUMENT_META: Record<InvoiceDocumentType, { label: string; plural:
 };
 
 /** Tab and breadcrumb title of an invoice: its number, or what it is while still a draft (Odoo: "Draft Invoice"). */
-export const documentTitle = (d: { documentNumber: string | null; documentType: InvoiceDocumentType }) =>
-  d.documentNumber ?? `Draft ${DOCUMENT_META[d.documentType].label.toLowerCase()}`;
+export const documentTitle = (d: { documentNumber: string | null; documentType: InvoiceDocumentType; isReceipt?: boolean }) =>
+  d.documentNumber ?? `Draft ${d.isReceipt ? 'purchase receipt' : DOCUMENT_META[d.documentType].label.toLowerCase()}`;
 
 export const STATUS_META: Record<InvoiceStatus, { label: string; color: string; bg: string }> = {
   DRAFT: { label: 'Draft', color: 'var(--erp-text-secondary)', bg: 'var(--erp-disabled-bg)' },
@@ -50,8 +50,8 @@ export const BATCH_TONE: Record<BatchPaymentState, { label: string; color: strin
 };
 
 export const AUTO_POST_OPTIONS: ReadonlyArray<{ value: AutoPostMode; title: string }> = [
-  { value: 'no', title: 'By hand' },
-  { value: 'at_date', title: 'On the accounting date' },
+  { value: 'no', title: 'No' },
+  { value: 'at_date', title: 'At the accounting date' },
   { value: 'monthly', title: 'Every month' },
   { value: 'quarterly', title: 'Every quarter' },
   { value: 'yearly', title: 'Every year' },

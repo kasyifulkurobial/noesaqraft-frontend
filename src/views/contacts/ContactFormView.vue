@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { taxesApi } from '@/features/taxes/taxes.service';
-import { CONTACT_ADDRESS_TYPES, COUNTRIES, getStatesForCountries, TAX_ID_TYPES, TAX_ID_TYPE_LABELS, validateTaxIdentity, type ContactAddressType, type ContactType, type TagDto, type TaxIdType } from '@nusa-erp/core-manifest';
+import { CONTACT_ADDRESS_TYPES, COUNTRIES, getStatesForCountries, PEPPOL_SCHEMES, TAX_ID_TYPES, TAX_ID_TYPE_LABELS, validateTaxIdentity, type ContactAddressType, type ContactType, type TagDto, type TaxIdType } from '@nusa-erp/core-manifest';
 import { commercialApi } from '@/features/commercial/api';
-import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
-import { paymentTermsApi } from '@/features/invoicing/payment-terms.api';
+import ContactAvatar from '@/features/contacts/components/ContactAvatar.vue';
+import ContactCommercialFields from '@/features/contacts/components/ContactCommercialFields.vue';
+import ContactFollowUpFields from '@/features/contacts/components/ContactFollowUpFields.vue';
+import ContactImageField from '@/features/contacts/components/ContactImageField.vue';
+import { profileOf, profilePayload } from '@/features/contacts/contact-profile';
 import { contactsApiService } from '@/features/contacts/contacts.service';
-import type { ContactDuplicateDto } from '@nusa-erp/core-manifest';
+import { useContactInvoiceButtons } from '@/features/invoicing/composables/useInvoicingSmartButtons';
+import { formatIdr } from '@/features/invoicing/invoicing.meta';
+import type { ContactDetailDto, ContactDuplicateDto } from '@nusa-erp/core-manifest';
 import { useLeaveGuard } from '@/composables/useLeaveGuard';
-import { ref, computed, onMounted, watch, onBeforeUnmount } from 'vue';
+import { ref, computed, nextTick, onMounted, watch, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useContactsStore, type CreateContactPayload, type UpdateContactPayload } from '@/stores/contacts';
 import { useWorkspaceStore } from '@/stores/workspace';
@@ -15,7 +19,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useTabBack, useTabNavigation } from '@/composables/useTabNavigation';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
-import PageHeader from '@/components/common/PageHeader.vue';
+import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -26,7 +30,7 @@ const openTab = useTabNavigation('contacts');
 const isEditMode = computed(() => !!route.params.id && route.params.id !== 'new');
 const contactId = computed(() => (isEditMode.value ? (route.params.id as string) : ''));
 
-const type = ref<ContactType>('COMPANY');
+const type = ref<ContactType>(route.query.type === 'PERSON' ? 'PERSON' : 'COMPANY');
 const name = ref('');
 // "New vendor" opens the form for a vendor only
 const startsAsVendor = route.query.category === 'vendor';
@@ -36,43 +40,26 @@ const email = ref('');
 const phone = ref('');
 const mobile = ref('');
 const website = ref('');
-const parentContactId = ref<string | null>(null);
+const parentContactId = ref<string | null>((route.query.parentContactId as string) || null);
 const notes = ref('');
 // Tax identity: same rules as the API, shared in core-manifest
 const taxIdType = ref<TaxIdType | null>(null);
 const taxIdNumber = ref('');
 const nitku = ref('');
 const isPkp = ref(false);
-const fiscalPositionId = ref<string | null>(null);
-const fiscalPositions = ref<{ value: string; title: string }[]>([]);
-onMounted(() =>
-  taxesApi
-    .listFiscalPositions()
-    .then((rows) => (fiscalPositions.value = rows.filter((p) => p.isActive).map((p) => ({ value: p.id, title: p.name }))))
-    .catch(() => {}),
-);
-const internalReference = ref('');
-// What a new bill of this vendor starts with. The choices need the Invoicing app and access to it: without them the fields stay out
-const vendorPaymentTermId = ref<string | null>(null);
-const vendorPaymentMethod = ref<string | null>(null);
-const paymentTerms = ref<{ value: string; title: string }[]>([]);
-const paymentMethods = ref<string[]>([]);
-onMounted(() => {
-  paymentTermsApi
-    .list(true)
-    .then((rows) => (paymentTerms.value = rows.filter((t) => t.isActive || t.id === vendorPaymentTermId.value).map((t) => ({ value: t.id, title: t.name }))))
-    .catch(() => {});
-  invoicingApi
-    .getJournals()
-    .then((rows) => (paymentMethods.value = [...new Set(rows.filter((j) => j.isActive).flatMap((j) => j.outboundMethods ?? []))]))
-    .catch(() => {});
-});
+// What the tabs edit
+const saved = ref<ContactDetailDto | null>(null);
+const profile = ref(profileOf());
+const { summary } = useContactInvoiceButtons(computed(() => saved.value?.id), saved);
+const imageField = ref<InstanceType<typeof ContactImageField> | null>(null);
+const tab = ref<'contacts' | 'commercial' | 'invoicing' | 'notes'>('contacts');
 const taxIdTypeItems = TAX_ID_TYPES.map((value) => ({ value, title: TAX_ID_TYPE_LABELS[value] }));
 const hasTin = computed(() => taxIdType.value === 'NPWP' || taxIdType.value === 'NIK');
 
 // Credit Limit & Partner Bank Accounts
 // Bank accounts and the credit limit are for contacts.financial: without it the section is hidden and the request leaves both out
 const canFinancial = computed(() => useAuthStore().hasPermission('contacts.financial'));
+const canCreate = computed(() => useAuthStore().hasPermission('contacts.create'));
 const creditLimit = ref<number>(0);
 interface BankAccountRow {
   bankName: string;
@@ -199,14 +186,12 @@ onMounted(async () => {
         website.value = contact.website || '';
         parentContactId.value = contact.parentContactId || null;
         notes.value = contact.notes || '';
-        internalReference.value = contact.internalReference ?? '';
-        vendorPaymentTermId.value = contact.vendorPaymentTermId ?? null;
-        vendorPaymentMethod.value = contact.vendorPaymentMethod ?? null;
+        saved.value = contact;
+        profile.value = profileOf(contact);
         taxIdType.value = contact.taxIdType;
         taxIdNumber.value = contact.taxIdNumber || '';
         nitku.value = contact.nitku || '';
         isPkp.value = contact.isPkp;
-        fiscalPositionId.value = contact.fiscalPositionId ?? null;
         creditLimit.value = Number(contact.creditLimit ?? 0) || 0;
         bankAccounts.value = (contact.bankAccounts ?? []).map((b) => ({
           bankName: b.bankName,
@@ -251,11 +236,20 @@ onMounted(async () => {
       isLoadingContact.value = false;
     }
   }
+  const parentId = parentContactId.value;
+  if (parentId && !contactsStore.companyOptions.some((c) => c.id === parentId)) {
+    const parent = saved.value?.parentContact ?? (await contactsApiService.getContactById(parentId).catch(() => null));
+    if (parent) otherParent.value = { id: parent.id, name: parent.name };
+  }
+  await nextTick();
+  watch(profile, onFormChanged, { deep: true });
 });
 
+// The options hold the first 100 companies; the chosen one can be another
+const otherParent = ref<{ id: string; name: string } | null>(null);
 const availableParentCompanies = computed(() => {
-  if (!contactId.value) return contactsStore.companyOptions;
-  return contactsStore.companyOptions.filter((c) => c.id !== contactId.value);
+  const options = contactsStore.companyOptions.filter((c) => c.id !== contactId.value);
+  return otherParent.value ? [otherParent.value, ...options] : options;
 });
 
 function onFormChanged() {
@@ -275,6 +269,11 @@ function confirmDiscard() {
   isDirty.value = false;
   isDiscardConfirmOpen.value = false;
   navigateBack();
+}
+
+function addPerson() {
+  const query = new URLSearchParams({ type: 'PERSON', parentContactId: contactId.value, ...(isVendor.value && !isCustomer.value ? { category: 'vendor' } : {}) });
+  openTab(`/contacts/new?${query}`, 'New contact person', 'mdi-account-plus-outline', 'contact-new', contactId.value);
 }
 
 const tabBack = useTabBack();
@@ -314,6 +313,7 @@ async function handleSave() {
   if (startedAddress && !city.value.trim()) formErrors.value.city = 'Enter the city for the address';
   const incompleteExtra = extraAddresses.value.findIndex((a) => !a.street.trim() || !a.city.trim());
   if (incompleteExtra >= 0) formErrors.value.extraAddresses = `Address ${incompleteExtra + 1} needs a street and a city`;
+  if (incompleteExtra >= 0) tab.value = 'contacts';
   if (Object.keys(formErrors.value).length > 0) return;
   const taxPayload = tax.ok ? tax.value : null;
 
@@ -371,10 +371,7 @@ async function handleSave() {
         notes: notes.value.trim() || null,
         ...(canFinancial.value ? { creditLimit: isCustomer.value ? Math.max(0, Number(creditLimit.value) || 0) : 0, bankAccounts: cleanBankAccounts } : {}),
         ...taxPayload,
-        fiscalPositionId: fiscalPositionId.value,
-        internalReference: internalReference.value.trim() || null,
-        vendorPaymentTermId: vendorPaymentTermId.value,
-        vendorPaymentMethod: vendorPaymentMethod.value || null,
+        ...profilePayload(profile.value),
         address: addressData,
         extraAddresses: extraPayload,
         tagIds: tagIds.value,
@@ -385,6 +382,7 @@ async function handleSave() {
         throw new Error(result.message || 'Could not update the contact');
       }
       const updated = result.contact;
+      await imageField.value?.commit(updated.id);
       isDirty.value = false;
 
       openDetail(updated);
@@ -402,10 +400,7 @@ async function handleSave() {
         notes: notes.value.trim() || undefined,
         ...(canFinancial.value ? { creditLimit: isCustomer.value ? Math.max(0, Number(creditLimit.value) || 0) : 0, bankAccounts: cleanBankAccounts } : {}),
         ...taxPayload,
-        fiscalPositionId: fiscalPositionId.value ?? undefined,
-        internalReference: internalReference.value.trim() || null,
-        vendorPaymentTermId: vendorPaymentTermId.value,
-        vendorPaymentMethod: vendorPaymentMethod.value || null,
+        ...profilePayload(profile.value),
         address: addressData ?? undefined,
         extraAddresses: extraPayload,
         tagIds: tagIds.value,
@@ -416,6 +411,8 @@ async function handleSave() {
         throw new Error(result.message || 'Could not create the contact');
       }
       const created = result.contact;
+      // The contact exists from here on: a refused image must not lead to saving it a second time
+      await imageField.value?.commit(created.id).catch(() => undefined);
       isDirty.value = false;
 
       openDetail(created);
@@ -426,29 +423,20 @@ async function handleSave() {
     isSubmitting.value = false;
   }
 }
+
+const headerActions = computed<RecordAction[]>(() => [
+  { id: 'save', label: 'Save', icon: 'mdi-content-save-outline', primary: true, loading: isSubmitting.value, disabled: isLoadingContact.value, onClick: () => void handleSave() },
+  { id: 'discard', label: 'Discard', icon: 'mdi-close', disabled: isSubmitting.value, onClick: handleDiscard },
+]);
 </script>
 
 <template>
   <div class="wp-page pa-4 pa-md-6">
-    <PageHeader
+    <RecordHeader
       :title="isEditMode ? `Edit ${name || 'contact'}` : startsAsVendor ? 'New vendor' : 'New contact'"
       subtitle="Contact data is used in sales, purchasing and invoicing."
-    >
-      <template #actions>
-        <v-btn variant="outlined" class="text-none" :disabled="isSubmitting" @click="handleDiscard">Discard</v-btn>
-        <v-btn
-          color="primary"
-          elevation="0"
-          class="text-none"
-          prepend-icon="mdi-content-save-outline"
-          :loading="isSubmitting"
-          :disabled="isLoadingContact"
-          @click="handleSave"
-        >
-          Save
-        </v-btn>
-      </template>
-    </PageHeader>
+      :actions="headerActions"
+    />
 
     <v-alert v-if="submitError" type="error" variant="tonal" density="compact" closable class="mb-4" @click:close="submitError = null">
       {{ submitError }}
@@ -456,24 +444,7 @@ async function handleSave() {
 
     <LoadingState v-if="isLoadingContact" :rows="5" :columns="2" />
 
-    <form v-else class="form-card" novalidate @submit.prevent="handleSave">
-      <div class="choice-row">
-        <fieldset class="choice-group">
-          <legend class="choice-legend">Contact type</legend>
-          <v-radio-group v-model="type" inline hide-details density="compact" @update:model-value="onFormChanged">
-            <v-radio label="Company" value="COMPANY" color="primary" />
-            <v-radio label="Individual" value="PERSON" color="primary" />
-          </v-radio-group>
-        </fieldset>
-        <fieldset class="choice-group">
-          <legend class="choice-legend">Category *</legend>
-          <div class="choice-inline">
-            <v-checkbox v-model="isCustomer" label="Customer" color="primary" hide-details density="compact" @update:model-value="onFormChanged" />
-            <v-checkbox v-model="isVendor" label="Vendor" color="primary" hide-details density="compact" @update:model-value="onFormChanged" />
-          </div>
-        </fieldset>
-      </div>
-
+    <form v-else novalidate @submit.prevent="handleSave">
       <v-alert v-if="duplicates.length" type="warning" variant="tonal" density="compact" class="mb-4">
         <div class="mb-1">A contact like this already exists:</div>
         <div v-for="d in duplicates" :key="d.id">
@@ -483,164 +454,132 @@ async function handleSave() {
         <div class="wp-muted mt-1">You can still save. To combine two contacts, open the one to keep and choose Merge duplicates.</div>
       </v-alert>
 
-      <section class="form-section">
-        <h2 class="wp-section-title">Identity and communication</h2>
-        <div class="form-grid">
-          <v-text-field
-            v-model="name"
-            :label="type === 'PERSON' ? 'Full name *' : 'Company name *'"
-            required
-            aria-required="true"
-            variant="outlined"
-            density="comfortable"
-            :error-messages="formErrors.name"
-            @update:model-value="onFormChanged"
-          />
-          <v-autocomplete
-            v-if="type === 'PERSON'"
-            v-model="parentContactId"
-            :items="availableParentCompanies"
-            item-title="name"
-            item-value="id"
-            label="Parent company"
-            hint="The company this person works for"
-            persistent-hint
-            variant="outlined"
-            density="comfortable"
-            clearable
-            @update:model-value="onFormChanged"
-          />
-          <v-text-field
-            v-model="email"
-            label="Email"
-            type="email"
-            variant="outlined"
-            density="comfortable"
-            :error-messages="formErrors.email"
-            @update:model-value="onFormChanged"
-          />
-          <v-text-field v-model="phone" label="Office phone" type="tel" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
-          <v-text-field v-model="mobile" label="Mobile or WhatsApp" type="tel" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
-          <v-text-field v-model="website" label="Website" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
-          <v-text-field v-model="internalReference" label="Internal reference" placeholder="Your own code, e.g. V-0012" maxlength="60" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
+      <section class="wp-card mb-4" aria-label="Identity">
+        <div class="identity">
+          <ContactImageField ref="imageField" :contact-id="contactId" :image-updated-at="saved?.imageUpdatedAt ?? null" :person="type === 'PERSON'" @changed="onFormChanged" />
+          <div class="identity-main">
+            <div class="choice-row">
+              <v-radio-group v-model="type" inline hide-details density="compact" aria-label="Contact type" @update:model-value="onFormChanged">
+                <v-radio label="Person" value="PERSON" color="primary" />
+                <v-radio label="Company" value="COMPANY" color="primary" />
+              </v-radio-group>
+              <div class="choice-inline" role="group" aria-label="Category">
+                <v-checkbox v-model="isCustomer" label="Customer" color="primary" hide-details density="compact" @update:model-value="onFormChanged" />
+                <v-checkbox v-model="isVendor" label="Vendor" color="primary" hide-details density="compact" @update:model-value="onFormChanged" />
+              </div>
+            </div>
+            <v-text-field
+              v-model="name"
+              :label="type === 'PERSON' ? 'Full name *' : 'Company name *'"
+              aria-required="true"
+              variant="outlined"
+              density="comfortable"
+              hide-details="auto"
+              class="name"
+              :error-messages="formErrors.name"
+              @update:model-value="onFormChanged"
+            />
+            <div v-if="type === 'PERSON'" class="form-grid">
+              <v-autocomplete v-model="parentContactId" :items="availableParentCompanies" item-title="name" item-value="id" label="Works for" placeholder="Company" variant="outlined" density="comfortable" clearable hide-details @update:model-value="onFormChanged" />
+              <v-text-field v-model="profile.jobPosition" label="Job position" placeholder="Sales director" maxlength="100" variant="outlined" density="comfortable" hide-details />
+            </div>
+          </div>
+        </div>
+
+        <div class="halves">
+          <div>
+            <h2 class="wp-section-title">Address</h2>
+            <div class="form-grid">
+              <v-text-field v-model="street" class="wide" label="Street" variant="outlined" density="comfortable" hide-details="auto" :error-messages="formErrors.street" @update:model-value="onFormChanged" />
+              <v-text-field v-model="street2" class="wide" label="Building, floor or unit" variant="outlined" density="comfortable" hide-details @update:model-value="onFormChanged" />
+              <v-text-field v-model="city" label="City or regency" variant="outlined" density="comfortable" hide-details="auto" :error-messages="formErrors.city" @update:model-value="onFormChanged" />
+              <v-combobox :model-value="province" :items="provinceItems(countryCode)" label="Province" variant="outlined" density="comfortable" hide-details @update:model-value="province = $event ?? ''; onFormChanged()" />
+              <v-text-field v-model="postalCode" label="Postal code" variant="outlined" density="comfortable" hide-details @update:model-value="onFormChanged" />
+              <v-select v-model="countryCode" :items="countryItems" label="Country" variant="outlined" density="comfortable" hide-details @update:model-value="onFormChanged" />
+              <v-text-field v-model="addressLabel" class="wide" label="Address label" placeholder="Head office, Warehouse" variant="outlined" density="comfortable" hide-details @update:model-value="onFormChanged" />
+            </div>
+          </div>
+          <div>
+            <h2 class="wp-section-title">Communication</h2>
+            <div class="form-grid">
+              <v-text-field v-model="phone" label="Office phone" type="tel" variant="outlined" density="comfortable" hide-details @update:model-value="onFormChanged" />
+              <v-text-field v-model="mobile" label="Mobile or WhatsApp" type="tel" variant="outlined" density="comfortable" hide-details @update:model-value="onFormChanged" />
+              <v-text-field v-model="email" label="Email" type="email" variant="outlined" density="comfortable" hide-details="auto" :error-messages="formErrors.email" @update:model-value="onFormChanged" />
+              <v-text-field v-model="website" label="Website" variant="outlined" density="comfortable" hide-details @update:model-value="onFormChanged" />
+              <v-select v-model="tagIds" class="wide" :items="availableTags" item-value="id" item-title="name" label="Tags" multiple chips closable-chips clearable variant="outlined" density="comfortable" hide-details @update:model-value="onFormChanged" />
+            </div>
+            <h2 class="wp-section-title mt-6">Tax identity</h2>
+            <div class="form-grid">
+              <v-select
+                v-model="taxIdType"
+                :items="taxIdTypeItems"
+                label="Identity type"
+                clearable
+                variant="outlined"
+                density="comfortable"
+                hint="NPWP for businesses; NIK for individuals"
+                persistent-hint
+                @update:model-value="onFormChanged"
+              />
+              <v-text-field
+                v-model="taxIdNumber"
+                :label="taxIdType ? `${TAX_ID_TYPE_LABELS[taxIdType]} number` : 'Identity number'"
+                :disabled="!taxIdType"
+                inputmode="numeric"
+                maxlength="40"
+                variant="outlined"
+                density="comfortable"
+                :hint="taxIdType === 'NPWP' ? '16 digits; the old 15-digit format is converted automatically' : undefined"
+                persistent-hint
+                :error-messages="formErrors.taxIdNumber"
+                @update:model-value="onFormChanged"
+              />
+              <v-text-field
+                v-if="hasTin"
+                v-model="nitku"
+                label="NITKU"
+                inputmode="numeric"
+                maxlength="40"
+                variant="outlined"
+                density="comfortable"
+                hint="Optional, 22 digits: identity number + 6-digit place of business code"
+                persistent-hint
+                :error-messages="formErrors.nitku"
+                @update:model-value="onFormChanged"
+              />
+            </div>
+            <v-checkbox v-model="isPkp" label="Taxable entrepreneur (PKP)" color="primary" density="compact" hide-details="auto" :error-messages="formErrors.isPkp" @update:model-value="onFormChanged" />
+          </div>
         </div>
       </section>
 
-      <section v-if="isVendor && (paymentTerms.length || paymentMethods.length)" class="form-section">
-        <h2 class="wp-section-title">When you buy from them</h2>
-        <p class="wp-muted mb-3">New bills of this vendor start with these.</p>
-        <div class="form-grid">
-          <v-autocomplete v-model="vendorPaymentTermId" :items="paymentTerms" label="Payment terms" clearable variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
-          <v-combobox v-model="vendorPaymentMethod" :items="paymentMethods" label="Payment method" clearable variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
-        </div>
-      </section>
-
-      <section class="form-section">
-        <h2 class="wp-section-title">Tax identity</h2>
-        <div class="form-grid">
-          <v-select
-            v-model="taxIdType"
-            :items="taxIdTypeItems"
-            label="Identity type"
-            clearable
-            variant="outlined"
-            density="comfortable"
-            hint="NPWP for businesses; NIK for individuals"
-            persistent-hint
-            @update:model-value="onFormChanged"
-          />
-          <v-text-field
-            v-model="taxIdNumber"
-            :label="taxIdType ? `${TAX_ID_TYPE_LABELS[taxIdType]} number` : 'Identity number'"
-            :disabled="!taxIdType"
-            inputmode="numeric"
-            maxlength="40"
-            variant="outlined"
-            density="comfortable"
-            :hint="taxIdType === 'NPWP' ? '16 digits; the old 15-digit format is converted automatically' : undefined"
-            persistent-hint
-            :error-messages="formErrors.taxIdNumber"
-            @update:model-value="onFormChanged"
-          />
-          <v-text-field
-            v-if="hasTin"
-            v-model="nitku"
-            label="NITKU"
-            inputmode="numeric"
-            maxlength="40"
-            variant="outlined"
-            density="comfortable"
-            hint="Optional, 22 digits: identity number + 6-digit place of business code"
-            persistent-hint
-            :error-messages="formErrors.nitku"
-            @update:model-value="onFormChanged"
-          />
-        </div>
-        <v-checkbox
-          v-model="isPkp"
-          label="Taxable entrepreneur (PKP)"
-          color="primary"
-          density="compact"
-          hide-details="auto"
-          :error-messages="formErrors.isPkp"
-          @update:model-value="onFormChanged"
-        />
-        <v-select
-          v-model="fiscalPositionId"
-          :items="fiscalPositions"
-          label="Fiscal position"
-          placeholder="Detected automatically"
-          persistent-placeholder
-          clearable
-          variant="outlined"
-          density="comfortable"
-          class="mt-3"
-          hint="Replaces the default taxes on this contact's documents"
-          persistent-hint
-          @update:model-value="onFormChanged"
-        />
-      </section>
-
-      <section class="form-section">
-        <h2 class="wp-section-title">Tags</h2>
-        <v-select
-          v-model="tagIds"
-          :items="availableTags"
-          item-value="id"
-          item-title="name"
-          label="Contact tags"
-          placeholder="Assign tags"
-          hint="Tags are managed under Configuration, Contact Tags"
-          persistent-hint
-          multiple
-          chips
-          closable-chips
-          clearable
-          variant="outlined"
-          density="comfortable"
-          @update:model-value="onFormChanged"
-        />
-      </section>
-
-      <section class="form-section">
-        <h2 class="wp-section-title">Primary address</h2>
-        <div class="form-grid">
-          <v-text-field v-model="addressLabel" label="Address label" hint="For example Head office or Warehouse" persistent-hint variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
-          <v-text-field v-model="street" label="Street" variant="outlined" density="comfortable" :error-messages="formErrors.street" @update:model-value="onFormChanged" />
-          <v-text-field v-model="street2" label="Building, floor or unit" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
-          <v-text-field v-model="city" label="City or regency" variant="outlined" density="comfortable" :error-messages="formErrors.city" @update:model-value="onFormChanged" />
-          <v-combobox :model-value="province" :items="provinceItems(countryCode)" label="Province" variant="outlined" density="comfortable" @update:model-value="province = $event ?? ''; onFormChanged()" />
-          <v-text-field v-model="postalCode" label="Postal code" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
-          <v-select v-model="countryCode" :items="countryItems" label="Country" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
-        </div>
-      </section>
-
-      <section class="form-section">
-        <div class="d-flex align-center justify-space-between mb-3">
-          <h2 class="wp-section-title mb-0">Other addresses</h2>
-          <v-btn variant="outlined" size="small" class="text-none" prepend-icon="mdi-map-marker-plus" @click="addExtraAddress">Add address</v-btn>
-        </div>
-        <p class="wp-muted mb-3">Documents use the invoice address for invoices and the delivery address for deliveries; without one they use the primary address.</p>
+      <section class="wp-card tabs-card" aria-label="More information">
+        <v-tabs v-model="tab" density="comfortable" color="primary" show-arrows class="tabs">
+          <v-tab value="contacts" class="text-none">Contacts</v-tab>
+          <v-tab value="commercial" class="text-none">Sales &amp; purchase</v-tab>
+          <v-tab value="invoicing" class="text-none">Invoicing</v-tab>
+          <v-tab value="notes" class="text-none">Notes</v-tab>
+        </v-tabs>
+        <v-window v-model="tab" class="panel">
+          <v-window-item value="contacts">
+            <template v-if="type === 'COMPANY'">
+              <div class="part-head">
+                <h2 class="wp-section-title mb-0">Contact persons</h2>
+                <v-btn v-if="isEditMode && canCreate" variant="outlined" size="small" class="text-none" prepend-icon="mdi-account-plus-outline" @click="addPerson">Add contact person</v-btn>
+              </div>
+              <div v-if="saved?.subContacts?.length" class="people">
+                <button v-for="p in saved.subContacts" :key="p.id" type="button" class="person" @click="openDetail(p)">
+                  <ContactAvatar :contact="p" :size="40" />
+                  <span class="person-text"><strong>{{ p.name }}</strong><span>{{ p.jobPosition || p.email || p.mobile || p.phone || 'No details yet' }}</span></span>
+                </button>
+              </div>
+              <p v-else class="wp-muted">{{ isEditMode ? 'Nobody yet.' : 'Save the company first; then its contact persons can be added here.' }}</p>
+            </template>
+            <div class="part-head" :class="{ 'mt-6': type === 'COMPANY' }">
+              <h2 class="wp-section-title mb-0">Other addresses</h2>
+              <v-btn variant="outlined" size="small" class="text-none" prepend-icon="mdi-map-marker-plus" @click="addExtraAddress">Add address</v-btn>
+            </div>
+            <p class="wp-muted mb-3">Invoices use the invoice address and deliveries the delivery address; without one they use the address above.</p>
         <v-alert v-if="formErrors.extraAddresses" type="error" variant="tonal" density="compact" class="mb-3">{{ formErrors.extraAddresses }}</v-alert>
         <div v-for="(a, i) in extraAddresses" :key="i" class="form-grid mb-4">
           <v-select v-model="a.type" :items="extraTypeItems" label="Type" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
@@ -654,36 +593,18 @@ async function handleSave() {
           <div class="d-flex align-center"><v-btn variant="text" color="error" size="small" class="text-none" prepend-icon="mdi-delete-outline" @click="removeExtraAddress(i)">Remove</v-btn></div>
         </div>
         <p v-if="extraAddresses.length === 0" class="wp-muted">No other address.</p>
-      </section>
+          </v-window-item>
 
-      <section v-if="canFinancial" class="form-section">
-        <div class="d-flex align-center justify-space-between mb-3">
-          <h2 class="wp-section-title mb-0">Credit limit &amp; bank accounts</h2>
-          <v-btn
-            variant="outlined"
-            size="small"
-            class="text-none"
-            prepend-icon="mdi-bank-plus"
-            @click="addBankAccount"
-          >
-            Add bank account
-          </v-btn>
-        </div>
-        <div v-if="isCustomer" class="form-grid mb-4">
-          <v-text-field
-            v-model.number="creditLimit"
-            label="Customer credit limit (IDR)"
-            type="number"
-            min="0"
-            prefix="Rp"
-            variant="outlined"
-            density="comfortable"
-            hint="0 = no credit limit warning on Sales Orders and Customer Invoices"
-            persistent-hint
-            @update:model-value="onFormChanged"
-          />
-        </div>
+          <v-window-item value="commercial" eager>
+            <ContactCommercialFields v-model="profile" :contact="saved" />
+          </v-window-item>
 
+          <v-window-item value="invoicing">
+            <template v-if="canFinancial">
+              <div class="part-head">
+                <h2 class="wp-section-title mb-0">Bank accounts</h2>
+                <v-btn variant="outlined" size="small" class="text-none" prepend-icon="mdi-bank-plus" @click="addBankAccount">Add bank account</v-btn>
+              </div>
         <p v-if="bankAccounts.length === 0" class="text-body-2 text-medium-emphasis mb-0">
           No partner bank accounts added yet. Add bank accounts for vendor payouts or customer refunds.
         </p>
@@ -751,21 +672,55 @@ async function handleSave() {
             </div>
           </div>
         </div>
-      </section>
+            </template>
+            <p v-else class="wp-muted">Bank accounts and credit limits are only shown to people who may see financial data of contacts.</p>
+            <div class="halves">
+              <section aria-labelledby="cf-follow">
+                <h2 id="cf-follow" class="wp-section-title">Invoice follow-ups</h2>
+                <ContactFollowUpFields v-model="profile" :contact="saved" />
+              </section>
+              <div class="notes">
+                <section aria-labelledby="cf-peppol">
+                  <h2 id="cf-peppol" class="wp-section-title">Customer invoices</h2>
+                  <div class="form-grid">
+                    <v-autocomplete v-model="profile.peppolScheme" :items="PEPPOL_SCHEMES" label="Peppol scheme" clearable variant="outlined" density="comfortable" hide-details />
+                    <v-text-field v-model="profile.peppolId" label="Peppol ID" maxlength="50" variant="outlined" density="comfortable" hide-details />
+                  </div>
+                  <p class="wp-hint mt-1">Kept on the contact: invoices are not sent over Peppol yet.</p>
+                </section>
+                <section aria-labelledby="cf-credit">
+                  <h2 id="cf-credit" class="wp-section-title">Credit limits</h2>
+                  <dl v-if="summary" class="wp-facts mb-4">
+                    <div><dt>Total receivable</dt><dd>{{ formatIdr(summary.receivableDue) }}</dd></div>
+                    <div><dt>Days sales outstanding (DSO)</dt><dd>{{ summary.daysSalesOutstanding }} days</dd></div>
+                  </dl>
+                  <v-text-field
+                    v-if="canFinancial"
+                    v-model.number="creditLimit"
+                    label="Partner limit"
+                    type="number"
+                    min="0"
+                    prefix="Rp"
+                    :disabled="!isCustomer"
+                    variant="outlined"
+                    density="comfortable"
+                    :hint="isCustomer ? 'Warns on sales orders and customer invoices; 0 = no limit' : 'Tick Customer above to set a limit'"
+                    persistent-hint
+                    @update:model-value="onFormChanged"
+                  />
+                </section>
+              </div>
+            </div>
+          </v-window-item>
 
-      <section class="form-section">
-        <h2 class="wp-section-title">Internal notes</h2>
-        <v-textarea
-          v-model="notes"
-          label="Notes"
-          hint="Only visible to your team, for example bank accounts or payment preferences."
-          persistent-hint
-          rows="3"
-          auto-grow
-          variant="outlined"
-          density="comfortable"
-          @update:model-value="onFormChanged"
-        />
+          <v-window-item value="notes">
+            <div class="notes">
+              <v-textarea v-model="notes" label="Internal notes" hint="Only visible to your team" persistent-hint rows="3" auto-grow variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
+              <v-textarea v-if="isCustomer" v-model="profile.saleWarning" label="Warning on sales" placeholder="Shown on every quotation and customer invoice of this contact" maxlength="500" rows="2" auto-grow variant="outlined" density="comfortable" hide-details />
+              <v-textarea v-if="isVendor" v-model="profile.purchaseWarning" label="Warning on purchases" placeholder="Shown on every purchase order and bill of this contact" maxlength="500" rows="2" auto-grow variant="outlined" density="comfortable" hide-details />
+            </div>
+          </v-window-item>
+        </v-window>
       </section>
     </form>
 
@@ -798,49 +753,123 @@ async function handleSave() {
   outline-offset: 2px;
   border-radius: 2px;
 }
-.form-card {
-  background-color: var(--erp-surface);
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-radius-lg);
-  padding: 20px;
-  width: 100%;
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.identity-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.name {
+  flex: 0 0 auto;
+}
+
+.name :deep(input) {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.halves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 24px 40px;
+  margin-top: 24px;
+}
+
+.halves .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 12px 16px;
 }
 
-.form-section {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid var(--erp-divider);
+.wide {
+  grid-column: 1 / -1;
 }
 
-.choice-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 40px;
-}
-
-.choice-group {
-  border: none;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-
-.choice-legend {
-  font-size: var(--erp-fs-label);
-  font-weight: 500;
-  color: var(--erp-text-secondary);
-}
-
+.choice-row,
 .choice-inline {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 16px;
+  gap: 0 24px;
+}
+
+.tabs-card {
+  padding: 0;
+}
+
+.tabs {
+  border-bottom: 1px solid var(--erp-divider);
+}
+
+.panel {
+  padding: 20px;
+}
+
+.part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius-md);
+  background-color: var(--erp-surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.person:hover {
+  border-color: var(--erp-action);
+}
+
+.person:focus-visible {
+  outline: 2px solid var(--erp-focus-ring);
+  outline-offset: 1px;
+}
+
+.person-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.person-text > span {
+  font-size: 12px;
+  color: var(--erp-text-secondary);
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .bank-account-row {
@@ -852,6 +881,11 @@ async function handleSave() {
 
 @media (max-width: 900px) {
   .bank-account-row {
+    grid-template-columns: 1fr;
+  }
+
+  .halves,
+  .halves .form-grid {
     grid-template-columns: 1fr;
   }
 }

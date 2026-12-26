@@ -408,6 +408,12 @@ table.wp-table .wp-indent {
   color: #344C40 !important;
 }
 
+/* The chosen button of a toggle must stand out from the neutral outline above */
+.v-btn-toggle .v-btn--variant-outlined.v-btn--active:not(.v-btn--color-error):not(.v-btn--color-warning):not(.v-btn--color-success):not(.v-btn--color-info) {
+  background-color: var(--erp-primary-soft) !important;
+  color: var(--erp-link) !important;
+}
+
 /* Global master data link button for clickable Contacts and Products */
 .link-btn {
   padding: 0;
@@ -488,6 +494,29 @@ table.wp-table .wp-indent {
 /* List screens (Products, Product Variants, Price Lists, Discount & Loyalty): same page padding */
 .wp-list-page {
   padding: 20px var(--erp-page-pad);
+}
+
+/* Totals of every row the filter finds, below a list */
+.wp-sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 12px 4px 0;
+  font-size: 13px;
+}
+
+.wp-sums div {
+  display: flex;
+  gap: 8px;
+}
+
+.wp-sums dt {
+  color: var(--erp-text-secondary);
+}
+
+.wp-sums dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Record cards (the "Cards" view of list screens): same look as the Products cards */

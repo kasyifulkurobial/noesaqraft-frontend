@@ -73,7 +73,9 @@ onMounted(async () => {
       // fall through to the default journal
     }
   }
-  journalId.value = bankJournals.value.find((j) => j.type === 'BANK')?.id ?? bankJournals.value[0]?.id ?? null;
+  const qJournal =
+    typeof route.query.journalId === 'string' ? bankJournals.value.find((j) => j.id === route.query.journalId)?.id : undefined;
+  journalId.value = qJournal ?? bankJournals.value.find((j) => j.type === 'BANK')?.id ?? bankJournals.value[0]?.id ?? null;
 });
 
 // "Open" = unreconciled and partial lines; the API filters one status at a time

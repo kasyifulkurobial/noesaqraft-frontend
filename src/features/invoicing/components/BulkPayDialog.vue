@@ -8,12 +8,13 @@ import { useInvoicingNavigation } from '../composables/useInvoicingNavigation';
 import { usePaymentJournals } from '../composables/usePaymentJournals';
 import { formatIdr, newKey } from '../invoicing.meta';
 
-/** Pays several bills (or receives several refunds) in one go; shows who gets what before anything is booked */
+/** Pays or receives several documents in one go; shows who gets what before anything is booked */
 const props = defineProps<{ modelValue: boolean; documents: InvoiceListItemDto[] }>();
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; paid: [] }>();
 
 const nav = useInvoicingNavigation();
-const outbound = computed(() => props.documents[0]?.documentType !== 'VENDOR_CREDIT_NOTE');
+const outbound = computed(() => ['VENDOR_BILL', 'CUSTOMER_CREDIT_NOTE'].includes(props.documents[0]?.documentType ?? 'VENDOR_BILL'));
+const partner = computed(() => (props.documents[0]?.documentType.startsWith('CUSTOMER') ? 'customer' : 'vendor'));
 const { journalId, journal, methodLine, methodLines, method, options, load } = usePaymentJournals(() => outbound.value);
 const paymentDate = ref<string | null>(todayIso());
 const reference = ref('');
@@ -121,13 +122,13 @@ function openBatch(batch: { id: string; name: string }) {
         <v-card-text>
           <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-3">{{ error }}</v-alert>
           <div class="grid">
-            <v-select v-model="journalId" :items="options" :label="outbound ? 'Pay from *' : 'Receive on *'" variant="outlined" density="comfortable" hide-details />
+            <v-select v-model="journalId" :items="options" label="Journal *" variant="outlined" density="comfortable" hide-details />
             <v-select v-model="methodLine" :items="methodLines" label="Payment method" variant="outlined" density="comfortable" hide-details />
             <AppDatePicker v-model="paymentDate" label="Payment date *" :clearable="false" hide-details />
-            <v-text-field v-model="reference" label="Reference" placeholder="The document numbers" persistent-placeholder maxlength="255" variant="outlined" density="comfortable" hide-details />
+            <v-text-field v-model="reference" label="Memo" placeholder="The document numbers" persistent-placeholder maxlength="255" variant="outlined" density="comfortable" hide-details />
           </div>
           <div class="switches">
-            <v-switch v-model="groupByPartner" label="One payment per vendor" color="primary" density="compact" hide-details />
+            <v-switch v-model="groupByPartner" :label="`One payment per ${partner}`" color="primary" density="compact" hide-details />
             <v-switch v-if="canBatch" v-model="createBatch" label="Put them in a batch for the bank" color="primary" density="compact" hide-details />
           </div>
           <ul class="rows" :aria-label="`${rows.length} payments`">

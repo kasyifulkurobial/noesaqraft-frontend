@@ -10,6 +10,7 @@ import RecordFormBody from '@/components/common/RecordFormBody.vue';
 import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
 import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import ToneChip from '@/components/common/ToneChip.vue';
+import SearchField from '@/components/fragments/SearchField.vue';
 import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
 import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
@@ -18,7 +19,7 @@ import { BATCH_TONE, PAYMENT_TONE, formatDate, formatIdr } from '@/features/invo
 import { todayIso } from '@/lib/date';
 import { useAuthStore } from '@/stores/auth';
 
-/** One list of bank payments: choose the bank and the method, tick the payments, send */
+/** One list of bank payments: choose the bank and the method, add the payments, send */
 const LIST_PATH = '/invoicing/batch-payments';
 const STEPS = [
   { key: 'NEW', label: 'New' },
@@ -52,7 +53,15 @@ const busy = ref(false);
 // A sent batch is what the bank has: it changes only after it is taken back
 const canRegister = computed(() => auth.hasPermission('invoicing.payments.register'));
 const canManage = computed(() => canRegister.value && (!batch.value || batch.value.state === 'NEW'));
-const recordForm = useRecordForm(form, { listPath: LIST_PATH, recordPath: (rid) => `${LIST_PATH}/${rid}`, canManage, isEdit, save });
+const recordForm = useRecordForm(form, {
+  get listPath() {
+    return form.value.direction === 'INBOUND' ? '/invoicing/customer-batch-payments' : LIST_PATH;
+  },
+  recordPath: (rid) => `${LIST_PATH}/${rid}`,
+  canManage,
+  isEdit,
+  save,
+});
 useRecordTitle(() => batch.value?.name ?? '', true);
 
 const journal = computed(() => journals.value.find((j) => j.id === form.value.journalId));
@@ -65,8 +74,8 @@ const candidates = computed(() => {
   const own = b && b.journalId === form.value.journalId && b.methodLine === form.value.methodLine ? activePayments.value : [];
   return [...own, ...available.value.filter((p) => !own.some((o) => o.id === p.id))];
 });
-const rows = computed(() => (recordForm.editing.value ? candidates.value : (batch.value?.payments ?? [])));
 const chosen = computed(() => candidates.value.filter((p) => form.value.paymentIds.includes(p.id)));
+const rows = computed(() => (recordForm.editing.value ? chosen.value : (batch.value?.payments ?? [])));
 const total = computed(() => (recordForm.editing.value ? chosen.value : activePayments.value).reduce((s, p) => s + Number(p.amount), 0));
 const count = computed(() => (recordForm.editing.value ? chosen.value.length : activePayments.value.length));
 
@@ -117,12 +126,12 @@ onMounted(async () => {
     journals.value = (await invoicingApi.getJournals()).filter((j) => j.isActive && j.type === 'BANK');
     if (id.value) apply(await invoicingApi.getBatchPayment(id.value));
     else {
-      const picked = typeof route.query.payments === 'string' ? route.query.payments.split(',') : [];
+      const wanted = typeof route.query.payments === 'string' ? route.query.payments.split(',') : [];
       form.value.direction = route.query.direction === 'INBOUND' ? 'INBOUND' : 'OUTBOUND';
       form.value.journalId = journals.value.find((j) => j.id === route.query.journalId)?.id ?? journals.value[0]?.id ?? null;
       form.value.methodLine = methods.value.find((m) => m === route.query.methodLine) ?? methods.value[0] ?? null;
       await loadPayments();
-      form.value.paymentIds = available.value.filter((p) => picked.includes(p.id)).map((p) => p.id);
+      form.value.paymentIds = available.value.filter((p) => wanted.includes(p.id)).map((p) => p.id);
       recordForm.markClean();
     }
   } catch (err) {
@@ -132,16 +141,35 @@ onMounted(async () => {
   }
 });
 
-function toggle(paymentId: string, on: boolean) {
-  const others = form.value.paymentIds.filter((p) => p !== paymentId);
-  form.value.paymentIds = on ? [...others, paymentId] : others;
+const pickerOpen = ref(false);
+const picked = ref<string[]>([]);
+const pickerSearch = ref('');
+const addable = computed(() => candidates.value.filter((p) => !form.value.paymentIds.includes(p.id)));
+const shown = computed(() => {
+  const term = pickerSearch.value.trim().toLowerCase();
+  return term ? addable.value.filter((p) => [p.paymentNumber, p.partnerName, p.reference].some((v) => v?.toLowerCase().includes(term))) : addable.value;
+});
+const pickedTotal = computed(() => addable.value.filter((p) => picked.value.includes(p.id)).reduce((s, p) => s + Number(p.amount), 0));
+const allShownPicked = computed(() => shown.value.length > 0 && shown.value.every((p) => picked.value.includes(p.id)));
+function openPicker() {
+  picked.value = [];
+  pickerSearch.value = '';
+  pickerOpen.value = true;
 }
-const allChosen = computed(() => candidates.value.length > 0 && chosen.value.length === candidates.value.length);
+function pick(ids: string[], on: boolean) {
+  const others = picked.value.filter((p) => !ids.includes(p));
+  picked.value = on ? [...others, ...ids] : others;
+}
+function addPicked() {
+  form.value.paymentIds = [...form.value.paymentIds, ...picked.value];
+  pickerOpen.value = false;
+}
+const removePayment = (paymentId: string) => (form.value.paymentIds = form.value.paymentIds.filter((p) => p !== paymentId));
 
 async function save() {
   const f = form.value;
   if (!f.journalId || !f.methodLine) return void (recordForm.error.value = 'Choose the bank and the payment method');
-  if (!f.paymentIds.length) return void (recordForm.error.value = 'Tick at least one payment');
+  if (!f.paymentIds.length) return void (recordForm.error.value = 'Add at least one payment');
   const payload = { journalId: f.journalId, methodLine: f.methodLine, date: f.date ? new Date(f.date).toISOString() : undefined, name: f.name.trim() || undefined, paymentIds: f.paymentIds };
   await recordForm.commit(async () => {
     const b = batch.value
@@ -199,13 +227,13 @@ const actions = computed<RecordAction[]>(() => {
       <v-alert v-if="!journals.length && !batch" type="info" variant="tonal" density="compact" class="mb-4">A batch needs an active bank journal. Add one under Configuration, Journals.</v-alert>
 
       <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
-        <section class="wp-card mb-4">
+        <section class="wp-card">
           <div class="fields">
             <v-select
-              v-if="!batch"
               v-model="form.direction"
-              :items="[{ value: 'OUTBOUND', title: 'Payments going out' }, { value: 'INBOUND', title: 'Payments coming in' }]"
-              label="Type"
+              :items="[{ value: 'INBOUND', title: 'Inbound' }, { value: 'OUTBOUND', title: 'Outbound' }]"
+              label="Batch type"
+              :disabled="Boolean(batch) && recordForm.editing.value"
               variant="outlined"
               hide-details
               @update:model-value="headerChanged"
@@ -215,40 +243,36 @@ const actions = computed<RecordAction[]>(() => {
             <AppDatePicker v-model="form.date" label="Date" :clearable="false" hide-details />
             <v-text-field v-model="form.name" label="Reference" :placeholder="batch ? '' : 'Numbered when saved'" persistent-placeholder maxlength="64" variant="outlined" hide-details />
           </div>
-        </section>
 
-        <section class="wp-card">
           <div class="head">
-            <h2 class="wp-section-title mb-0">{{ recordForm.editing.value ? 'Choose the payments' : 'Payments' }}</h2>
+            <h2 class="wp-section-title mb-0">Batch content</h2>
             <p class="sum" aria-live="polite">{{ count }} payment{{ count === 1 ? '' : 's' }} · <strong>{{ formatIdr(total) }}</strong></p>
           </div>
           <LoadingState v-if="loadingPayments" :rows="3" :columns="4" />
           <EmptyState
             v-else-if="!rows.length"
             icon="mdi-cash-check"
-            title="No payments to send"
+            title="No payments in this batch"
             description="Only confirmed payments of this bank and method, that were not sent yet and are in no other batch, can join."
+            :action-label="recordForm.editing.value ? 'Add a line' : undefined"
+            action-icon="mdi-plus"
+            @action="openPicker"
           />
           <div v-else class="wp-table-scroll">
             <v-table class="wp-table">
               <thead>
                 <tr>
-                  <th v-if="recordForm.editing.value" class="check">
-                    <v-checkbox-btn :model-value="allChosen" :indeterminate="chosen.length > 0 && !allChosen" aria-label="Choose all payments" @update:model-value="form.paymentIds = $event ? candidates.map((p) => p.id) : []" />
-                  </th>
                   <th>Payment</th>
                   <th>Partner</th>
                   <th>Date</th>
-                  <th>Reference</th>
+                  <th>Memo</th>
                   <th>Amount</th>
                   <th>Status</th>
+                  <th v-if="recordForm.editing.value" class="check"><span class="d-sr-only">Remove</span></th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="p in rows" :key="p.id" class="wp-clickable" @click="recordForm.editing.value ? toggle(p.id, !form.paymentIds.includes(p.id)) : nav.openPayment(p)">
-                  <td v-if="recordForm.editing.value" class="check" @click.stop>
-                    <v-checkbox-btn :model-value="form.paymentIds.includes(p.id)" :aria-label="`${p.paymentNumber}, ${p.partnerName}`" @update:model-value="toggle(p.id, $event)" />
-                  </td>
+                <tr v-for="p in rows" :key="p.id" :class="{ 'wp-clickable': !recordForm.editing.value }" @click="!recordForm.editing.value && nav.openPayment(p)">
                   <td>
                     <span v-if="recordForm.editing.value" class="wp-code">{{ p.paymentNumber }}</span>
                     <button v-else type="button" class="link" @click.stop="nav.openPayment(p)">{{ p.paymentNumber }}</button>
@@ -258,16 +282,67 @@ const actions = computed<RecordAction[]>(() => {
                   <td class="wp-muted">{{ p.reference || '—' }}</td>
                   <td class="wp-num">{{ formatIdr(p.amount) }}</td>
                   <td><ToneChip :tone="PAYMENT_TONE[p.state]" /></td>
+                  <td v-if="recordForm.editing.value" class="check">
+                    <v-btn icon="mdi-close" variant="text" size="small" :title="`Take ${p.paymentNumber} out of the batch`" :aria-label="`Take ${p.paymentNumber} out of the batch`" @click="removePayment(p.id)" />
+                  </td>
                 </tr>
               </tbody>
             </v-table>
           </div>
-          <p v-if="recordForm.editing.value && availableTotal > available.length" class="wp-hint mt-2">Showing the {{ available.length }} newest of {{ availableTotal }} payments.</p>
+          <v-btn v-if="recordForm.editing.value && rows.length" variant="text" color="primary" size="small" class="text-none mt-2" prepend-icon="mdi-plus" @click="openPicker">Add a line</v-btn>
         </section>
       </RecordFormBody>
 
       <RecordChatter v-if="batch" class="mt-4" document-type="BATCH_PAYMENT" :document-id="batch.id" :document-number="batch.name" />
     </template>
+
+    <v-dialog v-model="pickerOpen" max-width="860" scrollable>
+      <v-card>
+        <v-card-title class="picker-title">
+          <span>Add {{ form.direction === 'OUTBOUND' ? 'outbound' : 'inbound' }} payments</span>
+          <SearchField v-model="pickerSearch" placeholder="Search number, partner or memo…" />
+        </v-card-title>
+        <v-card-text>
+          <EmptyState
+            v-if="!shown.length"
+            icon="mdi-cash-check"
+            :title="pickerSearch ? 'No payments match' : 'No other payments can join'"
+            description="Only confirmed payments of this bank and method, that were not sent yet and are in no other batch, can join."
+          />
+          <div v-else class="wp-table-scroll">
+            <v-table class="wp-table">
+              <thead>
+                <tr>
+                  <th class="check"><v-checkbox-btn :model-value="allShownPicked" aria-label="Choose all payments" @update:model-value="pick(shown.map((p) => p.id), $event)" /></th>
+                  <th>Payment</th>
+                  <th>Partner</th>
+                  <th>Date</th>
+                  <th>Memo</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="p in shown" :key="p.id" class="wp-clickable" @click="pick([p.id], !picked.includes(p.id))">
+                  <td class="check" @click.stop><v-checkbox-btn :model-value="picked.includes(p.id)" :aria-label="`${p.paymentNumber}, ${p.partnerName}`" @update:model-value="pick([p.id], $event)" /></td>
+                  <td><span class="wp-code">{{ p.paymentNumber }}</span></td>
+                  <td>{{ p.partnerName }}</td>
+                  <td>{{ formatDate(p.paymentDate) }}</td>
+                  <td class="wp-muted">{{ p.reference || '—' }}</td>
+                  <td class="wp-num">{{ formatIdr(p.amount) }}</td>
+                </tr>
+              </tbody>
+            </v-table>
+          </div>
+          <p v-if="availableTotal > available.length" class="wp-hint mt-2">Showing the {{ available.length }} newest of {{ availableTotal }} payments.</p>
+        </v-card-text>
+        <v-card-actions class="px-6 pb-4">
+          <span class="sum" aria-live="polite">{{ picked.length }} chosen · <strong>{{ formatIdr(pickedTotal) }}</strong></span>
+          <v-spacer />
+          <v-btn variant="text" class="text-none" @click="pickerOpen = false">Close</v-btn>
+          <v-btn color="primary" variant="flat" class="text-none" :disabled="!picked.length" @click="addPicked">Add to batch</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <RecordFormDialogs
       v-model:discard-open="recordForm.discardOpen.value"
@@ -294,7 +369,9 @@ const actions = computed<RecordAction[]>(() => {
   align-items: baseline;
   justify-content: space-between;
   gap: 4px 16px;
-  margin-bottom: 12px;
+  margin: 24px 0 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--erp-divider);
 }
 
 .sum {
@@ -311,5 +388,16 @@ const actions = computed<RecordAction[]>(() => {
 
 .check {
   width: 48px;
+}
+
+.picker-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px 8px;
+  font-size: 16px;
+  font-weight: 600;
 }
 </style>

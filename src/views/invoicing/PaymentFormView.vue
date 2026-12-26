@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import type { FinancialAccountDto, InvoiceListItemDto, PaymentDetailDto, RegisterPaymentPayload } from '@nusa-erp/core-manifest';
+import type { FinancialAccountDto, InvoiceDocumentType, InvoiceListItemDto, PaymentDetailDto, PaymentDirection, RegisterPaymentPayload } from '@nusa-erp/core-manifest';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import ContactSelect from '@/components/common/ContactSelect.vue';
@@ -17,6 +17,7 @@ import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvo
 import { usePaymentJournals } from '@/features/invoicing/composables/usePaymentJournals';
 import { formatIdr, isControlRole, newKey } from '@/features/invoicing/invoicing.meta';
 import { todayIso } from '@/lib/date';
+import { useAuthStore } from '@/stores/auth';
 
 /** One payment settling several posted documents of the same partner: registered right away, or kept as a draft to confirm later */
 const route = useRoute();
@@ -28,11 +29,17 @@ const draftId = route.params.id as string | undefined;
 const existing = ref<PaymentDetailDto | null>(null);
 const side = ref<'CUSTOMER' | 'VENDOR'>(route.query.side === 'VENDOR' ? 'VENDOR' : 'CUSTOMER');
 const isVendor = computed(() => side.value === 'VENDOR');
+const direction = ref<PaymentDirection>(route.query.direction === 'INBOUND' || (route.query.direction !== 'OUTBOUND' && !isVendor.value) ? 'INBOUND' : 'OUTBOUND');
+const isSend = computed(() => direction.value === 'OUTBOUND');
+/** Money that goes back (to a customer, or from a vendor) settles credit notes and refunds */
+const isBack = computed(() => isSend.value !== isVendor.value);
+const documentType = computed<InvoiceDocumentType>(() => (isVendor.value ? (isBack.value ? 'VENDOR_CREDIT_NOTE' : 'VENDOR_BILL') : isBack.value ? 'CUSTOMER_CREDIT_NOTE' : 'CUSTOMER_INVOICE'));
 const partnerId = ref<string | null>((route.query.partnerId as string) || null);
-const { journalId, journal, methodLine, methodLines, method, options: journalOptions, load: loadJournals } = usePaymentJournals(() => isVendor.value);
+const { journalId, journal, methodLine, methodLines, method, options: journalOptions, load: loadJournals } = usePaymentJournals(() => isSend.value);
 const paymentDate = ref<string | null>(todayIso());
 const reference = ref('');
 const bankAccounts = ref<Array<{ value: string; title: string }>>([]);
+const canSeeAccounts = useAuthStore().hasPermission('contacts.financial');
 const bankAccountId = ref<string | null>(null);
 const documents = ref<InvoiceListItemDto[]>([]);
 const amounts = ref<Record<string, number | null>>({});
@@ -52,7 +59,10 @@ onMounted(async () => {
       if (!draft.draft) throw new Error('This payment is already confirmed and cannot be edited');
       existing.value = draft;
       side.value = draft.partnerType;
+      direction.value = draft.direction;
       partnerId.value = draft.partnerId;
+    } else if (typeof route.query.journalId === 'string' && journalOptions.value.some((o) => o.value === route.query.journalId)) {
+      journalId.value = route.query.journalId;
     }
     await loadPartner();
     if (draft?.draft) {
@@ -62,7 +72,8 @@ onMounted(async () => {
       paymentDate.value = draft.paymentDate.slice(0, 10);
       reference.value = d.reference ?? '';
       bankAccountId.value = d.partnerBankAccountId ?? null;
-      handling.value = d.differenceHandling === 'WRITE_OFF' ? 'WRITE_OFF' : 'OPEN';
+      handling.value = d.differenceHandling ?? 'OPEN';
+      earlyDiscount.value = d.differenceHandling === 'EARLY_DISCOUNT';
       writeoffAccountId.value = d.writeoffAccountId ?? null;
       amounts.value = Object.fromEntries((d.allocations ?? []).map((a) => [a.invoiceId, a.amount]));
       amountInput.value = d.amount ?? null;
@@ -83,15 +94,17 @@ async function loadPartner() {
   bankAccounts.value = [];
   bankAccountId.value = null;
   if (!id) return;
+  const wanted = documentType.value;
   loadingDocs.value = true;
   try {
     const [open, contact] = await Promise.all([
-      invoicingApi.getInvoices({ documentType: isVendor.value ? 'VENDOR_BILL' : 'CUSTOMER_INVOICE', partnerId: id, due: 'OPEN', limit: 200 }),
-      // Account numbers need contacts.financial: without it the choice stays out
-      isVendor.value ? contactsApiService.getContactById(id).catch(() => null) : null,
+      invoicingApi.getInvoices({ documentType: documentType.value, partnerId: id, due: 'OPEN', limit: 200 }),
+      contactsApiService.getContactById(id).catch(() => null),
     ]);
-    if (partnerId.value !== id) return;
+    if (partnerId.value !== id || documentType.value !== wanted) return;
     documents.value = open.items.sort((a, b) => (a.dueDate ?? a.invoiceDate).localeCompare(b.dueDate ?? b.invoiceDate));
+    const usual = isSend.value ? contact?.vendorPaymentMethod : contact?.customerPaymentMethod;
+    if (usual && methodLines.value.includes(usual)) methodLine.value = usual;
     const known = contact?.bankAccounts ?? [];
     bankAccounts.value = known.flatMap((b) => (b.id ? [{ value: b.id, title: `${b.bankName} ${b.accountNumber} (${b.accountHolder})` }] : []));
     bankAccountId.value = (known.find((b) => b.isPrimary) ?? known[0])?.id ?? null;
@@ -101,28 +114,31 @@ async function loadPartner() {
     loadingDocs.value = false;
   }
 }
-function changeSide() {
-  partnerId.value = null;
-  void loadPartner();
-}
 function changePartner(id: string | null) {
   partnerId.value = id;
   void loadPartner();
 }
-const canPickBank = computed(() => isVendor.value && journal.value?.type !== 'CASH' && bankAccounts.value.length > 0);
+const throughBank = computed(() => Boolean(journal.value) && journal.value?.type !== 'CASH');
+const bankHint = computed(() => {
+  if (!partnerId.value) return `Choose the ${partnerWord.value} first`;
+  if (!canSeeAccounts) return 'You may not see bank accounts of contacts';
+  return bankAccounts.value.length ? '' : `This ${partnerWord.value} has no bank account yet: add one on the contact, tab Invoicing`;
+});
 
 const round = (n: number) => Math.round(n * 100) / 100;
 const total = computed(() => round(documents.value.reduce((sum, d) => sum + (amounts.value[d.id] ?? 0), 0)));
 // The amount received or paid (Odoo Register Payment: Amount): the total of the documents unless it is typed. More than the
 // documents stays open as a credit of the partner ("Keep open"); with no document at all it is an advance payment.
 const amountInput = ref<number | null>(null);
-const handling = ref<'OPEN' | 'WRITE_OFF'>('OPEN');
+const handling = ref<'OPEN' | 'WRITE_OFF' | 'EARLY_DISCOUNT'>('OPEN');
+/** A draft that was registered with an early payment discount can keep it */
+const earlyDiscount = ref(false);
 const writeoffAccountId = ref<string | null>(null);
 const amount = computed(() => round(amountInput.value ?? total.value));
 const difference = computed(() => round(amount.value - total.value));
 
 // Dirty = different from how the page opened
-const snapshot = computed(() => JSON.stringify([side.value, partnerId.value, journalId.value, methodLine.value, paymentDate.value, reference.value, bankAccountId.value, amounts.value, amountInput.value, handling.value, writeoffAccountId.value]));
+const snapshot = computed(() => JSON.stringify([side.value, direction.value, partnerId.value, journalId.value, methodLine.value, paymentDate.value, reference.value, bankAccountId.value, amounts.value, amountInput.value, handling.value, writeoffAccountId.value]));
 const baseline = ref('');
 const isDirty = computed({
   get: () => !loading.value && snapshot.value !== baseline.value,
@@ -149,11 +165,13 @@ async function submit(draft: boolean) {
   const over = documents.value.find((d) => (amounts.value[d.id] ?? 0) > Number(d.amountDue));
   if (over) return void (error.value = `The allocation for ${over.documentNumber} exceeds the amount due of ${formatIdr(over.amountDue)}`);
   if (!partnerId.value) return void (error.value = isVendor.value ? 'Select a vendor' : 'Select a customer');
+  if (allocations.length === 0 && isBack.value) return void (error.value = isVendor.value ? 'Money back from a vendor settles a refund: enter an amount on at least one refund' : 'Money back to a customer settles a credit note: enter an amount on at least one credit note');
   if (amount.value <= 0) return void (error.value = 'Enter an amount, or an amount on at least one document');
   const writeOff = handling.value === 'WRITE_OFF' && difference.value !== 0 && allocations.length > 0;
+  const early = handling.value === 'EARLY_DISCOUNT' && difference.value < 0;
   if (writeOff && !writeoffAccountId.value) return void (error.value = 'Choose the difference account');
-  if (difference.value < 0 && !writeOff) return void (error.value = `The amount is less than the documents it pays (${formatIdr(total.value)}). Mark the difference as written off, or allocate less.`);
-  if (!journalId.value) return void (error.value = 'Select a cash or bank journal');
+  if (difference.value < 0 && !writeOff && !early) return void (error.value = `The amount is less than the documents it pays (${formatIdr(total.value)}). Mark the difference as written off, or allocate less.`);
+  if (!journalId.value) return void (error.value = 'Select a journal');
   if (!paymentDate.value) return void (error.value = 'Choose the payment date');
   saving.value = draft ? 'draft' : 'register';
   try {
@@ -167,8 +185,9 @@ async function submit(draft: boolean) {
       allocations,
       ...(difference.value !== 0 || allocations.length === 0 ? { amount: amount.value } : {}),
       ...(writeOff ? { differenceHandling: 'WRITE_OFF' as const, writeoffAccountId: writeoffAccountId.value! } : {}),
+      ...(early ? { differenceHandling: 'EARLY_DISCOUNT' as const } : {}),
       ...(allocations.length === 0 ? { partnerId: partnerId.value, partnerType: side.value } : {}),
-      ...(canPickBank.value && bankAccountId.value ? { partnerBankAccountId: bankAccountId.value } : {}),
+      ...(isSend.value && throughBank.value && bankAccountId.value ? { partnerBankAccountId: bankAccountId.value } : {}),
     };
     const saved = existing.value
       ? await invoicingApi.updateDraftPayment(existing.value.id, { ...payload, version: existing.value.version })
@@ -182,7 +201,7 @@ async function submit(draft: boolean) {
   }
 }
 
-const back = () => tabBack(() => router.push(draftId ? `/invoicing/payments/${draftId}` : isVendor.value ? '/invoicing/vendor-payments' : '/invoicing/payments'));
+const back = () => tabBack(() => router.push(draftId ? `/invoicing/payments/${draftId}` : isVendor.value ? '/invoicing/vendor-payments' : '/invoicing/customer-payments'));
 function confirmDiscard() {
   if (leaveGuard.leave()) return;
   discardOpen.value = false;
@@ -196,7 +215,7 @@ const headerActions = computed<RecordAction[]>(() => {
   const discard: RecordAction = { id: 'discard', label: 'Discard', icon: 'mdi-close', disabled: off, onClick: () => (isDirty.value ? (discardOpen.value = true) : back()) };
   if (draftId) return [{ id: 'save', label: 'Save draft', icon: 'mdi-content-save-outline', primary: true, loading: saving.value === 'draft', disabled: off || nothing, onClick: () => void submit(true) }, discard];
   return [
-    { id: 'register', label: `${isVendor.value ? 'Pay' : 'Register'} ${formatIdr(amount.value)}`, icon: 'mdi-cash-check', primary: true, loading: saving.value === 'register', disabled: off || nothing, onClick: () => void submit(false) },
+    { id: 'register', label: `${isSend.value ? 'Pay' : 'Receive'} ${formatIdr(amount.value)}`, icon: 'mdi-cash-check', primary: true, loading: saving.value === 'register', disabled: off || nothing, onClick: () => void submit(false) },
     { id: 'draft', label: 'Save as draft', icon: 'mdi-file-clock-outline', loading: saving.value === 'draft', disabled: off || nothing, onClick: () => void submit(true) },
     discard,
   ];
@@ -210,7 +229,7 @@ const partnerWord = computed(() => (isVendor.value ? 'vendor' : 'customer'));
     <EmptyState v-else-if="loadError" icon="mdi-alert-circle-outline" title="The payment cannot be edited" :description="loadError" />
     <template v-else>
       <RecordHeader
-        :title="draftId ? 'Edit draft payment' : isVendor ? 'Pay a vendor' : 'New payment'"
+        :title="draftId ? `Edit ${existing?.paymentNumber === 'Draft' ? 'draft payment' : existing?.paymentNumber}` : isVendor ? 'New vendor payment' : 'New payment'"
         subtitle="One payment can settle several documents of the same partner. What is not used stays open as a credit, to apply to a document later."
         :actions="headerActions"
       />
@@ -219,15 +238,7 @@ const partnerWord = computed(() => (isVendor.value ? 'vendor' : 'customer'));
 
       <section class="card mb-4">
         <div class="grid">
-          <v-select
-            v-model="side"
-            :items="[{ value: 'CUSTOMER', title: 'Receipt from customer' }, { value: 'VENDOR', title: 'Payment to vendor' }]"
-            label="Type"
-            density="comfortable"
-            variant="outlined"
-            hide-details
-            @update:model-value="changeSide"
-          />
+          <v-select v-model="direction" :items="[{ value: 'OUTBOUND', title: 'Send' }, { value: 'INBOUND', title: 'Receive' }]" label="Payment type" density="comfortable" variant="outlined" hide-details @update:model-value="loadPartner" />
           <ContactSelect :model-value="partnerId" :role="isVendor ? 'vendor' : 'customer'" :label="isVendor ? 'Vendor *' : 'Customer *'" density="comfortable" variant="outlined" hide-details @update:model-value="changePartner" />
           <v-text-field
             :model-value="amountInput ?? (total > 0 ? total : '')"
@@ -238,15 +249,40 @@ const partnerWord = computed(() => (isVendor.value ? 'vendor' : 'customer'));
             prefix="Rp"
             density="comfortable"
             variant="outlined"
-            :hint="total > 0 ? 'Enter more than the documents to keep the rest as a credit' : 'Without documents this is an advance payment'"
+            :hint="isBack ? '' : total > 0 ? 'Enter more than the documents to keep the rest as a credit' : 'Without documents this is an advance payment'"
             persistent-hint
             @update:model-value="(v: string) => (amountInput = v === '' ? null : Number(v))"
           />
           <AppDatePicker v-model="paymentDate" label="Date *" :clearable="false" hide-details />
-          <v-select v-model="journalId" :items="journalOptions" :label="isVendor ? 'Pay from *' : 'Receive on *'" density="comfortable" variant="outlined" hide-details />
+          <v-select v-model="journalId" :items="journalOptions" label="Journal *" density="comfortable" variant="outlined" :hint="isSend ? 'The bank or cash account the money leaves from' : 'The bank or cash account the money arrives on'" persistent-hint />
           <v-select v-model="methodLine" :items="methodLines" label="Payment method" density="comfortable" variant="outlined" hide-details />
-          <v-select v-if="canPickBank" v-model="bankAccountId" :items="bankAccounts" label="Pay to account" clearable density="comfortable" variant="outlined" hide-details />
-          <v-text-field v-model="reference" label="Reference" placeholder="Transfer or receipt number" density="comfortable" variant="outlined" maxlength="255" hide-details />
+          <v-select
+            v-if="isSend"
+            :model-value="throughBank ? bankAccountId : null"
+            :items="bankAccounts"
+            :label="isVendor ? 'Vendor bank account' : 'Customer bank account'"
+            :disabled="!throughBank || !bankAccounts.length"
+            clearable
+            density="comfortable"
+            variant="outlined"
+            :hint="throughBank ? bankHint : 'Not needed: this journal pays in cash'"
+            persistent-hint
+            @update:model-value="bankAccountId = $event"
+          />
+          <v-text-field
+            v-else
+            :model-value="throughBank ? (journal?.bankAccountNumber ?? '') : ''"
+            label="Company bank account"
+            placeholder="Not set"
+            persistent-placeholder
+            readonly
+            :disabled="!throughBank"
+            density="comfortable"
+            variant="outlined"
+            :hint="!throughBank ? 'Not needed: this journal takes cash' : journal?.bankAccountNumber ? 'The account of the chosen journal' : 'Add the account number on the journal: Configuration, Journals'"
+            persistent-hint
+          />
+          <v-text-field v-model="reference" label="Memo" placeholder="Transfer or receipt number, or a note" density="comfortable" variant="outlined" maxlength="255" hide-details />
         </div>
         <template v-if="difference !== 0 && total > 0">
           <v-radio-group v-model="handling" density="compact" hide-details class="mt-3" label="Payment difference">
@@ -255,6 +291,7 @@ const partnerWord = computed(() => (isVendor.value ? 'vendor' : 'customer'));
               :label="difference > 0 ? `Keep open: ${formatIdr(difference)} stays as a credit of the ${partnerWord}, to apply to a document later` : `Keep open: not allowed, the amount is less than the documents it pays (${formatIdr(total)})`"
               :disabled="difference < 0"
             />
+            <v-radio v-if="earlyDiscount" value="EARLY_DISCOUNT" :disabled="difference > 0" :label="`Early payment discount: ${formatIdr(Math.abs(difference))}`" />
             <v-radio value="WRITE_OFF" :label="`Mark as fully paid: write ${formatIdr(Math.abs(difference))} off to a difference account`" />
           </v-radio-group>
           <v-select
@@ -268,7 +305,7 @@ const partnerWord = computed(() => (isVendor.value ? 'vendor' : 'customer'));
             hide-details
           />
         </template>
-        <v-alert v-if="total <= 0 && amount > 0" type="info" variant="tonal" density="compact" class="mt-3">
+        <v-alert v-if="total <= 0 && amount > 0 && !isBack" type="info" variant="tonal" density="compact" class="mt-3">
           {{ formatIdr(amount) }} is an advance: it stays open as a credit of the {{ partnerWord }}. An advance has no tax invoice; when it is for a sales
           or purchase order, use a down payment invoice from the order instead, so that the PPN on the advance is invoiced.
         </v-alert>
@@ -276,18 +313,18 @@ const partnerWord = computed(() => (isVendor.value ? 'vendor' : 'customer'));
 
       <section class="card">
         <div class="head">
-          <h2 class="section-title">Open documents</h2>
+          <h2 class="section-title">Open {{ isBack ? (isVendor ? 'refunds' : 'credit notes') : isVendor ? 'bills' : 'invoices' }}</h2>
           <v-btn v-if="documents.length" variant="text" size="small" color="primary" class="text-none" prepend-icon="mdi-check-all" @click="distribute">
-            {{ amountInput ? `Spread ${formatIdr(amountInput)}, oldest first` : 'Pay all' }}
+            {{ amountInput ? `Spread ${formatIdr(amountInput)}, oldest first` : isSend ? 'Pay all' : 'Receive all' }}
           </v-btn>
         </div>
         <v-progress-linear v-if="loadingDocs" indeterminate color="primary" height="2" />
         <p v-if="!partnerId" class="muted">Select a {{ partnerWord }} to show the documents that are not fully paid.</p>
-        <p v-else-if="!loadingDocs && documents.length === 0" class="muted">There are no open documents for this {{ partnerWord }}.</p>
+        <p v-else-if="!loadingDocs && documents.length === 0" class="muted">{{ isBack ? `Nothing to settle: money back needs an open ${isVendor ? 'refund of this vendor' : 'credit note of this customer'}.` : `There are no open documents for this ${partnerWord}.` }}</p>
         <div v-else-if="documents.length" class="table-scroll">
           <v-table class="wp-table lines">
             <thead>
-              <tr><th>Document</th><th>Due date</th><th>Total</th><th>Amount due</th><th>Pay now</th></tr>
+              <tr><th>Document</th><th>Due date</th><th>Total</th><th>Amount due</th><th>{{ isSend ? 'Pay now' : 'Receive now' }}</th></tr>
             </thead>
             <tbody>
               <tr v-for="d in documents" :key="d.id">
@@ -345,9 +382,16 @@ const partnerWord = computed(() => (isVendor.value ? 'vendor' : 'customer'));
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   align-items: start;
-  gap: 12px 16px;
+  gap: 16px 32px;
+}
+
+/* Two columns of four, filled (and tabbed through) one column after the other */
+@media (min-width: 760px) {
+  .grid {
+    grid-template: repeat(4, auto) / repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+  }
 }
 
 .head {

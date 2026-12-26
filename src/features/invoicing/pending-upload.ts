@@ -1,3 +1,5 @@
+import { uploadSizeError } from '@/lib/upload';
+
 /** A bill file chosen on the list, handed to the form it opens (a File cannot travel in a route) */
 let file: File | null = null;
 
@@ -10,12 +12,18 @@ export function takePendingUpload(): File | null {
 }
 
 export const DOCUMENT_ACCEPT = 'application/pdf,image/png,image/jpeg,image/webp';
-/** The API takes 8 MB of JSON, and base64 makes a file a third larger */
-const MAX_BYTES = 5 * 1024 * 1024;
 
 /** Why a file cannot be used as the document of a bill, or null when it can */
 export function documentFileError(f: File): string | null {
   if (!DOCUMENT_ACCEPT.split(',').includes(f.type)) return 'Choose a PDF, PNG, JPG or WebP file.';
-  if (f.size > MAX_BYTES) return 'The file is larger than 5 MB.';
-  return null;
+  return uploadSizeError(f);
+}
+
+/** Opens the file chooser for the document of a bill */
+export function pickDocumentFile(use: (f: File) => void) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = DOCUMENT_ACCEPT;
+  input.onchange = () => input.files?.[0] && use(input.files[0]);
+  input.click();
 }

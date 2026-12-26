@@ -23,6 +23,8 @@ const props = withDefaults(
     /** Short value text for axis ticks */
     axisFormat?: (value: number) => string;
     stacked?: boolean;
+    /** Fill translucent area between line series and the zero axis */
+    area?: boolean;
     /** Whole-number values (counts): the axis never shows fractions */
     integer?: boolean;
     height?: number;
@@ -34,6 +36,7 @@ const props = withDefaults(
     format: (v: number) => new Intl.NumberFormat('en').format(v),
     axisFormat: (v: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(v),
     stacked: false,
+    area: false,
     integer: false,
     height: 300,
     emptyText: 'No data for the selected filters.',
@@ -55,37 +58,70 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect());
 
 const colored = computed(() => props.series.map((s, i) => ({ ...s, color: s.color ?? chartColor(i) })));
-const hasData = computed(() => props.categories.length > 0 && colored.value.some((s) => s.values.some((v) => v > 0)));
+const hasData = computed(
+  () => props.categories.length > 0 && colored.value.some((s) => s.values.some((v) => Math.abs(v) > 0)),
+);
 
-const PAD = { l: 52, r: 12, t: 12, b: 44 };
-const plotW = computed(() => width.value - PAD.l - PAD.r);
+const extents = computed(() => {
+  let max = 0;
+  let min = 0;
+  props.categories.forEach((_, i) => {
+    const vals = colored.value.map((s) => s.values[i] ?? 0);
+    if (props.type === 'bar' && props.stacked) {
+      max = Math.max(max, vals.reduce((a, b) => a + (b > 0 ? b : 0), 0));
+      min = Math.min(min, vals.reduce((a, b) => a + (b < 0 ? b : 0), 0));
+    } else {
+      max = Math.max(max, ...vals);
+      min = Math.min(min, ...vals);
+    }
+  });
+  return { max, min };
+});
+
+const padL = computed(() => (extents.value.min < 0 ? 58 : 52));
+const PAD = { r: 12, t: 12, b: 44 };
+const plotW = computed(() => width.value - padL.value - PAD.r);
 const plotH = computed(() => props.height - PAD.t - PAD.b);
 const band = computed(() => plotW.value / Math.max(1, props.categories.length));
 
-const maxValue = computed(() => {
-  let max = 0;
-  props.categories.forEach((_, i) => {
-    const vals = colored.value.map((s) => s.values[i] ?? 0);
-    max = Math.max(max, props.type === 'bar' && props.stacked ? vals.reduce((a, b) => a + b, 0) : Math.max(0, ...vals));
-  });
-  return max;
-});
-
-/** Round the axis maximum up to 1, 2, 5 x 10^n so ticks land on readable numbers */
-const niceMax = computed(() => {
-  const m = maxValue.value;
-  if (m <= 0) return 1;
-  if (props.integer && m <= 4) return Math.ceil(m);
-  const pow = 10 ** Math.floor(Math.log10(m));
-  const f = m / pow;
+function niceStep(raw: number, integer: boolean): number {
+  if (raw <= 0) return 1;
+  if (integer && raw <= 1) return 1;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const f = raw / pow;
   const step = f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10;
   return step * pow;
+}
+
+/** Round axis bounds to 1, 2, 5 x 10^n so 0 and all ticks land on readable numbers */
+const axisScale = computed(() => {
+  const { max, min } = extents.value;
+  if (min >= 0) {
+    let top = 1;
+    if (max > 0) top = props.integer && max <= 4 ? Math.ceil(max) : niceStep(max, props.integer);
+    const steps = props.integer ? (top <= 4 ? top : 5) : 4;
+    return { min: 0, max: top, step: top / steps, steps };
+  }
+  const span = Math.max(0, max) - min;
+  const step = niceStep(span / 5, props.integer);
+  const topSteps = Math.max(0, Math.ceil(max / step));
+  const botSteps = Math.max(1, Math.ceil(-min / step));
+  const totalSteps = topSteps + botSteps;
+  return { min: -botSteps * step, max: topSteps * step, step, steps: totalSteps };
 });
-const yOf = (v: number) => PAD.t + plotH.value * (1 - v / niceMax.value);
+
+const yOf = (v: number) => {
+  const { min, max } = axisScale.value;
+  const range = Math.max(1e-9, max - min);
+  return PAD.t + plotH.value * ((max - v) / range);
+};
+const zeroY = computed(() => yOf(0));
 const ticks = computed(() => {
-  // Whole-number axes use 5 steps from 5 up (nice maxima are 5, 10, 20, 50 ...), so tick values stay whole
-  const steps = props.integer ? (niceMax.value <= 4 ? niceMax.value : 5) : 4;
-  return Array.from({ length: steps + 1 }, (_, i) => i / steps).map((t) => ({ value: niceMax.value * t, y: PAD.t + plotH.value * (1 - t) }));
+  const { min, step, steps } = axisScale.value;
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const val = min + step * i;
+    return { value: Math.abs(val) < 1e-9 ? 0 : val, y: yOf(val) };
+  });
 });
 
 /** Axis label shortened to the band width; the full text stays in the tooltip and the hidden table */
@@ -105,35 +141,51 @@ interface BarRect {
 }
 const bars = computed(() => {
   const nSeries = Math.max(1, colored.value.length);
-  const baseline = PAD.t + plotH.value;
+  const y0 = zeroY.value;
   return props.categories.map((_, ci) => {
     const list: BarRect[] = [];
     if (props.stacked) {
       const w = Math.min(band.value * 0.62, 56);
-      const x = PAD.l + band.value * ci + (band.value - w) / 2;
-      let acc = 0;
+      const x = padL.value + band.value * ci + (band.value - w) / 2;
+      let posAcc = 0;
+      let negAcc = 0;
       colored.value.forEach((s, si) => {
         const v = s.values[ci] ?? 0;
-        if (v <= 0) return;
-        const y1 = yOf(acc + v);
-        list.push({ x, y: y1, w, h: Math.max(1, yOf(acc) - y1), color: s.color, si });
-        acc += v;
+        if (v === 0) return;
+        if (v > 0) {
+          const y1 = yOf(posAcc + v);
+          list.push({ x, y: y1, w, h: Math.max(1, yOf(posAcc) - y1), color: s.color, si });
+          posAcc += v;
+        } else {
+          const top = yOf(negAcc);
+          const bot = yOf(negAcc + v);
+          list.push({ x, y: top, w, h: Math.max(1, bot - top), color: s.color, si });
+          negAcc += v;
+        }
       });
     } else {
       const group = Math.min(band.value * 0.7, 40 * nSeries);
       const w = group / nSeries;
-      const x0 = PAD.l + band.value * ci + (band.value - group) / 2;
+      const x0 = padL.value + band.value * ci + (band.value - group) / 2;
       colored.value.forEach((s, si) => {
         const v = s.values[ci] ?? 0;
-        if (v <= 0) return;
-        list.push({ x: x0 + w * si, y: yOf(v), w: Math.max(2, w - (nSeries > 1 ? 2 : 0)), h: Math.max(1, baseline - yOf(v)), color: s.color, si });
+        if (v === 0) return;
+        const yv = yOf(v);
+        list.push({
+          x: x0 + w * si,
+          y: Math.min(yv, y0),
+          w: Math.max(2, w - (nSeries > 1 ? 2 : 0)),
+          h: Math.max(1, Math.abs(y0 - yv)),
+          color: s.color,
+          si,
+        });
       });
     }
     return list;
   });
 });
 
-const centerX = (ci: number) => PAD.l + band.value * ci + band.value / 2;
+const centerX = (ci: number) => padL.value + band.value * ci + band.value / 2;
 const lines = computed(() =>
   colored.value.map((s) => ({
     name: s.name,
@@ -142,10 +194,20 @@ const lines = computed(() =>
   })),
 );
 const pathOf = (pts: { x: number; y: number }[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+const areaPathOf = (pts: { x: number; y: number }[]) => {
+  if (!pts.length) return '';
+  const y0 = zeroY.value.toFixed(1);
+  return `M${pts[0]!.x.toFixed(1)},${y0} ${pts.map((p) => `L${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')} L${pts[pts.length - 1]!.x.toFixed(1)},${y0} Z`;
+};
 
-// donut (first series only)
+// donut (first series only; falls back to absolute magnitudes when all slices are negative, e.g. credit-note view)
 const slices = computed(() => {
-  const values = props.categories.map((c, i) => ({ label: c, value: Math.max(0, colored.value[0]?.values[i] ?? 0), color: chartColor(i) }));
+  const raw = colored.value[0]?.values ?? [];
+  const hasPos = raw.some((v) => v > 0);
+  const values = props.categories.map((c, i) => {
+    const v = raw[i] ?? 0;
+    return { label: c, rawValue: v, value: hasPos ? Math.max(0, v) : Math.abs(v), color: chartColor(i) };
+  });
   const total = values.reduce((a, s) => a + s.value, 0);
   const R = 104;
   const r = 66;
@@ -212,15 +274,15 @@ const donutSlices = computed(() => slices.value.items.filter((s) => s.value > 0)
         <svg :width="width" :height="height" :viewBox="`0 0 ${width} ${height}`" role="group" :aria-label="label">
           <title>{{ label }}</title>
           <g v-for="t in ticks" :key="t.y">
-            <line :x1="PAD.l" :x2="width - PAD.r" :y1="t.y" :y2="t.y" stroke="var(--erp-divider)" />
-            <text :x="PAD.l - 8" :y="t.y + 4" text-anchor="end" class="axis-text">{{ axisFormat(t.value) }}</text>
+            <line :x1="padL" :x2="width - PAD.r" :y1="t.y" :y2="t.y" stroke="var(--erp-divider)" />
+            <text :x="padL - 8" :y="t.y + 4" text-anchor="end" class="axis-text">{{ axisFormat(t.value) }}</text>
           </g>
-          <line :x1="PAD.l" :x2="width - PAD.r" :y1="PAD.t + plotH" :y2="PAD.t + plotH" stroke="var(--erp-border-strong)" />
+          <line :x1="padL" :x2="width - PAD.r" :y1="zeroY" :y2="zeroY" stroke="var(--erp-border-strong)" />
 
           <rect
             v-for="(_, ci) in categories"
             :key="`hit-${ci}`"
-            :x="PAD.l + band * ci"
+            :x="padL + band * ci"
             :y="PAD.t"
             :width="band"
             :height="plotH"
@@ -241,6 +303,7 @@ const donutSlices = computed(() => slices.value.items.filter((s) => s.value > 0)
           </template>
           <template v-else>
             <g v-for="l in lines" :key="l.name" class="no-pointer">
+              <path v-if="area && l.points.length > 1" :d="areaPathOf(l.points)" :fill="l.color" fill-opacity="0.18" />
               <path :d="pathOf(l.points)" fill="none" :stroke="l.color" stroke-width="2" stroke-linejoin="round" />
               <circle v-for="(p, i) in l.points" :key="i" :cx="p.x" :cy="p.y" r="3.5" fill="var(--erp-surface)" :stroke="l.color" stroke-width="2" />
             </g>

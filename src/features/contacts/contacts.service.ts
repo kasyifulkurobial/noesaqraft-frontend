@@ -11,6 +11,8 @@ import type {
   UpdateContactPayload,
 } from '@/stores/contacts';
 
+const apiBase = (import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:4000/api/v1';
+
 export const contactsApiService = {
   async getContacts(params?: ContactsQueryParams): Promise<PaginatedContactsResponse> {
     const query = new URLSearchParams();
@@ -49,6 +51,10 @@ export const contactsApiService = {
   async getContactById(id: string): Promise<ContactDetailDto> {
     return apiClient.get<ContactDetailDto>(`/contacts/${id}`);
   },
+
+  uploadImage: (id: string, file: File) => apiClient.putBinary<{ imageUpdatedAt: string }>(`/contacts/${id}/image`, file, file.type),
+  removeImage: (id: string) => apiClient.delete<{ imageUpdatedAt: null }>(`/contacts/${id}/image`),
+  imageUrl: (id: string, version: string) => `${apiBase}/contacts/${id}/image?v=${encodeURIComponent(version)}`,
 
   async createContact(payload: CreateContactPayload): Promise<ContactDetailDto> {
     return apiClient.post<ContactDetailDto>('/contacts', payload);

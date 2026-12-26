@@ -125,6 +125,8 @@ function onCancel() {
   font-size: 16px;
   font-weight: 600;
   color: var(--erp-text-primary);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .dialog-body {

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { VendorDocumentsSummaryDto } from '@nusa-erp/core-manifest';
+import type { DocumentsSummaryDto } from '@nusa-erp/core-manifest';
 import type { DueFilter } from '../api/invoicing.service';
 import { formatIdr } from '../invoicing.meta';
 
 /**
- * What is open on the vendor side, by when it is due. The bar shows the share of each part in the whole; every part is also
+ * What is open on one kind of document, by when it is due. The bar shows the share of each part in the whole; every part is also
  * the filter of the list below it.
  */
-const props = defineProps<{ summary: VendorDocumentsSummaryDto; title: string; due: DueFilter | null; status: string }>();
+const props = defineProps<{ summary: DocumentsSummaryDto; title: string; due: DueFilter | null; status: string }>();
 const emit = defineEmits<{ due: [value: DueFilter]; status: [value: 'DRAFT' | 'REVIEW'] }>();
 
 const parts = computed(() => [

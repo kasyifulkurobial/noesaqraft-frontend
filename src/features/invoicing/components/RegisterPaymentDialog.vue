@@ -50,7 +50,7 @@ watch(
     idempotencyKey = newKey();
     error.value = null;
     amount.value = discount.value ? Number(discount.value.due) : due.value;
-    reference.value = '';
+    reference.value = props.document.documentNumber ?? '';
     handling.value = 'OPEN';
     writeoffAccountId.value = null;
     try {
@@ -130,10 +130,10 @@ async function submit() {
         <v-alert v-if="discounted" type="info" variant="tonal" density="compact" class="mb-3">
           Early payment discount of {{ formatIdr(discount!.amount) }} applied: the document is paid in full.
         </v-alert>
-        <v-text-field v-model="reference" label="Reference (transfer or receipt number)" density="comfortable" variant="outlined" maxlength="255" hide-details />
+        <v-text-field v-model="reference" label="Memo" density="comfortable" variant="outlined" maxlength="255" hide-details />
         <template v-if="difference !== 0">
           <v-radio-group v-model="handling" density="compact" hide-details class="mt-3" label="Payment difference">
-            <v-radio value="OPEN" :label="difference > 0 ? `Keep open: ${formatIdr(difference)} stays as a credit of the ${outbound ? 'vendor' : 'customer'}` : `Keep open: ${formatIdr(-difference)} stays due on this document`" />
+            <v-radio value="OPEN" :label="difference > 0 ? `Keep open: ${formatIdr(difference)} stays as a credit of the ${document.documentType.startsWith('VENDOR') ? 'vendor' : 'customer'}` : `Keep open: ${formatIdr(-difference)} stays due on this document`" />
             <v-radio value="WRITE_OFF" :label="`Mark as fully paid: write ${formatIdr(Math.abs(difference))} off`" />
           </v-radio-group>
           <v-select

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import type { InvoiceListItemDto } from '@nusa-erp/core-manifest';
+import type { DocumentGraphGroup, InvoiceDocumentType, InvoiceListItemDto } from '@nusa-erp/core-manifest';
+import ActivityGrid from '@/components/common/ActivityGrid.vue';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
 import BulkSelectionBar from '@/components/common/BulkSelectionBar.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
@@ -16,28 +17,70 @@ import { useMasterDataNavigation } from '@/composables/useMasterDataNavigation';
 import { useRequest } from '@/composables/useRequest';
 import BulkPayDialog from '@/features/invoicing/components/BulkPayDialog.vue';
 import DueDate from '@/features/invoicing/components/DueDate.vue';
+import GraphPanel, { type GraphMeasure } from '@/features/invoicing/components/GraphPanel.vue';
 import InvoiceStateChips from '@/features/invoicing/components/InvoiceStateChips.vue';
-import PayablesStrip from '@/features/invoicing/components/PayablesStrip.vue';
+import OpenAmountsStrip from '@/features/invoicing/components/OpenAmountsStrip.vue';
 import { invoicingApi, type DueFilter, type InvoiceQuery } from '@/features/invoicing/api/invoicing.service';
+import DocumentPreview from '@/features/invoicing/components/DocumentPreview.vue';
+import { useBillDocument } from '@/features/invoicing/composables/useBillDocument';
 import { useInvoicingNavigation } from '@/features/invoicing/composables/useInvoicingNavigation';
 import { DOCUMENT_META, documentTitle, formatDate, formatIdr, isOverdue } from '@/features/invoicing/invoicing.meta';
 import { DOCUMENT_ACCEPT, documentFileError, setPendingUpload } from '@/features/invoicing/pending-upload';
 import { useAuthStore } from '@/stores/auth';
 
-/** Vendor bills and vendor refunds: one page, the kind comes from the route */
+/** Invoices, credit notes, bills and refunds: one page, the kind comes from the route */
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const nav = useInvoicingNavigation();
 const { openContact } = useMasterDataNavigation();
 
-const documentType = computed(() => (route.meta.documentType === 'VENDOR_CREDIT_NOTE' ? 'VENDOR_CREDIT_NOTE' : 'VENDOR_BILL') as 'VENDOR_BILL' | 'VENDOR_CREDIT_NOTE');
-const isRefund = computed(() => documentType.value === 'VENDOR_CREDIT_NOTE');
-const noun = computed(() => (isRefund.value ? 'refund' : 'bill'));
+const documentType = route.meta.documentType as InvoiceDocumentType;
+const TEXT: Record<InvoiceDocumentType, { noun: string; subtitle: string; open: string; toSettle: string; empty: string }> = {
+  CUSTOMER_INVOICE: {
+    noun: 'invoice',
+    subtitle: 'What your customers owe you. Drafts have no journal impact until they are posted.',
+    open: 'To receive from customers',
+    toSettle: 'To receive',
+    empty: 'Enter an invoice, upload a document to start from, or invoice a confirmed sales order.',
+  },
+  CUSTOMER_CREDIT_NOTE: {
+    noun: 'credit note',
+    subtitle: 'What you give back to customers: returned goods, price corrections and cancelled services.',
+    open: 'To give back to customers',
+    toSettle: 'To give back',
+    empty: 'Enter a credit note here, or create it from the invoice it corrects.',
+  },
+  VENDOR_BILL: {
+    noun: 'bill',
+    subtitle: 'What you owe your vendors. Drop a PDF or a photo anywhere on this page to start a bill from it.',
+    open: 'To pay to vendors',
+    toSettle: 'To pay',
+    empty: 'Enter a bill, upload its PDF, or bill a confirmed purchase order.',
+  },
+  VENDOR_CREDIT_NOTE: {
+    noun: 'refund',
+    subtitle: 'What vendors give back to you: returned goods, price corrections and cancelled services.',
+    open: 'To receive from vendors',
+    toSettle: 'To receive',
+    empty: 'Enter a refund here, or create it from the bill it corrects.',
+  },
+};
+const text = TEXT[documentType];
+const isCustomer = DOCUMENT_META[documentType].side === 'CUSTOMER';
+const isCredit = documentType.endsWith('CREDIT_NOTE');
+const isBill = documentType === 'VENDOR_BILL';
+const partnerLabel = isCustomer ? 'Customer' : 'Vendor';
+/** Money leaves when a bill is paid or a customer gets money back */
+const outbound = isBill || documentType === 'CUSTOMER_CREDIT_NOTE';
+/** A credit note takes from what was invoiced */
+const signed = (amount: string) => formatIdr(documentType === 'CUSTOMER_CREDIT_NOTE' ? 0 - Number(amount) : amount);
 
-type Filter = 'all' | 'DRAFT' | 'OPEN' | 'PAID' | 'REVIEW' | 'HOLD' | 'CANCELLED';
+type Filter = 'all' | 'MINE' | 'RECEIPT' | 'DRAFT' | 'OPEN' | 'PAID' | 'REVIEW' | 'HOLD' | 'DP' | 'CANCELLED';
 const viewMode = ref<ViewMode>('list');
-const filter = ref<Filter>(route.query.status === 'DRAFT' ? 'DRAFT' : 'all');
+/** Activity view: leave out the documents nothing is planned for */
+const onlyPlanned = ref(true);
+const filter = ref<Filter>('all');
 const due = ref<DueFilter | null>(null);
 const dateFrom = ref<string | null>(null);
 const dateTo = ref<string | null>(null);
@@ -45,17 +88,42 @@ const search = ref('');
 const page = ref(1);
 const limit = ref(20);
 
-const LINK_KEYS = ['partnerId', 'purchaseOrderId', 'originInvoiceId'] as const;
+watch(
+  () => [route.query.status, route.query.reviewed, route.query.due] as const,
+  ([qStatus, qReviewed, qDue]) => {
+    const parsedDue = ['OPEN', 'OVERDUE', 'WEEK', 'LATER'].includes(String(qDue)) ? (qDue as DueFilter) : null;
+    if (qStatus === 'DRAFT' || qStatus === 'CANCELLED') {
+      filter.value = qStatus;
+      due.value = null;
+    } else if (qReviewed === 'false') {
+      filter.value = 'REVIEW';
+      due.value = null;
+    } else if (parsedDue) {
+      filter.value = 'OPEN';
+      due.value = parsedDue;
+    } else {
+      filter.value = 'all';
+      due.value = null;
+    }
+  },
+  { immediate: true },
+);
+
+const LINK_KEYS = ['partnerId', 'salesOrderId', 'purchaseOrderId', 'originInvoiceId', 'downPayment', 'journalId'] as const;
 const link = computed(() => Object.fromEntries(LINK_KEYS.flatMap((k) => (route.query[k] ? [[k, String(route.query[k])]] : []))));
 const hasLink = computed(() => Object.keys(link.value).length > 0);
 
 const query = computed<InvoiceQuery>(() => ({
-  documentType: documentType.value,
+  documentType,
   ...(filter.value === 'DRAFT' || filter.value === 'CANCELLED' ? { status: filter.value } : {}),
   ...(filter.value === 'OPEN' ? { due: due.value ?? 'OPEN' } : {}),
   ...(filter.value === 'PAID' ? { paymentState: 'PAID' } : {}),
   ...(filter.value === 'REVIEW' ? { reviewed: 'false' } : {}),
   ...(filter.value === 'HOLD' ? { blocked: 'true' } : {}),
+  ...(filter.value === 'RECEIPT' ? { receipt: 'true' } : {}),
+  ...(filter.value === 'DP' ? { downPayment: true } : {}),
+  ...(filter.value === 'MINE' ? { salespersonId: auth.user?.id } : {}),
+  ...(viewMode.value === 'activity' && onlyPlanned.value ? { activity: 'true' as const } : {}),
   ...link.value,
   dateFrom: dateFrom.value ?? undefined,
   dateTo: dateTo.value ?? undefined,
@@ -64,14 +132,14 @@ const query = computed<InvoiceQuery>(() => ({
   limit: limit.value,
 }));
 const list = useRequest(() => invoicingApi.getInvoices(query.value));
-const summary = useRequest(() => invoicingApi.getVendorSummary(documentType.value));
+const summary = useRequest(() => invoicingApi.getDocumentsSummary(documentType));
 const rows = computed(() => list.data.value?.items ?? []);
 const totals = computed(() => list.data.value?.totals);
 
 const selected = ref<string[]>([]);
 const selectedRows = computed(() => rows.value.filter((r) => selected.value.includes(r.id)));
 
-watch([filter, due, search, link, dateFrom, dateTo, limit], () => (page.value = 1));
+watch([filter, due, search, link, dateFrom, dateTo, limit, viewMode, onlyPlanned], () => (page.value = 1));
 watch(
   query,
   () => {
@@ -80,7 +148,7 @@ watch(
   },
   { immediate: true, deep: true },
 );
-watch(documentType, () => summary.run(), { immediate: true });
+void summary.run();
 function refresh() {
   selected.value = [];
   void list.run();
@@ -97,25 +165,45 @@ function pickDue(value: DueFilter) {
   due.value = off ? null : value;
 }
 
-const filters = computed<FilterOption[]>(() => [
+const filters: FilterOption[] = [
   { id: 'all', label: 'All' },
+  ...(isCustomer ? [{ id: 'MINE', label: `My ${text.noun}s` }] : []),
   { id: 'DRAFT', label: 'Draft' },
-  { id: 'OPEN', label: isRefund.value ? 'To receive' : 'To pay' },
-  { id: 'PAID', label: isRefund.value ? 'Settled' : 'Paid' },
+  { id: 'OPEN', label: text.toSettle },
+  { id: 'PAID', label: isCredit ? 'Settled' : 'Paid' },
   { id: 'REVIEW', label: 'To review' },
-  ...(isRefund.value ? [] : [{ id: 'HOLD', label: 'On hold' }]),
+  ...(isBill ? [{ id: 'HOLD', label: 'On hold' }, { id: 'RECEIPT', label: 'Receipts' }] : []),
+  ...(documentType === 'CUSTOMER_INVOICE' ? [{ id: 'DP', label: 'Down payment' }] : []),
   { id: 'CANCELLED', label: 'Cancelled' },
-]);
-const columns = computed<DataTableColumn[]>(() => [
-  { key: 'documentNumber', label: 'Number', width: '180px' },
-  { key: 'partnerName', label: 'Vendor', minWidth: '180px' },
-  { key: 'vendorReference', label: isRefund.value ? 'Refund reference' : 'Bill reference', width: '150px' },
-  { key: 'invoiceDate', label: 'Date', width: '120px' },
-  { key: 'dueDate', label: 'Due', width: '150px' },
-  { key: 'totalAmount', label: 'Total', width: '140px' },
-  { key: 'amountDue', label: 'Amount due', width: '140px' },
-  { key: 'status', label: 'Status', width: '170px' },
-]);
+];
+const STATE_NAMES = { DRAFT: 'Draft', NOT_PAID: 'Not paid', PARTIAL: 'Partially paid', PAID: isCredit ? 'Settled' : 'Paid', CANCELLED: 'Cancelled' };
+const graphGroups = [
+  { value: 'month', title: 'Month' },
+  { value: 'partner', title: partnerLabel },
+  ...(isCustomer ? [{ value: 'salesperson', title: 'Salesperson' }] : []),
+  { value: 'status', title: 'Status' },
+];
+const graphMeasures: GraphMeasure[] = [
+  { value: 'total', title: 'Total', series: [{ field: 'totalAmount', name: 'Total' }] },
+  { value: 'untaxed', title: 'Tax excluded', series: [{ field: 'untaxedAmount', name: 'Tax excluded' }] },
+  { value: 'due', title: 'Amount due', series: [{ field: 'amountDue', name: 'Amount due' }] },
+  { value: 'count', title: `Number of ${text.noun}s` },
+];
+const graphFilters = computed(() => ({ ...query.value, page: undefined, limit: undefined }));
+const loadGraph = (groupBy: string) => invoicingApi.getInvoiceGraph({ ...graphFilters.value, groupBy: groupBy as DocumentGraphGroup });
+const columns: DataTableColumn[] = [
+  { key: 'documentNumber', label: 'Number', width: '215px' },
+  ...(isBill ? [{ key: 'kind', label: 'Type', width: '100px' }] : []),
+  { key: 'partnerName', label: partnerLabel, minWidth: '180px' },
+  ...(isCustomer ? [] : [{ key: 'vendorReference', label: 'Bill reference', width: '150px' }]),
+  { key: 'invoiceDate', label: 'Date', width: '110px' },
+  { key: 'dueDate', label: 'Due', width: '130px' },
+  ...(isCustomer ? [{ key: 'salespersonName', label: 'Salesperson', width: '140px' }] : []),
+  ...(isCustomer ? [{ key: 'untaxedAmount', label: 'Tax excluded', width: '130px' }] : []),
+  { key: 'totalAmount', label: 'Total', width: '130px' },
+  { key: 'amountDue', label: 'Amount due', width: '130px' },
+  { key: 'status', label: 'Status', width: '160px' },
+];
 const kanbanColumns = [
   { key: 'DRAFT', label: 'Draft', tone: 'var(--erp-text-secondary)' },
   { key: 'NOT_PAID', label: 'Not paid', tone: 'var(--erp-status-warning)' },
@@ -124,6 +212,7 @@ const kanbanColumns = [
   { key: 'CANCELLED', label: 'Cancelled', tone: 'var(--erp-status-error)' },
 ];
 const columnOf = (d: InvoiceListItemDto) => (d.status === 'POSTED' ? d.paymentState : d.status);
+const kindOf = (d: InvoiceListItemDto) => (d.isDownPayment ? 'Down payment' : d.isReceipt ? 'Receipt' : text.noun[0]!.toUpperCase() + text.noun.slice(1));
 const overdue = (d: InvoiceListItemDto) => d.status === 'POSTED' && isOverdue(d.dueDate, d.amountDue);
 
 const canCreate = computed(() => auth.hasPermission('invoicing.create'));
@@ -144,11 +233,14 @@ async function postDrafts() {
 }
 function exportCsv() {
   exportRowsToCsv(
-    DOCUMENT_META[documentType.value].plural,
+    DOCUMENT_META[documentType].plural,
     [
       { label: 'Number', value: (d: InvoiceListItemDto) => d.documentNumber ?? 'Draft' },
-      { label: 'Vendor', value: (d: InvoiceListItemDto) => d.partnerName },
+      { label: 'Type', value: kindOf },
+      { label: partnerLabel, value: (d: InvoiceListItemDto) => d.partnerName },
       { label: 'Reference', value: (d: InvoiceListItemDto) => d.vendorReference },
+      ...(isCustomer ? [{ label: 'Salesperson', value: (d: InvoiceListItemDto) => d.salespersonName }] : []),
+      { label: 'Source', value: (d: InvoiceListItemDto) => d.originDocumentNumber },
       { label: 'Date', value: (d: InvoiceListItemDto) => d.invoiceDate.slice(0, 10) },
       { label: 'Due date', value: (d: InvoiceListItemDto) => d.dueDate?.slice(0, 10) },
       { label: 'Untaxed', value: (d: InvoiceListItemDto) => d.untaxedAmount },
@@ -161,6 +253,20 @@ function exportCsv() {
   );
 }
 
+// The document of a row, beside the list
+const original = useBillDocument(() => isCustomer);
+const shownId = ref<string | null>(null);
+function preview(d: InvoiceListItemDto) {
+  if (shownId.value === d.id) return closePreview();
+  shownId.value = d.id;
+  void original.load(d.id, true);
+}
+function closePreview() {
+  shownId.value = null;
+  original.clear();
+}
+watch(rows, (now) => shownId.value && !now.some((d) => d.id === shownId.value) && closePreview());
+
 const fileInput = ref<HTMLInputElement | null>(null);
 const dropping = ref(false);
 const uploadError = ref<string | null>(null);
@@ -170,7 +276,7 @@ function useFile(file: File | null | undefined) {
   uploadError.value = documentFileError(file);
   if (uploadError.value) return;
   setPendingUpload(file);
-  nav.newInvoice(documentType.value, link.value.partnerId);
+  nav.newInvoice(documentType, link.value.partnerId);
 }
 function onDragOver(e: DragEvent) {
   if (canCreate.value && e.dataTransfer?.types.includes('Files')) dropping.value = true;
@@ -181,19 +287,19 @@ function onDragOver(e: DragEvent) {
   <div class="wp-page pa-4 pa-md-6" :class="{ dropping }" @dragover.prevent="onDragOver" @dragleave.self="dropping = false" @drop.prevent="useFile($event.dataTransfer?.files[0])">
     <PageHeader
       :title="DOCUMENT_META[documentType].plural"
-      :subtitle="isRefund ? 'What vendors give back to you: returned goods, price corrections and cancelled services.' : 'What you owe your vendors. Drop a PDF or a photo anywhere on this page to start a bill from it.'"
+      :subtitle="text.subtitle"
     >
       <template v-if="canCreate" #actions>
         <input ref="fileInput" type="file" :accept="DOCUMENT_ACCEPT" class="d-none" @change="useFile(($event.target as HTMLInputElement).files?.[0]); ($event.target as HTMLInputElement).value = ''" />
         <v-btn variant="outlined" class="text-none" prepend-icon="mdi-file-upload-outline" @click="fileInput?.click()">Upload</v-btn>
-        <v-btn color="primary" elevation="0" class="text-none" prepend-icon="mdi-plus" @click="nav.newInvoice(documentType, link.partnerId)">New {{ noun }}</v-btn>
+        <v-btn color="primary" elevation="0" class="text-none" prepend-icon="mdi-plus" @click="nav.newInvoice(documentType, link.partnerId)">New {{ text.noun }}</v-btn>
       </template>
     </PageHeader>
 
-    <PayablesStrip
+    <OpenAmountsStrip
       v-if="summary.data.value && !hasLink"
       :summary="summary.data.value"
-      :title="isRefund ? 'To receive from vendors' : 'To pay to vendors'"
+      :title="text.open"
       :due="filter === 'OPEN' ? due : null"
       :status="filter"
       class="mb-4"
@@ -214,14 +320,14 @@ function onDragOver(e: DragEvent) {
             <AppDatePicker v-model="dateTo" label="Until" density="compact" hide-details />
           </v-card>
         </v-menu>
-        <SearchField v-model="search" :placeholder="`Search number, vendor or reference…`" />
-        <ViewSwitcher v-model="viewMode" :available-views="['list', 'kanban']" />
+        <SearchField v-model="search" :placeholder="`Search number, ${partnerLabel.toLowerCase()} or reference…`" />
+        <ViewSwitcher v-model="viewMode" :available-views="['list', 'kanban', 'graph', 'activity']" />
       </template>
     </FilterToolbar>
 
     <div v-if="hasLink" class="link-filter mb-3">
       <v-icon icon="mdi-link-variant" size="16" />
-      <span>Showing the {{ noun }}s linked to the record you came from</span>
+      <span>Showing the {{ text.noun }}s linked to the record you came from</span>
       <v-btn variant="text" class="link-btn" @click="router.replace({ path: route.path })">Show all</v-btn>
     </div>
 
@@ -232,12 +338,14 @@ function onDragOver(e: DragEvent) {
       <BulkSelectionBar :selected-count="selectedRows.length" :busy="bulk.busy.value" :result="bulk.result.value" @export="exportCsv" @clear="selected = []" @dismiss-result="bulk.dismiss">
         <template #actions>
           <v-btn v-if="canPay && payable.length" color="primary" variant="flat" size="small" class="text-none" prepend-icon="mdi-cash-fast" @click="payOpen = true">
-            {{ isRefund ? 'Receive' : 'Pay' }} {{ formatIdr(payable.reduce((s, d) => s + Number(d.amountDue), 0)) }}
+            {{ outbound ? 'Pay' : 'Receive' }} {{ formatIdr(payable.reduce((s, d) => s + Number(d.amountDue), 0)) }}
           </v-btn>
           <v-btn v-if="canPost && drafts.length" variant="text" size="small" class="text-none" prepend-icon="mdi-check-decagram-outline" :loading="bulk.busy.value" @click="postDrafts">Post {{ drafts.length }} draft{{ drafts.length === 1 ? '' : 's' }}</v-btn>
         </template>
       </BulkSelectionBar>
 
+      <div :class="{ split: shownId }">
+      <div class="table">
       <DataTable
         v-model:selected="selected"
         :columns="columns"
@@ -248,9 +356,9 @@ function onDragOver(e: DragEvent) {
         :limit="limit"
         selectable
         :empty-icon="DOCUMENT_META[documentType].icon"
-        :empty-title="filter === 'all' && !search ? `No ${noun}s yet` : `No ${noun}s match`"
-        :empty-description="isRefund ? 'Enter a refund here, or create it from the bill it corrects.' : 'Enter a bill, upload its PDF, or bill a confirmed purchase order.'"
-        :empty-action-label="canCreate && filter === 'all' && !search ? `New ${noun}` : undefined"
+        :empty-title="filter === 'all' && !search ? `No ${text.noun}s yet` : `No ${text.noun}s match`"
+        :empty-description="text.empty"
+        :empty-action-label="canCreate && filter === 'all' && !search ? `New ${text.noun}` : undefined"
         @update:page="page = $event"
         @update:limit="limit = $event"
         @row-click="nav.openInvoice"
@@ -261,14 +369,21 @@ function onDragOver(e: DragEvent) {
           <v-tooltip v-if="item.autoPost !== 'no' && item.status === 'DRAFT'" text="Posts itself on its accounting date" location="top">
             <template #activator="{ props: tip }"><v-icon v-bind="tip" icon="mdi-calendar-sync-outline" size="16" class="ml-1" aria-label="Posts itself on its accounting date" /></template>
           </v-tooltip>
+          <v-tooltip :text="shownId === item.id ? 'Close the preview' : 'Preview the document'" location="top">
+            <template #activator="{ props: tip }"><v-btn v-bind="tip" :icon="shownId === item.id ? 'mdi-file-eye' : 'mdi-file-eye-outline'" size="x-small" variant="text" color="primary" :aria-label="`Preview the document of ${documentTitle(item)}`" :aria-pressed="shownId === item.id" @click.stop="preview(item)" /></template>
+          </v-tooltip>
+          <span v-if="isCustomer && (item.isDownPayment || item.originDocumentNumber)" class="source">{{ [item.isDownPayment ? 'Down payment' : null, item.originDocumentNumber].filter(Boolean).join(' · ') }}</span>
         </template>
+        <template #cell:kind="{ item }">{{ kindOf(item) }}</template>
         <template #cell:partnerName="{ item }">
           <v-btn variant="text" class="link-btn" @click.stop="openContact(item.partnerId, item.partnerName)">{{ item.partnerName }}</v-btn>
         </template>
+        <template #cell:salespersonName="{ item }">{{ item.salespersonName ?? '—' }}</template>
         <template #cell:invoiceDate="{ item }">{{ formatDate(item.invoiceDate) }}</template>
         <template #cell:dueDate="{ item }"><DueDate :date="item.dueDate" :open="item.status === 'POSTED' && Number(item.amountDue) > 0" /></template>
-        <template #cell:totalAmount="{ item }"><span class="wp-num">{{ formatIdr(item.totalAmount) }}</span></template>
-        <template #cell:amountDue="{ item }"><span class="wp-num wp-strong">{{ item.status === 'POSTED' ? formatIdr(item.amountDue) : '—' }}</span></template>
+        <template #cell:untaxedAmount="{ item }"><span class="wp-num">{{ signed(item.untaxedAmount) }}</span></template>
+        <template #cell:totalAmount="{ item }"><span class="wp-num">{{ signed(item.totalAmount) }}</span></template>
+        <template #cell:amountDue="{ item }"><span class="wp-num wp-strong">{{ item.status === 'POSTED' ? signed(item.amountDue) : '—' }}</span></template>
         <template #cell:status="{ item }">
           <div class="chips">
             <InvoiceStateChips :status="item.status" :payment-state="item.paymentState" />
@@ -278,22 +393,40 @@ function onDragOver(e: DragEvent) {
         </template>
       </DataTable>
 
-      <dl v-if="totals && (list.data.value?.total ?? 0) > 0" class="sums" :aria-label="`Totals of ${list.data.value!.total} ${noun}s`">
-        <div><dt>Untaxed</dt><dd>{{ formatIdr(totals.untaxedAmount) }}</dd></div>
-        <div><dt>Tax</dt><dd>{{ formatIdr(totals.taxAmount) }}</dd></div>
-        <div><dt>Total</dt><dd>{{ formatIdr(totals.totalAmount) }}</dd></div>
-        <div><dt>Amount due</dt><dd class="wp-strong">{{ formatIdr(totals.amountDue) }}</dd></div>
+      <dl v-if="totals && (list.data.value?.total ?? 0) > 0" class="wp-sums" :aria-label="`Totals of ${list.data.value!.total} ${text.noun}s`">
+        <div><dt>Untaxed</dt><dd>{{ signed(totals.untaxedAmount) }}</dd></div>
+        <div><dt>Tax</dt><dd>{{ signed(totals.taxAmount) }}</dd></div>
+        <div><dt>Total</dt><dd>{{ signed(totals.totalAmount) }}</dd></div>
+        <div><dt>Amount due</dt><dd class="wp-strong">{{ signed(totals.amountDue) }}</dd></div>
       </dl>
+      </div>
+      <DocumentPreview v-if="shownId" :view="original.view.value" :loading="original.loading.value" class="original" @hide="closePreview" />
+      </div>
     </template>
 
+    <GraphPanel v-else-if="viewMode === 'graph'" :load="loadGraph" :filters="graphFilters" :groups="graphGroups" :measures="graphMeasures" :names="STATE_NAMES" :noun="text.noun" />
+
     <template v-else>
-      <KanbanBoard :columns="kanbanColumns" :items="rows" :column-of="columnOf" disabled @open="nav.openInvoice">
+      <ActivityGrid
+        v-if="viewMode === 'activity'"
+        v-model:only-planned="onlyPlanned"
+        :document-type="isCustomer ? 'INVOICE' : 'VENDOR_BILL'"
+        :items="rows"
+        :loading="list.loading.value"
+        :title-of="documentTitle"
+        :noun="text.noun"
+        @open="nav.openInvoice"
+        @changed="list.run"
+      >
+        <template #record="{ item }">{{ item.partnerName }} · {{ signed(item.totalAmount) }}</template>
+      </ActivityGrid>
+      <KanbanBoard v-else :columns="kanbanColumns" :items="rows" :column-of="columnOf" disabled @open="nav.openInvoice">
         <template #card="{ item }">
           <div class="kcard" @click="nav.openInvoice(item)">
             <div class="kcard-row"><span class="wp-code">{{ item.partnerName }}</span></div>
-            <div class="kcard-row"><span class="wp-muted">{{ documentTitle(item) }}</span><span class="wp-num wp-strong">{{ formatIdr(item.totalAmount) }}</span></div>
+            <div class="kcard-row"><span class="wp-muted">{{ documentTitle(item) }}</span><span class="wp-num wp-strong">{{ signed(item.totalAmount) }}</span></div>
             <div class="kcard-row">
-              <span class="wp-muted">{{ item.vendorReference }}</span>
+              <span class="wp-muted">{{ item.vendorReference ?? item.originDocumentNumber }}</span>
               <span v-if="overdue(item)" class="wp-negative text-caption">Overdue</span>
               <span v-else-if="item.paymentBlocked" class="wp-muted">On hold</span>
             </div>
@@ -305,11 +438,34 @@ function onDragOver(e: DragEvent) {
 
     <BulkPayDialog v-model="payOpen" :documents="payable" @paid="refresh" />
 
-    <div v-if="dropping" class="drop" aria-hidden="true"><v-icon icon="mdi-file-upload-outline" size="32" />Drop to start a {{ noun }} from this file</div>
+    <div v-if="dropping" class="drop" aria-hidden="true"><v-icon icon="mdi-file-upload-outline" size="32" />Drop to start {{ text.noun === 'invoice' ? 'an' : 'a' }} {{ text.noun }} from this file</div>
   </div>
 </template>
 
 <style scoped>
+.table {
+  min-width: 0;
+}
+
+.original {
+  margin-top: 16px;
+}
+
+@media (min-width: 1200px) {
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 36%);
+    align-items: start;
+    gap: 16px;
+  }
+
+  .original {
+    position: sticky;
+    top: 12px;
+    margin-top: 0;
+  }
+}
+
 .dates {
   height: 40px;
   font-weight: 500;
@@ -349,26 +505,10 @@ function onDragOver(e: DragEvent) {
   white-space: nowrap;
 }
 
-.sums {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 24px;
-  margin: 12px 4px 0;
-  font-size: 13px;
-}
-
-.sums div {
-  display: flex;
-  gap: 8px;
-}
-
-.sums dt {
+.source {
+  display: block;
+  font-size: 12px;
   color: var(--erp-text-secondary);
-}
-
-.sums dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
 }
 
 .kcard {

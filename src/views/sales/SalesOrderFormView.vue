@@ -102,6 +102,20 @@ const { mapTax, remapLines } = useFiscalTaxes(customerId);
 function pickCustomer(id: string) {
   customerId.value = id;
   void remapLines(id, lines, 'sale', (taxId) => companyTaxes.codes.value.some((c) => c.id === taxId && c.isActive));
+  void loadCustomer(id, true);
+}
+const customerWarning = ref<string | null>(null);
+/** The warning of the customer, and what their quotations start with */
+async function loadCustomer(id: string, applyDefaults = false) {
+  customerWarning.value = null;
+  if (!id) return;
+  const contact = await contactsApiService.getContactById(id).catch(() => null);
+  if (!contact || customerId.value !== id) return;
+  customerWarning.value = contact.saleWarning ?? null;
+  if (!applyDefaults) return;
+  if (contact.customerPaymentTermId) paymentTermId.value = contact.customerPaymentTermId;
+  if (contact.salespersonId) salespersonId.value = contact.salespersonId;
+  if (contact.priceListId && priceLists.value.some((p) => p.id === contact.priceListId)) priceListId.value = contact.priceListId;
 }
 const analytic = useAnalyticAccounts();
 
@@ -251,6 +265,7 @@ onMounted(async () => {
         loadedVersion.value = existing.version;
         loadedStatus.value = existing.status;
         customerId.value = existing.customerId;
+        void loadCustomer(existing.customerId);
         currentCustomer.value = { id: existing.customerId, name: existing.customerName };
         opportunityId.value = existing.opportunityId || null;
         quotationDate.value = existing.quotationDate ? existing.quotationDate.substring(0, 10) : '';
@@ -307,6 +322,7 @@ onMounted(async () => {
     if (me && !salespersonId.value && companyUsers.value.some((u) => u.id === me)) salespersonId.value = me;
   }
   await reloadPriceLists();
+  if (!isEditMode.value && customerId.value) await loadCustomer(customerId.value, true);
   setTimeout(() => (isDirty.value = false));
 });
 
@@ -805,6 +821,8 @@ const headerActions = computed<RecordAction[]>(() => {
     <v-alert v-if="priceListNotice" type="warning" variant="tonal" density="compact" closable class="mb-4" @click:close="priceListNotice = null">
       {{ priceListNotice }}
     </v-alert>
+
+    <v-alert v-if="customerWarning" type="warning" variant="tonal" density="compact" class="mb-4"><strong>Customer warning:</strong> {{ customerWarning }}</v-alert>
 
     <v-alert v-if="creditLimitWarning" type="warning" variant="tonal" density="compact" class="mb-4">
       <strong>Credit limit warning:</strong> Customer credit limit is {{ formatIdr(creditLimitWarning.limit) }}. Current receivable due is {{ formatIdr(creditLimitWarning.due) }}; with this order ({{ formatIdr(creditLimitWarning.currentTotal) }}), total exposure will be {{ formatIdr(creditLimitWarning.projected) }}.

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import type {
   BankCsvPreset,
   JournalConfigDto,
@@ -28,6 +29,7 @@ interface DraftLine {
 }
 
 const auth = useAuthStore();
+const route = useRoute();
 const nav = useAccountingNavigation();
 const canReconcile = computed(() => auth.hasPermission('accounting.reconcile'));
 
@@ -42,7 +44,9 @@ const journalOptions = computed(() => bankJournals.value.map((j) => ({ value: j.
 
 onMounted(async () => {
   journals.value = await accountingApi.getJournals();
-  journalId.value = bankJournals.value.find((j) => j.type === 'BANK')?.id ?? bankJournals.value[0]?.id ?? null;
+  const qJournal =
+    typeof route.query.journalId === 'string' ? bankJournals.value.find((j) => j.id === route.query.journalId)?.id : undefined;
+  journalId.value = qJournal ?? bankJournals.value.find((j) => j.type === 'BANK')?.id ?? bankJournals.value[0]?.id ?? null;
 });
 
 const list = useRequest(() =>

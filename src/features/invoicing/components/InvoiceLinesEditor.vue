@@ -13,6 +13,7 @@ import {
 import type { AnalyticAccountDto } from '@nusa-erp/core-manifest';
 import AnalyticDistributionField from '@/features/accounting/components/AnalyticDistributionField.vue';
 import { formatIdr, isDiscountLine } from '../invoicing.meta';
+import DeferredPeriodField from './DeferredPeriodField.vue';
 
 export interface EditableInvoiceLine {
   key: number;
@@ -30,6 +31,10 @@ export interface EditableInvoiceLine {
   withholdingTaxCodeId: string | null;
   /** Analytic distribution { accountId: percent } */
   analyticDistribution?: Record<string, number> | null;
+  /** Vendor lines: the days the expense is spread over, and the share that is a business expense */
+  deferredStartDate?: string | null;
+  deferredEndDate?: string | null;
+  deductiblePercent?: number | null;
   /** Quantity the draft was loaded with, to tell whether a credit note still credits everything it was created for */
   loadedQuantity?: number | null;
   /** Down payment deduction line of a credit note: the user's explicit choice to give it back (undefined = the server decides) */
@@ -60,6 +65,10 @@ const props = defineProps<{
   cashRounding?: CashRoundingDto | null;
   /** Payment term discount "Always (upon invoice)": the PPN is computed after it */
   taxDiscountPercent?: number;
+  /** Bills and refunds: shows the professional share */
+  vendor?: boolean;
+  /** Stock products and landed costs keep their full value: no deferral, no private share */
+  onStock?: (productId: string | null) => boolean;
 }>();
 
 const emit = defineEmits<{
@@ -87,7 +96,8 @@ const showWithholding = computed(
   () => (props.withholdingTaxCodes?.length ?? 0) > 0 || props.modelValue.some((l) => l.withholdingTaxCodeId),
 );
 const showAnalytic = computed(() => (props.analyticAccounts?.length ?? 0) > 0 || props.modelValue.some((l) => l.analyticDistribution));
-const totalLabelColspan = computed(() => 6 + (showTax.value ? 1 : 0) + (showWithholding.value ? 1 : 0) + (showAnalytic.value ? 1 : 0));
+const totalLabelColspan = computed(() => 6 + (showTax.value ? 1 : 0) + (showWithholding.value ? 1 : 0) + (showAnalytic.value ? 1 : 0) + 1 + (props.vendor ? 1 : 0));
+const canDefer = (l: EditableInvoiceLine) => l.lineKind === 'PRODUCT' && !isDiscountLine(l) && !props.onStock?.(l.productId);
 
 /** Same calculation as the server (core-manifest tax-calc); the server result is what gets stored. */
 const quantitiesUnchanged = computed(() => props.modelValue.every((l) => l.lineKind !== 'PRODUCT' || l.loadedQuantity === undefined || l.quantity === l.loadedQuantity));
@@ -147,6 +157,7 @@ function addLine() {
       taxCodeId: null,
       withholdingTaxCodeId: null,
       analyticDistribution: null,
+      deductiblePercent: 100,
     },
   ]);
 }
@@ -176,6 +187,8 @@ function onProduct(key: number, productId: string | null) {
             <th v-if="showTax" class="tax">Tax (PPN)</th>
             <th v-if="showWithholding" class="tax">Withholding (PPh)</th>
             <th v-if="showAnalytic" class="tax">Analytic</th>
+            <th class="period">Deferred date</th>
+            <th v-if="vendor" class="disc">Professional %</th>
             <th class="num">Amount</th>
             <th v-if="!linked" class="act"><span class="sr-only">Actions</span></th>
           </tr>
@@ -314,6 +327,19 @@ function onProduct(key: number, productId: string | null) {
               />
               <span v-else class="muted">—</span>
             </td>
+            <td class="period">
+              <DeferredPeriodField
+                v-if="canDefer(line)"
+                :start="line.deferredStartDate ?? null"
+                :end="line.deferredEndDate ?? null"
+                @change="(deferredStartDate, deferredEndDate) => update(line.key, { deferredStartDate, deferredEndDate })"
+              />
+              <span v-else class="muted">—</span>
+            </td>
+            <td v-if="vendor" class="disc">
+              <v-text-field v-if="canDefer(line)" :model-value="line.deductiblePercent ?? ''" type="number" min="0" max="100" step="any" density="compact" variant="outlined" hide-details class="right" aria-label="Professional percent" @update:model-value="(v: string) => update(line.key, { deductiblePercent: num(v) })" />
+              <span v-else class="muted">—</span>
+            </td>
             <td class="num amount">{{ formatIdr(amountsOf(line).totalAmount) }}</td>
             <td v-if="!linked" class="act">
               <v-btn icon="mdi-delete-outline" variant="text" size="small" color="error" :disabled="modelValue.length <= 1" aria-label="Delete line" @click="removeLine(line.key)" />
@@ -371,11 +397,15 @@ function onProduct(key: number, productId: string | null) {
 
 .lines-table {
   /* look comes from .wp-table (styles/workspace-pages.css) */
-  --wp-min-width: 860px;
+  --wp-min-width: 1160px;
   --wp-td-pad: 8px 12px;
   --wp-td-valign: top;
   --wp-foot-weight: 400;
   --wp-foot-bg: transparent;
+}
+
+.period {
+  width: 160px;
 }
 
 .seq {

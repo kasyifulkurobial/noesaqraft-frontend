@@ -7,6 +7,7 @@ import type {
   QuotationTemplateDto,
 } from '@nusa-erp/core-manifest';
 import { salesApiService } from '@/features/sales/api/sales.service';
+import { uploadSizeError } from '@/lib/upload';
 import { useAuthStore } from '@/stores/auth';
 import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
@@ -51,6 +52,7 @@ const activeTab = ref<'content'>('content');
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 const showErrors = ref(false);
+const pdfError = ref('');
 
 const companyOptions = computed(() =>
   auth.companies.map((c) => ({ id: c.companyId, name: c.companyName })),
@@ -74,7 +76,8 @@ useRecordTitle(() => savedName.value, true);
 
 function onPdfSelected(files: File | File[] | null) {
   const file = Array.isArray(files) ? files[0] : files;
-  if (!file) return;
+  pdfError.value = (file && uploadSizeError(file)) || '';
+  if (!file || pdfError.value) return;
   form.value.fileName = file.name;
   form.value.mimeType = file.type || 'application/pdf';
   if (!form.value.name.trim()) {
@@ -207,6 +210,7 @@ async function save() {
                       variant="outlined"
                       density="comfortable"
                       hide-details="auto"
+                      :error-messages="pdfError"
                       @update:model-value="onPdfSelected"
                     />
                     <v-text-field

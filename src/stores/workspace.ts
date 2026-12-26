@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
+import { cleanUrl } from '@/lib/clean-url';
 
 export interface WorkspaceTab {
   id: string;              // Stable identifier: `${moduleId}:${viewId}` or `${moduleId}:${viewId}:${recordId}`
@@ -123,7 +124,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           title: t.title ? String(t.title) : titleFor(String(t.path)),
           placeholderTitle: !t.title,
           icon: t.icon ? String(t.icon) : 'mdi-file-outline',
-          path: String(t.path),
+          path: cleanUrl(t.path),
           closable: t.closable !== false,
           appId: String(t.appId || t.moduleId || 'workspace'),
           trail: Array.isArray(t.trail)
@@ -131,7 +132,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
                 const path = typeof c === 'string' ? c : (c as { path?: unknown } | null)?.path;
                 if (typeof path !== 'string' || !path.startsWith('/')) return [];
                 const title = typeof c === 'object' && c && typeof (c as { title?: unknown }).title === 'string' ? (c as { title: string }).title : '';
-                return [{ path, title: title || titleFor(path), placeholderTitle: !title }];
+                return [{ path: cleanUrl(path), title: title || titleFor(path), placeholderTitle: !title }];
               })
             : [],
         });
@@ -159,7 +160,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
    * New/Edit) and the active tab moves there, keeping its app and remembering where it came from.
    */
   function openTab(
-    payload: {
+    request: {
       moduleId: string;
       viewId: string;
       recordId?: string;
@@ -170,6 +171,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     },
     options: OpenTabOptions = {},
   ): WorkspaceTab {
+    const payload = { ...request, path: cleanUrl(request.path) };
     const active = getActiveTab();
     // A page two apps share (Product Categories) keeps a tab per app: a menu never takes over the other app's tab
     if (active.path === payload.path && (!options.root || active.appId === payload.moduleId)) {
@@ -259,7 +261,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   /** Same view, another mode of it (kanban ↔ list): the active tab follows without a breadcrumb. */
   function replaceActivePath(path: string) {
     const tab = getActiveTab();
-    if (tab.closable) tab.path = path;
+    if (tab.closable) tab.path = cleanUrl(path);
   }
 
   /** The tab that becomes active when `tabId` closes: right neighbour, else left neighbour, else home. */

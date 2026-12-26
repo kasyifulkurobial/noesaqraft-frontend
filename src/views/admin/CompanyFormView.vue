@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { COMPANY_LOGO_MAX_BYTES, COMPANY_LOGO_TYPES, validateTaxIdentity, type CompanyProfileDto } from '@nusa-erp/core-manifest';
+import { COMPANY_LOGO_TYPES, validateTaxIdentity, type CompanyProfileDto } from '@nusa-erp/core-manifest';
+import { UPLOAD_LIMIT, uploadSizeError } from '@/lib/upload';
 import { companiesApi } from '@/features/companies/companies.service';
 import { useAuthStore } from '@/stores/auth';
 import { useWorkspaceStore } from '@/stores/workspace';
@@ -185,10 +186,8 @@ async function onLogoPicked(e: Event) {
     logoError.value = 'The logo must be a PNG or JPEG image.';
     return;
   }
-  if (file.size > COMPANY_LOGO_MAX_BYTES) {
-    logoError.value = 'The logo can be at most 256 KB.';
-    return;
-  }
+  logoError.value = uploadSizeError(file);
+  if (logoError.value) return;
   logoBusy.value = true;
   try {
     logoUpdatedAt.value = (await companiesApi.uploadLogo(id.value, file)).logoUpdatedAt;
@@ -361,7 +360,7 @@ function confirmDiscard() {
                 </v-btn>
                 <v-btn v-if="logoUpdatedAt" variant="text" color="error" class="text-none" :disabled="logoBusy" @click="removeLogo">Remove logo</v-btn>
               </div>
-              <p class="wp-hint mt-2">PNG or JPEG, at most 256 KB. Logo changes are saved immediately.</p>
+              <p class="wp-hint mt-2">PNG or JPEG, at most {{ UPLOAD_LIMIT }}. Logo changes are saved immediately.</p>
               <p v-if="logoError" class="logo-error" role="alert">{{ logoError }}</p>
             </div>
             <!-- avoid-ai-design-ignore: K7 (hidden file picker; its visible trigger is a v-btn with the global :focus-visible ring) -->

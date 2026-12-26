@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import type { FollowUpPartnerDto, MailTemplateAttachmentDto, MailTemplateDto } from '@nusa-erp/core-manifest';
 import { mailTemplatesApi } from '@/features/collaboration/mail-templates.service';
+import { uploadSizeError } from '@/lib/upload';
 import { analyticApiService } from '@/features/accounting/api/analytic.service';
 import { formatDate, formatIdr } from '@/features/accounting/accounting.meta';
 import { useAuthStore } from '@/stores/auth';
@@ -107,7 +108,8 @@ async function attach(event: Event) {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
-  fileError.value = null;
+  fileError.value = uploadSizeError(file);
+  if (fileError.value) return;
   uploading.value = true;
   try {
     const fileData = await new Promise<string>((resolve, reject) => {

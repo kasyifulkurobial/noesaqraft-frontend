@@ -31,19 +31,41 @@ export const INCOTERMS: ReadonlyArray<{ code: string; name: string }> = [
   { code: 'DDP', name: 'Delivered Duty Paid' },
 ];
 
-/** The fields only bills and vendor refunds have */
-export interface VendorDocumentFields {
-  /** The day the document is booked; null = the bill date */
+/** The "Other info" of a document */
+export interface DocumentOtherInfo {
+  /** Vendor documents: the day the document is booked; null = the bill date */
   accountingDate?: string | null;
+  /** Vendor documents (a customer invoice gets its own when it is posted) */
   paymentReference?: string | null;
+  /** Vendor documents */
   partnerBankAccountId?: string | null;
-  /** Payment method of the bank or cash journal the vendor prefers */
+  /** Customer documents; left out on a new one = the delivery address of the contact */
+  deliveryAddress?: string | null;
+  /** Customer documents */
+  deliveryDate?: string | null;
+  /** Payment method of the bank or cash journal the partner prefers */
   preferredMethod?: string | null;
   fiscalPositionId?: string | null;
   incoterm?: string | null;
   incotermLocation?: string | null;
   autoPost?: AutoPostMode;
   autoPostUntil?: string | null;
+  /** A bill that is a purchase receipt */
+  isReceipt?: boolean;
+  /** Counts only from someone who may review */
+  reviewed?: boolean;
+  /** A sales or purchase journal; null = the default one */
+  journalId?: string | null;
+  /** Customer documents; left out on a new one = the salesperson of the contact, otherwise the user */
+  salespersonId?: string | null;
+}
+
+/** One month of a deferred expense or revenue */
+export interface InvoiceDeferralDto {
+  date: string;
+  amount: string;
+  /** null = still to come */
+  entryNumber: string | null;
 }
 export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'OTHER';
 export type FinancialAccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
@@ -103,6 +125,11 @@ export interface InvoiceLineDto extends TaxedLineFields {
   purchaseOrderLineId: string | null;
   downPaymentInvoiceId: string | null;
   downPaymentInvoiceNumber: string | null;
+  /** The days the expense or the revenue is spread over */
+  deferredStartDate: string | null;
+  deferredEndDate: string | null;
+  /** Vendor expense lines: the share that is a business expense */
+  deductiblePercent: string;
 }
 
 export interface InvoiceListItemDto {
@@ -116,6 +143,7 @@ export interface InvoiceListItemDto {
   partnerName: string;
   paymentTermId?: string | null;
   paymentTermName?: string | null;
+  /** The number the vendor or the customer gave it */
   vendorReference: string | null;
   paymentReference: string | null;
   invoiceDate: string;
@@ -130,9 +158,14 @@ export interface InvoiceListItemDto {
   originDocumentNumber: string | null;
   /** Vendor documents: the day they are booked */
   accountingDate: string | null;
+  isReceipt: boolean;
+  /** Lists only: a PDF or image is attached to this document */
+  hasFile?: boolean;
   reviewed: boolean;
   paymentBlocked: boolean;
   autoPost: AutoPostMode;
+  salespersonId: string | null;
+  salespersonName: string | null;
   createdAt: string;
 }
 
@@ -145,6 +178,8 @@ export interface AllocationDto {
   invoiceNumber: string | null;
   paymentId: string | null;
   paymentNumber: string | null;
+  /** The day the money moved; null for a credit note */
+  paymentDate: string | null;
   creditNoteId: string | null;
   creditNoteNumber: string | null;
 }
@@ -196,12 +231,19 @@ export interface InvoiceDetailDto extends InvoiceListItemDto, TaxedDocumentField
   preferredMethod: string | null;
   fiscalPositionId: string | null;
   fiscalPositionName: string | null;
+  /** null = the default journal of its type; the label names that one then */
+  journalId: string | null;
+  journalLabel: string | null;
   incoterm: string | null;
   incotermLocation: string | null;
+  deliveryAddress: string | null;
+  deliveryDate: string | null;
   autoPostUntil: string | null;
   autoPostError: string | null;
   /** Vendor drafts that look like this one: same reference, or same total on the same date */
   possibleDuplicates: InvoiceRef[];
+  /** The months the deferred lines are booked in */
+  deferrals: InvoiceDeferralDto[];
   version: number;
   cashRoundingId: string | null;
   cashRoundingName: string | null;
@@ -241,10 +283,13 @@ export interface InvoiceLinePayload {
   reverseDownPayment?: boolean;
   /** Analytic distribution */
   analyticDistribution?: Record<string, number> | null;
+  deferredStartDate?: string | null;
+  deferredEndDate?: string | null;
+  deductiblePercent?: number;
 }
 
-export interface CreateInvoicePayload extends VendorDocumentFields {
-  documentType: 'CUSTOMER_INVOICE' | 'VENDOR_BILL' | 'VENDOR_CREDIT_NOTE';
+export interface CreateInvoicePayload extends DocumentOtherInfo {
+  documentType: InvoiceDocumentType;
   partnerId: string;
   paymentTermId?: string | null;
   invoiceDate?: string;
@@ -255,7 +300,7 @@ export interface CreateInvoicePayload extends VendorDocumentFields {
   lines: InvoiceLinePayload[];
 }
 
-export interface UpdateInvoicePayload extends VendorDocumentFields {
+export interface UpdateInvoicePayload extends DocumentOtherInfo {
   version: number;
   partnerId?: string;
   paymentTermId?: string | null;
@@ -274,6 +319,30 @@ export interface InvoiceVersionPayload {
 export interface CancelInvoicePayload {
   version: number;
   reason: string;
+}
+
+export interface CreateCreditNotePayload {
+  /** Printed on the credit note */
+  reason?: string | null;
+  /** The date of the credit note; today when left out */
+  date?: string;
+  /** Post the credit note at once and open a new draft with the same content, to correct the document */
+  reinvoice?: boolean;
+  /** The journal of the credit note; the one of the document when left out */
+  journalId?: string;
+}
+
+export interface CreditNoteResult extends GeneratedInvoiceResult {
+  /** `reinvoice`: the new draft */
+  replacement: InvoiceRef | null;
+}
+
+export interface SendInvoicePayload {
+  recipientEmail: string;
+  recipientName?: string;
+  subject: string;
+  bodyText: string;
+  attachPdf?: boolean;
 }
 
 export type SalesInvoiceKind = 'REGULAR' | 'DOWN_PAYMENT_PERCENT' | 'DOWN_PAYMENT_FIXED';
@@ -321,6 +390,10 @@ export interface ContactInvoicingSummaryDto {
   creditLimit?: string;
   availableCredit?: string;
   creditExceeded?: boolean;
+  /** Posted customer invoices less credit notes, tax included */
+  totalInvoiced: string;
+  /** Average days the customer takes to pay: due / invoiced x days since the first invoice */
+  daysSalesOutstanding: number;
 }
 
 export interface PaymentAllocationPayload {
@@ -409,13 +482,35 @@ export interface UpdateBatchPaymentPayload extends Partial<Omit<CreateBatchPayme
   version: number;
 }
 
-/** What waits for attention on the vendor side; amounts are what is still due (drafts: the total) */
-export interface VendorDocumentsSummaryDto {
+/** What waits for attention among the documents of one type; amounts are what is still due (drafts: the total) */
+export interface DocumentsSummaryDto {
   overdue: { count: number; amount: string };
   dueThisWeek: { count: number; amount: string };
   dueLater: { count: number; amount: string };
   drafts: { count: number; amount: string };
   toReview: { count: number; amount: string };
+}
+
+export type DocumentGraphGroup = 'month' | 'partner' | 'salesperson' | 'status';
+export type PaymentGraphGroup = 'month' | 'partner' | 'journal' | 'method' | 'status';
+
+/** One bar of a graph; key: YYYY-MM, a status or an id */
+export interface DocumentGraphRow {
+  key: string;
+  label: string;
+  count: number;
+  untaxedAmount: string;
+  totalAmount: string;
+  /** Posted documents only */
+  amountDue: string;
+}
+
+export interface PaymentGraphRow {
+  key: string;
+  label: string;
+  count: number;
+  received: string;
+  paid: string;
 }
 
 export interface InvoiceListTotals {
@@ -425,24 +520,30 @@ export interface InvoiceListTotals {
   amountDue: string;
 }
 
-export interface VendorListItemDto {
+/** A customer or vendor with the balance of its open documents */
+export interface InvoicingPartnerDto {
   id: string;
   name: string;
   type: 'PERSON' | 'COMPANY';
   isActive: boolean;
   internalReference: string | null;
+  imageUpdatedAt: string | null;
   email: string | null;
   phone: string | null;
+  street: string | null;
   city: string | null;
+  province: string | null;
+  salespersonName: string | null;
   taxIdNumber: string | null;
   isPkp: boolean;
   paymentTermName: string | null;
   tags: Array<{ id: string; name: string; colorHex: string | null }>;
-  openBills: number;
-  /** Open bills minus open refunds */
+  /** Open invoices or bills */
+  openDocuments: number;
+  /** Open invoices or bills minus open credit notes */
   amountDue: string;
   overdueAmount: string;
-  /** The earliest due date of an open bill */
+  /** The earliest due date of an open invoice or bill */
   nextDueDate: string | null;
 }
 
@@ -560,9 +661,31 @@ export interface FinancialJournalDto extends JournalSettings {
 export interface CreatePaymentJournalPayload {
   code: string;
   name: string;
-  type: 'CASH' | 'BANK' | 'CREDIT' | 'GENERAL';
+  type: FinancialJournalType;
   /** Required for bank, cash and credit card */
   accountCode?: string;
+}
+
+export type AgedBasedOn = 'DUE_DATE' | 'INVOICE_DATE';
+
+export interface AgedPartnerDocumentDto {
+  id: string;
+  kind: 'INVOICE' | 'CREDIT_NOTE' | 'PAYMENT';
+  documentNumber: string;
+  reference: string | null;
+  invoiceDate: string;
+  dueDate: string | null;
+  accountCode: string;
+  accountName: string;
+  daysOverdue: number;
+  bucketIndex: 0 | 1 | 2 | 3 | 4 | 5;
+  period0: string;
+  period1: string;
+  period2: string;
+  period3: string;
+  period4: string;
+  period5: string;
+  total: string;
 }
 
 export interface PartnerBalanceRowDto {
@@ -577,11 +700,24 @@ export interface PartnerBalanceRowDto {
   days31To60?: string;
   days61To90?: string;
   daysOver90?: string;
+  period0?: string;
+  period1?: string;
+  period2?: string;
+  period3?: string;
+  period4?: string;
+  period5?: string;
+  earliestDate?: string | null;
+  lines?: AgedPartnerDocumentDto[];
 }
 
 export interface AgedPartnerBalanceDto {
   asOf: string;
   side: 'CUSTOMER' | 'VENDOR';
+  basedOn?: AgedBasedOn;
+  intervalDays?: number;
+  bucketLabels?: [string, string, string, string, string, string];
+  currencySymbol?: string;
+  unpostedEntriesCount?: number;
   rows: PartnerBalanceRowDto[];
   totals: {
     current: string;
@@ -591,6 +727,12 @@ export interface AgedPartnerBalanceDto {
     daysOver90: string;
     overdueAmount: string;
     amountDue: string;
+    period0?: string;
+    period1?: string;
+    period2?: string;
+    period3?: string;
+    period4?: string;
+    period5?: string;
   };
 }
 
@@ -645,6 +787,79 @@ export interface PartnerLedgerDto {
   unpostedEntriesCount?: number;
 }
 
+export interface InvoicingJournalDueBucketDto {
+  key: 'due' | 'last_week' | 'this_week' | 'next_week' | 'week_plus_2' | 'not_due';
+  label: string;
+  tone: 'past' | 'current' | 'future';
+  amount: string;
+  count: number;
+  regularCount?: number;
+  creditCount?: number;
+  dueFilter: 'OVERDUE' | 'WEEK' | 'LATER' | 'OPEN';
+}
+
+export interface InvoicingJournalBalancePointDto {
+  date: string;
+  label: string;
+  balance: number;
+}
+
+export interface InvoicingJournalCardDto {
+  id: string;
+  code: string;
+  name: string;
+  type: FinancialJournalDto['type'];
+  defaultAccountId: string | null;
+  defaultAccountCode: string | null;
+  defaultAccountName: string | null;
+  bankAccountNumber: string | null;
+  bankFeeds: 'UNDEFINED' | 'MANUAL';
+  aliasAddress: string | null;
+  isDefaultForType: boolean;
+  hasEntries: boolean;
+  entriesCount30d: number;
+  draftCount: number;
+  draftAmount: string;
+  creditNoteDraftCount: number;
+  creditNoteDraftAmount: string;
+  unpaidCount: number;
+  unpaidAmount: string;
+  lateCount: number;
+  lateAmount: string;
+  toReviewCount: number;
+  toReviewAmount: string;
+  creditNoteToReviewCount: number;
+  creditNoteToReviewAmount: string;
+  creditNoteOpenCount: number;
+  creditNoteOpenAmount: string;
+  dueBuckets: InvoicingJournalDueBucketDto[];
+  glBalance: string;
+  lastStatementBalance: string | null;
+  lastStatementDate: string | null;
+  hasStatements: boolean;
+  unreconciledCount: number;
+  unreconciledAmount: string;
+  paymentsNet30d: string;
+  inProcessPaymentsCount: number;
+  balanceTrend: InvoicingJournalBalancePointDto[];
+  draftEntriesCount: number;
+  postedVolume30d: string;
+  lastEntryNumber: string | null;
+  lastEntryDate: string | null;
+}
+
+export interface InvoicingUrgentDocumentDto {
+  id: string;
+  documentNumber: string | null;
+  documentType: InvoiceDocumentType;
+  partnerName: string;
+  dueDate: string | null;
+  daysOverdue: number;
+  amountDue: string;
+  journalId: string | null;
+  journalCode: string;
+}
+
 export interface InvoicingOverviewDto {
   receivableDue: string;
   receivableOverdue: string;
@@ -655,6 +870,15 @@ export interface InvoicingOverviewDto {
   unpaidCustomerInvoices: number;
   unpaidVendorBills: number;
   recentPayments: PaymentListItemDto[];
+  currencySymbol?: string;
+  accountingEnabled?: boolean;
+  liquidityTotal?: string;
+  netCashForecast30d?: string;
+  totalUnreconciledLines?: number;
+  efakturPendingCount?: number;
+  unsettledWithholdingCount?: number;
+  journals?: InvoicingJournalCardDto[];
+  urgentDocuments?: InvoicingUrgentDocumentDto[];
 }
 
 export type WithholdingCertificateDirection = 'OUTBOUND_VENDOR' | 'INBOUND_CUSTOMER';

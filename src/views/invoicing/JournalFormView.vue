@@ -80,14 +80,8 @@ watch([name, code, type, accountCode, isActive, refundSequence, selfBilling, ali
 // A tab that the chosen type does not have cannot stay open
 watch(type, () => (tab.value = 'entries'));
 
-// Customer invoices and vendor bills always post to INV and BILL, so a second sales or purchase journal would stay empty
-const typeItems = computed(() =>
-  (['SALES', 'PURCHASE', 'CASH', 'BANK', 'CREDIT', 'GENERAL'] as const).map((value) => ({
-    value,
-    title: JOURNAL_TYPE_LABELS[value],
-    props: { disabled: !isEdit.value && (value === 'SALES' || value === 'PURCHASE') },
-  })),
-);
+const typeItems = (['SALES', 'PURCHASE', 'CASH', 'BANK', 'CREDIT', 'GENERAL'] as const).map((value) => ({ value, title: JOURNAL_TYPE_LABELS[value] }));
+const typeHint = computed(() => (isEdit.value ? 'The type cannot be changed' : isDocumentJournal.value ? `Choose it on ${isSales.value ? 'an invoice' : 'a bill'}, tab Other info` : ''));
 
 async function load() {
   loading.value = true;
@@ -139,7 +133,7 @@ function validate(): boolean {
   errors.value = {};
   if (name.value.trim().length < 2) errors.value.name = 'Name is required';
   if (!isEdit.value && !/^[A-Za-z0-9]{2,10}$/.test(code.value.trim())) errors.value.code = '2–10 letters or digits';
-  if (!isEdit.value && type.value !== 'GENERAL' && !/^[0-9]{3,10}$/.test(accountCode.value.trim())) errors.value.account = '3–10 digits, not used by another account';
+  if (!isEdit.value && isPaymentJournal.value && !/^[0-9]{3,10}$/.test(accountCode.value.trim())) errors.value.account = '3–10 digits, not used by another account';
   return Object.keys(errors.value).length === 0;
 }
 
@@ -172,7 +166,7 @@ async function save() {
       await endEdit();
     } else {
       const prefix = code.value.trim().toUpperCase();
-      const journals = await invoicingApi.createJournal({ code: prefix, name: name.value.trim(), type: type.value as 'BANK' | 'CASH' | 'CREDIT' | 'GENERAL', accountCode: type.value === 'GENERAL' ? undefined : accountCode.value.trim() });
+      const journals = await invoicingApi.createJournal({ code: prefix, name: name.value.trim(), type: type.value, accountCode: isPaymentJournal.value ? accountCode.value.trim() : undefined });
       await accountingApi.updateJournal(journals.find((j) => j.code === prefix)!.id, settings());
       isDirty.value = false;
       await backToList();
@@ -223,7 +217,7 @@ const headerActions = computed<RecordAction[]>(() => {
 
       <div class="wp-form-grid head-grid">
         <div class="field-stack">
-          <v-select v-model="type" :items="typeItems" label="Type *" density="comfortable" variant="outlined" :readonly="isEdit || !editing" :hint="isEdit ? 'The type cannot be changed' : 'One sales and one purchase journal per company'" persistent-hint />
+          <v-select v-model="type" :items="typeItems" label="Type *" density="comfortable" variant="outlined" :readonly="isEdit || !editing" :hint="typeHint" persistent-hint />
           <v-text-field
             v-model="code"
             label="Sequence prefix *"
@@ -231,7 +225,7 @@ const headerActions = computed<RecordAction[]>(() => {
             variant="outlined"
             maxlength="10"
             :readonly="isEdit || !editing"
-            :hint="isEdit ? 'The prefix cannot be changed' : 'For example BCA'"
+            :hint="isEdit ? 'The prefix cannot be changed' : isDocumentJournal ? `For example EXP, numbers look like ${isSales ? 'INV' : 'BILL'}/EXP/2026/000001` : 'For example BCA'"
             persistent-hint
             :error-messages="errors.code"
             @update:model-value="(v: string) => (code = v.toUpperCase())"

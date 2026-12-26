@@ -29,6 +29,7 @@ import ProductPackagingSection from './ProductPackagingSection.vue';
 import ProductVendorsSection from './ProductVendorsSection.vue';
 import ProductAttributesSection, { type PendingAttributeLine } from './ProductAttributesSection.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
+import { UPLOAD_LIMIT, uploadSizeError } from '@/lib/upload';
 import RecordSmartButtons, { type SmartButtonItem } from '@/components/common/RecordSmartButtons.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
@@ -373,10 +374,8 @@ async function onImagePicked(e: Event) {
     imageError.value = 'Product image must be PNG or JPEG.';
     return;
   }
-  if (file.size > 512 * 1024) {
-    imageError.value = 'Product image can be at most 512 KB.';
-    return;
-  }
+  imageError.value = uploadSizeError(file);
+  if (imageError.value) return;
   if (!isEditMode.value) {
     if (imagePreviewUrl.value) URL.revokeObjectURL(imagePreviewUrl.value);
     pendingImageFile.value = file;
@@ -703,7 +702,7 @@ async function handleSave() {
             <div
               class="odoo-image-box"
               :class="{ 'has-image': !!currentImageSrc }"
-              title="Upload product image (PNG/JPEG, max 512 KB)"
+              :title="`Upload product image (PNG or JPEG, max ${UPLOAD_LIMIT})`"
               @click="imageInput?.click()"
             >
               <img v-if="currentImageSrc" :src="currentImageSrc" alt="Product image" class="odoo-image-img" />

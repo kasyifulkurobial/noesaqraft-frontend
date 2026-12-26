@@ -371,9 +371,9 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
       icon: 'mdi-receipt-text-outline',
       isInstalled: true,
       edition: 'community',
-      defaultPath: '/invoicing/invoices',
+      defaultPath: '/invoicing/customer-invoices',
       navigation: [
-        { id: 'invoicing-invoices', label: 'Invoices', path: '/invoicing/invoices', icon: 'mdi-receipt-text-outline', order: 10 },
+        { id: 'invoicing-invoices', label: 'Invoices', path: '/invoicing/customer-invoices', icon: 'mdi-receipt-text-outline', order: 10 },
         { id: 'invoicing-payments', label: 'Payments', path: '/invoicing/payments', icon: 'mdi-cash-check', order: 20 },
         { id: 'invoicing-follow-ups', label: 'Follow-ups', path: '/invoicing/follow-ups', icon: 'mdi-bell-ring-outline', order: 25 },
         { id: 'invoicing-efaktur', label: 'E-Faktur', path: '/invoicing/efaktur', icon: 'mdi-file-certificate-outline', order: 30 },

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-export type ViewMode = 'list' | 'kanban' | 'grid' | 'bar' | 'line' | 'pie' | 'table' | 'graph' | 'pivot';
+export type ViewMode = 'list' | 'kanban' | 'grid' | 'bar' | 'line' | 'pie' | 'table' | 'graph' | 'pivot' | 'activity';
 
 withDefaults(
   defineProps<{
@@ -27,6 +27,7 @@ const viewConfig: Record<ViewMode, { label: string; icon: string }> = {
   table: { label: 'Table', icon: 'mdi-table' },
   graph: { label: 'Graph', icon: 'mdi-chart-bar' },
   pivot: { label: 'Pivot', icon: 'mdi-table-large' },
+  activity: { label: 'Activity', icon: 'mdi-clock-check-outline' },
 };
 
 function onChange(value: ViewMode | null | undefined) {

@@ -239,6 +239,8 @@ function onRowKey(e: KeyboardEvent, item: any) {
           </td>
         </tr>
       </tbody>
+
+      <tfoot v-if="$slots.footer && rows.length"><slot name="footer" /></tfoot>
     </v-table>
 
     <PaginationControl
@@ -298,6 +300,14 @@ function onRowKey(e: KeyboardEvent, item: any) {
   border-bottom: 1px solid var(--erp-divider);
   color: var(--erp-text-primary);
   vertical-align: middle;
+}
+
+.erp-data-table.v-table :deep(table > tfoot > tr > td) {
+  height: var(--erp-table-row-h);
+  padding: var(--erp-table-pad-y) var(--erp-table-pad-x);
+  border-top: 1px solid var(--erp-border);
+  background-color: var(--erp-surface-raised);
+  font-weight: 600;
 }
 
 .erp-data-table.v-table :deep(table > tbody > tr:last-child > td) {

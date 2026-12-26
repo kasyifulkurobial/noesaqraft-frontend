@@ -3,6 +3,7 @@ import type {
   AccountDto,
   AutoMatchResult,
   LockDatesDto,
+  AgedBasedOn,
   AgedPartnerBalanceDto,
   AccountingOverviewDto,
   AccountingPeriodDto,
@@ -46,9 +47,13 @@ import type {
   UpdateJournalPayload,
   UpdateManualEntryPayload,
   ExecutiveSummaryDto,
+  InvoiceAnalysisDocKind,
   InvoiceAnalysisDto,
   InvoiceAnalysisGroup,
+  InvoiceAnalysisMeasure,
+  InvoiceAnalysisStatusFilter,
   TaxReportDto,
+  TaxReportGrouping,
 } from '@nusa-erp/core-manifest';
 
 function qs(params: Record<string, string | number | boolean | undefined | null>): string {
@@ -286,12 +291,160 @@ export const accountingApi = {
       unfolded: params.unfolded?.join(','),
       search: params.search || undefined,
     })}`,
-  getTaxReport: (dateFrom?: string, dateTo?: string) => apiClient.get<TaxReportDto>(`/accounting/reports/tax${qs({ dateFrom, dateTo })}`),
-  getInvoiceAnalysis: (params: { dateFrom?: string; dateTo?: string; side?: 'CUSTOMER' | 'VENDOR'; groupBy?: InvoiceAnalysisGroup } = {}) =>
-    apiClient.get<InvoiceAnalysisDto>(`/accounting/reports/invoice-analysis${qs({ ...params })}`),
-  getExecutiveSummary: (dateFrom?: string, dateTo?: string) => apiClient.get<ExecutiveSummaryDto>(`/accounting/reports/executive-summary${qs({ dateFrom, dateTo })}`),
-  getAgedBalances: (side: 'CUSTOMER' | 'VENDOR', asOf?: string) =>
-    apiClient.get<AgedPartnerBalanceDto>(`/accounting/reports/aged-balances${qs({ side, asOf })}`),
+  getTaxReport: (
+    dateFrom?: string,
+    dateTo?: string,
+    opts: { compareFrom?: string; compareTo?: string } = {},
+  ) =>
+    apiClient.get<TaxReportDto>(
+      `/accounting/reports/tax${qs({
+        dateFrom,
+        dateTo,
+        compareFrom: opts.compareFrom,
+        compareTo: opts.compareTo,
+      })}`,
+    ),
+  taxReportExportUrl: (params: {
+    format: 'pdf' | 'xlsx';
+    dateFrom?: string;
+    dateTo?: string;
+    compareFrom?: string;
+    compareTo?: string;
+    grouping?: TaxReportGrouping;
+    periodOrder?: BalanceSheetPeriodOrder;
+    rounding?: BalanceSheetRounding;
+    unfoldAll?: boolean;
+    hideZero?: boolean;
+    unfolded?: string[];
+    search?: string;
+  }) =>
+    `${apiBase}/accounting/reports/tax/export${qs({
+      format: params.format,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      compareFrom: params.compareFrom,
+      compareTo: params.compareTo,
+      grouping: params.grouping,
+      periodOrder: params.periodOrder,
+      rounding: params.rounding,
+      unfoldAll: params.unfoldAll || undefined,
+      hideZero: params.hideZero || undefined,
+      unfolded: params.unfolded?.join(','),
+      search: params.search || undefined,
+    })}`,
+  getInvoiceAnalysis: (
+    params: {
+      dateFrom?: string;
+      dateTo?: string;
+      side?: 'CUSTOMER' | 'VENDOR';
+      groupBy?: InvoiceAnalysisGroup;
+      statusFilter?: InvoiceAnalysisStatusFilter;
+      docKind?: InvoiceAnalysisDocKind;
+      search?: string;
+    } = {},
+  ) => apiClient.get<InvoiceAnalysisDto>(`/accounting/reports/invoice-analysis${qs({ ...params })}`),
+  invoiceAnalysisExportUrl: (params: {
+    format: 'pdf' | 'xlsx';
+    dateFrom?: string;
+    dateTo?: string;
+    side?: 'CUSTOMER' | 'VENDOR';
+    groupBy?: InvoiceAnalysisGroup;
+    statusFilter?: InvoiceAnalysisStatusFilter;
+    docKind?: InvoiceAnalysisDocKind;
+    search?: string;
+    measure?: InvoiceAnalysisMeasure;
+    rounding?: BalanceSheetRounding;
+  }) =>
+    `${apiBase}/accounting/reports/invoice-analysis/export${qs({
+      format: params.format,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      side: params.side,
+      groupBy: params.groupBy,
+      statusFilter: params.statusFilter,
+      docKind: params.docKind,
+      search: params.search || undefined,
+      measure: params.measure,
+      rounding: params.rounding,
+    })}`,
+  getExecutiveSummary: (
+    dateFrom?: string,
+    dateTo?: string,
+    opts: { compareFrom?: string; compareTo?: string } = {},
+  ) =>
+    apiClient.get<ExecutiveSummaryDto>(
+      `/accounting/reports/executive-summary${qs({
+        dateFrom,
+        dateTo,
+        compareFrom: opts.compareFrom,
+        compareTo: opts.compareTo,
+      })}`,
+    ),
+  executiveSummaryExportUrl: (params: {
+    format: 'pdf' | 'xlsx';
+    dateFrom?: string;
+    dateTo?: string;
+    compareFrom?: string;
+    compareTo?: string;
+    compare?: boolean;
+    periodOrder?: BalanceSheetPeriodOrder;
+    rounding?: BalanceSheetRounding;
+    hideZero?: boolean;
+  }) =>
+    `${apiBase}/accounting/reports/executive-summary/export${qs({
+      format: params.format,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      compareFrom: params.compareFrom,
+      compareTo: params.compareTo,
+      compare: params.compare || undefined,
+      periodOrder: params.periodOrder,
+      rounding: params.rounding,
+      hideZero: params.hideZero || undefined,
+    })}`,
+  getAgedBalances: (
+    side: 'CUSTOMER' | 'VENDOR',
+    asOf?: string,
+    opts: { basedOn?: AgedBasedOn; interval?: number; partnerIds?: string[]; search?: string } = {},
+  ) =>
+    apiClient.get<AgedPartnerBalanceDto>(
+      `/accounting/reports/aged-balances${qs({
+        side,
+        asOf,
+        basedOn: opts.basedOn,
+        interval: opts.interval,
+        partnerIds: opts.partnerIds?.join(','),
+        search: opts.search || undefined,
+      })}`,
+    ),
+  agedBalancesExportUrl: (params: {
+    format: 'pdf' | 'xlsx';
+    side: 'CUSTOMER' | 'VENDOR';
+    asOf?: string;
+    basedOn?: AgedBasedOn;
+    interval?: number;
+    partnerIds?: string[];
+    search?: string;
+    rounding?: BalanceSheetRounding;
+    unfoldAll?: boolean;
+    showAccount?: boolean;
+    hideZero?: boolean;
+    unfolded?: string[];
+  }) =>
+    `${apiBase}/accounting/reports/aged-balances/export${qs({
+      format: params.format,
+      side: params.side,
+      asOf: params.asOf,
+      basedOn: params.basedOn,
+      interval: params.interval,
+      partnerIds: params.partnerIds?.join(','),
+      search: params.search || undefined,
+      rounding: params.rounding,
+      unfoldAll: params.unfoldAll || undefined,
+      showAccount: params.showAccount || undefined,
+      hideZero: params.hideZero || undefined,
+      unfolded: params.unfolded?.join(','),
+    })}`,
   getPartnerLedger: (
     params: {
       side?: 'CUSTOMER' | 'VENDOR' | 'ALL';

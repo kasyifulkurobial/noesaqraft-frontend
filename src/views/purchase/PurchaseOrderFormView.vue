@@ -17,6 +17,7 @@ import LoadingState from '@/components/common/LoadingState.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import AppDatePicker from '@/components/common/AppDatePicker.vue';
 import { inventoryApi } from '@/features/inventory/api/inventory.service';
+import { contactsApiService } from '@/features/contacts/contacts.service';
 import { paymentTermsApi } from '@/features/invoicing/payment-terms.api';
 import type {
   CreatePurchaseOrderPayload,
@@ -60,6 +61,16 @@ function pickVendor(id: string | null) {
   vendorId.value = id ?? '';
   onFormChanged();
   void remapLines(vendorId.value, lines, 'purchase', (taxId) => companyTaxes.codes.value.some((c) => c.id === taxId && c.isActive));
+  void loadVendor(vendorId.value, true);
+}
+const vendorWarning = ref<string | null>(null);
+async function loadVendor(id: string, applyDefaults = false) {
+  vendorWarning.value = null;
+  if (!id) return;
+  const contact = await contactsApiService.getContactById(id).catch(() => null);
+  if (!contact || vendorId.value !== id) return;
+  vendorWarning.value = contact.purchaseWarning ?? null;
+  if (applyDefaults && contact.vendorPaymentTermId) paymentTermId.value = contact.vendorPaymentTermId;
 }
 
 const version = ref<number>(1);
@@ -95,6 +106,7 @@ onMounted(async () => {
         if (existing) {
           documentNumber.value = existing.documentNumber;
           vendorId.value = existing.vendorId;
+          void loadVendor(existing.vendorId);
           vendorReference.value = existing.vendorReference || '';
           orderDate.value = existing.orderDate.substring(0, 10);
           expectedArrivalDate.value = existing.expectedArrivalDate
@@ -351,6 +363,8 @@ async function handleSave() {
     <v-alert v-if="formError" type="error" variant="tonal" density="compact" closable class="mb-4" @click:close="formError = null">
       {{ formError }}
     </v-alert>
+
+    <v-alert v-if="vendorWarning" type="warning" variant="tonal" density="compact" class="mb-4"><strong>Vendor warning:</strong> {{ vendorWarning }}</v-alert>
 
     <LoadingState v-if="isLoadingOrder" :rows="4" :columns="3" />
 

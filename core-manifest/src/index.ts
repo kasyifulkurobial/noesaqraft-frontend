@@ -7,6 +7,7 @@ export * from './tax-identity.js';
 export * from './tax-calc.js';
 export * from './coretax.js';
 export * from './contacts.js';
+export * from './partner-codes.js';
 export * from './products.js';
 export * from './crm.js';
 export * from './sales.js';

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { BatchPaymentListItemDto } from '@nusa-erp/core-manifest';
+import { useRoute } from 'vue-router';
+import type { BatchPaymentListItemDto, PaymentDirection } from '@nusa-erp/core-manifest';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
 import ToneChip from '@/components/common/ToneChip.vue';
@@ -16,12 +17,15 @@ import { useAuthStore } from '@/stores/auth';
 const auth = useAuthStore();
 const nav = useInvoicingNavigation();
 const openRoute = useRouteTab();
+/** Customers pay in, vendors are paid */
+const direction = useRoute().meta.direction as PaymentDirection;
+const inbound = direction === 'INBOUND';
 
 const filter = ref<'all' | 'NEW' | 'SENT' | 'RECONCILED'>('all');
 const search = ref('');
 const page = ref(1);
 const limit = ref(20);
-const query = computed<BatchPaymentQuery>(() => ({ state: filter.value === 'all' ? undefined : filter.value, search: search.value.trim() || undefined, page: page.value, limit: limit.value }));
+const query = computed<BatchPaymentQuery>(() => ({ direction, state: filter.value === 'all' ? undefined : filter.value, search: search.value.trim() || undefined, page: page.value, limit: limit.value }));
 const list = useRequest(() => invoicingApi.getBatchPayments(query.value));
 watch([filter, search, limit], () => (page.value = 1));
 watch(query, () => list.run(), { immediate: true });
@@ -42,12 +46,15 @@ const columns: DataTableColumn[] = [
   { key: 'state', label: 'Status', width: '130px' },
 ];
 const canCreate = computed(() => auth.hasPermission('invoicing.payments.register'));
-const create = () => void openRoute('/invoicing/batch-payments/new', 'New batch payment');
+const create = () => void openRoute(`/invoicing/batch-payments/new?direction=${direction}`, 'New batch payment');
 </script>
 
 <template>
   <div class="wp-page pa-4 pa-md-6">
-    <PageHeader title="Batch Payments" subtitle="Payments you hand to the bank as one list, so they are checked and approved together.">
+    <PageHeader
+      :title="inbound ? 'Customer Batch Payments' : 'Vendor Batch Payments'"
+      :subtitle="inbound ? 'Customer payments the bank collects as one list, such as direct debits or cheques you bring in together.' : 'Payments you hand to the bank as one list, so they are checked and approved together.'"
+    >
       <template v-if="canCreate" #actions>
         <v-btn color="primary" elevation="0" class="text-none" prepend-icon="mdi-plus" @click="create">New batch</v-btn>
       </template>
@@ -65,9 +72,9 @@ const create = () => void openRoute('/invoicing/batch-payments/new', 'New batch 
       :rows="list.data.value?.items ?? []"
       :loading="list.loading.value"
       :total="list.data.value?.total ?? 0"
-      empty-icon="mdi-bank-transfer-out"
+      :empty-icon="inbound ? 'mdi-bank-transfer-in' : 'mdi-bank-transfer-out'"
       :empty-title="filter === 'all' && !search ? 'No batches yet' : 'No batches match'"
-      empty-description="Pay several bills at once and tick “Put them in a batch”, or collect bank payments you already made."
+      :empty-description="inbound ? 'Tick several invoices, register their payment and choose “Put them in a batch”, or collect bank payments you already recorded.' : 'Pay several bills at once and tick “Put them in a batch”, or collect bank payments you already made.'"
       :empty-action-label="canCreate && filter === 'all' && !search ? 'New batch' : undefined"
       @row-click="(b: BatchPaymentListItemDto) => nav.openBatch(b)"
       @empty-action="create"
@@ -76,7 +83,6 @@ const create = () => void openRoute('/invoicing/batch-payments/new', 'New batch 
       <template #cell:date="{ item }">{{ formatDate(item.date) }}</template>
       <template #cell:amount="{ item }">
         <span class="wp-num wp-strong">{{ formatIdr(item.amount) }}</span>
-        <span class="wp-muted d-block">{{ item.direction === 'OUTBOUND' ? 'Going out' : 'Coming in' }}</span>
       </template>
       <template #cell:state="{ item }"><ToneChip :tone="BATCH_TONE[item.state as keyof typeof BATCH_TONE]" /></template>
     </DataTable>

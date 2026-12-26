@@ -9,8 +9,11 @@ import type {
   InvoiceListTotals,
   PaymentState,
   UpdateBatchPaymentPayload,
-  VendorDocumentsSummaryDto,
-  VendorListItemDto,
+  DocumentsSummaryDto,
+  InvoicingPartnerDto,
+  CreateCreditNotePayload,
+  CreditNoteResult,
+  SendInvoicePayload,
   AgedPartnerBalanceDto,
   ApplyCreditPayload,
   RefundPaymentPayload,
@@ -21,6 +24,8 @@ import type {
   CreateInvoiceFromSalesOrderPayload,
   CreateInvoicePayload,
   CreatePaymentJournalPayload,
+  DocumentGraphGroup,
+  DocumentGraphRow,
   EfakturExportResult,
   EfakturListDto,
   EfakturRowDto,
@@ -39,6 +44,8 @@ import type {
   PartnerBalanceRowDto,
   PartnerLedgerDto,
   PaymentDetailDto,
+  PaymentGraphGroup,
+  PaymentGraphRow,
   PaymentDirection,
   PaymentListItemDto,
   PaymentStatus,
@@ -62,22 +69,25 @@ function qs(params: Record<string, string | number | boolean | undefined | null>
   return s ? `?${s}` : '';
 }
 
-export type DocumentGroup = 'customer' | 'customer-credit';
 export type DueFilter = 'OPEN' | 'OVERDUE' | 'WEEK' | 'LATER';
 
 export interface InvoiceQuery {
-  group?: DocumentGroup;
   documentType?: InvoiceDocumentType;
   status?: InvoiceStatus;
   paymentState?: InvoicePaymentState;
-  downPayment?: boolean;
+  downPayment?: boolean | 'true';
   partnerId?: string;
   salesOrderId?: string;
   purchaseOrderId?: string;
   originInvoiceId?: string;
+  journalId?: string;
   due?: DueFilter;
   reviewed?: 'true' | 'false';
   blocked?: 'true' | 'false';
+  receipt?: 'true' | 'false';
+  salespersonId?: string;
+  /** 'true': only documents with a planned activity */
+  activity?: 'true';
   dateFrom?: string;
   dateTo?: string;
   search?: string;
@@ -99,6 +109,8 @@ export interface PaymentQuery {
   batchable?: 'true';
   partnerId?: string;
   invoiceId?: string;
+  /** 'true': only payments with a planned activity */
+  activity?: 'true';
   search?: string;
   page?: number;
   limit?: number;
@@ -112,7 +124,7 @@ export interface BatchPaymentQuery {
   limit?: number;
 }
 
-export interface VendorQuery {
+export interface PartnerQuery {
   search?: string;
   balance?: 'DUE' | 'OVERDUE';
   archived?: 'true';
@@ -155,6 +167,7 @@ export const invoicingApi = {
     apiClient.get<PartnerLedgerDto>(`/invoicing/reports/partner-ledger${qs({ ...params })}`),
 
   getInvoices: (params: InvoiceQuery = {}) => apiClient.get<PaginatedResult<InvoiceListItemDto> & { totals: InvoiceListTotals }>(`/invoicing/invoices${qs({ ...params })}`),
+  getInvoiceGraph: (params: InvoiceQuery & { groupBy: DocumentGraphGroup }) => apiClient.get<DocumentGraphRow[]>(`/invoicing/invoices/graph${qs({ ...params })}`),
   getInvoice: (id: string) => apiClient.get<InvoiceDetailDto>(`/invoicing/invoices/${id}`),
   createInvoice: (payload: CreateInvoicePayload) => apiClient.post<InvoiceDetailDto>('/invoicing/invoices', payload),
   updateInvoice: (id: string, payload: UpdateInvoicePayload) => apiClient.put<InvoiceDetailDto>(`/invoicing/invoices/${id}`, payload),
@@ -162,7 +175,7 @@ export const invoicingApi = {
   cancelInvoice: (id: string, payload: CancelInvoicePayload) => apiClient.post<InvoiceDetailDto>(`/invoicing/invoices/${id}/cancel`, payload),
   deleteInvoice: (id: string) => apiClient.delete<unknown>(`/invoicing/invoices/${id}`),
   duplicateInvoice: (id: string) => apiClient.post<InvoiceDetailDto>(`/invoicing/invoices/${id}/duplicate`),
-  getVendorSummary: (type: 'VENDOR_BILL' | 'VENDOR_CREDIT_NOTE') => apiClient.get<VendorDocumentsSummaryDto>(`/invoicing/vendor-summary${qs({ type })}`),
+  getDocumentsSummary: (type: InvoiceDocumentType) => apiClient.get<DocumentsSummaryDto>(`/invoicing/documents-summary${qs({ type })}`),
   switchInvoiceType: (id: string, version: number) => apiClient.post<InvoiceDetailDto>(`/invoicing/invoices/${id}/switch-type`, { version }),
   setInvoiceReviewed: (id: string, reviewed: boolean) => apiClient.post<InvoiceDetailDto>(`/invoicing/invoices/${id}/review`, { reviewed }),
   setPaymentBlocked: (id: string, blocked: boolean) => apiClient.post<InvoiceDetailDto>(`/invoicing/invoices/${id}/payment-block`, { blocked }),
@@ -170,15 +183,20 @@ export const invoicingApi = {
   getInvoiceCredits: (id: string) => apiClient.get<OutstandingCreditDto[]>(`/invoicing/invoices/${id}/credits`),
   applyCredit: (id: string, payload: ApplyCreditPayload) => apiClient.post<InvoiceDetailDto>(`/invoicing/invoices/${id}/credits`, payload),
   removeCredit: (id: string, allocationId: string) => apiClient.post<InvoiceDetailDto>(`/invoicing/invoices/${id}/credits/${allocationId}/remove`),
-  createCreditNote: (id: string) => apiClient.post<GeneratedInvoiceResult>(`/invoicing/invoices/${id}/credit-note`),
+  /** A posted document: cancelled with reversal entries, its content goes on in a new draft */
+  redraftInvoice: (id: string, version: number) => apiClient.post<InvoiceDetailDto>(`/invoicing/invoices/${id}/redraft`, { version }),
+  createCreditNote: (id: string, payload: CreateCreditNotePayload = {}) => apiClient.post<CreditNoteResult>(`/invoicing/invoices/${id}/credit-note`, payload),
+  sendInvoice: (id: string, payload: SendInvoicePayload) => apiClient.post<unknown>(`/invoicing/invoices/${id}/send`, payload),
   /** PDFs are served by the authenticated API (session cookie); never from a public URL. */
   invoicePdfUrl: (id: string) => `${apiBase}/invoicing/invoices/${id}/pdf`,
 
-  getPayments: (params: PaymentQuery = {}) => apiClient.get<PaginatedResult<PaymentListItemDto>>(`/invoicing/payments${qs({ ...params })}`),
+  getPayments: (params: PaymentQuery = {}) => apiClient.get<PaginatedResult<PaymentListItemDto> & { totalAmount: string }>(`/invoicing/payments${qs({ ...params })}`),
+  getPaymentGraph: (params: PaymentQuery & { groupBy: PaymentGraphGroup }) => apiClient.get<PaymentGraphRow[]>(`/invoicing/payments/graph${qs({ ...params })}`),
   getPayment: (id: string) => apiClient.get<PaymentDetailDto>(`/invoicing/payments/${id}`),
   registerPayment: (payload: RegisterPaymentPayload) => apiClient.post<PaymentDetailDto>('/invoicing/payments', payload),
   refundPayment: (id: string, payload: RefundPaymentPayload) => apiClient.post<PaymentDetailDto>(`/invoicing/payments/${id}/refund`, payload),
   cancelPayment: (id: string, payload: CancelPaymentPayload) => apiClient.post<PaymentDetailDto>(`/invoicing/payments/${id}/cancel`, payload),
+  resetPaymentToDraft: (id: string, version: number) => apiClient.post<PaymentDetailDto>(`/invoicing/payments/${id}/reset-to-draft`, { version }),
   registerPayments: (payload: BulkPaymentPayload) => apiClient.post<BulkPaymentResult>('/invoicing/payments/bulk', payload),
   updateDraftPayment: (id: string, payload: RegisterPaymentPayload & { version: number }) => apiClient.put<PaymentDetailDto>(`/invoicing/payments/${id}`, payload),
   confirmPayment: (id: string, version: number) => apiClient.post<PaymentDetailDto>(`/invoicing/payments/${id}/confirm`, { version }),
@@ -194,7 +212,7 @@ export const invoicingApi = {
   deleteBatchPayment: (id: string) => apiClient.delete<unknown>(`/invoicing/batch-payments/${id}`),
   batchPaymentPdfUrl: (id: string) => `${apiBase}/invoicing/batch-payments/${id}/pdf`,
 
-  getVendors: (params: VendorQuery = {}) => apiClient.get<PaginatedResult<VendorListItemDto>>(`/invoicing/vendors${qs({ ...params })}`),
+  getPartners: (side: 'CUSTOMER' | 'VENDOR', params: PartnerQuery = {}) => apiClient.get<PaginatedResult<InvoicingPartnerDto>>(`/invoicing/${side === 'CUSTOMER' ? 'customers' : 'vendors'}${qs({ ...params })}`),
   paymentPdfUrl: (id: string) => `${apiBase}/invoicing/payments/${id}/pdf`,
 
   getSalesOrderSummary: (id: string) => apiClient.get<OrderInvoicingSummaryDto>(`/invoicing/integrations/sales-orders/${id}`),
