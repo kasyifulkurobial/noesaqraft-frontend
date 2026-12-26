@@ -62,8 +62,11 @@ export interface DunningLevelDto {
   sequence: number;
   name: string;
   delayDays: number;
+  /** Text of the email and letter: from the email template when one is linked */
   subject: string;
   body: string;
+  mailTemplateId: string | null;
+  mailTemplateName?: string | null;
   isActive: boolean;
   /** Actions of the level (Odoo "Follow-up Levels"). SMS is not offered: there is no SMS gateway */
   sendEmail: boolean;
@@ -82,7 +85,7 @@ export interface DunningLevelDto {
   activityNote: string | null;
 }
 
-export type DunningLevelPayload = Partial<Omit<DunningLevelDto, 'id' | 'sequence' | 'activityTypeName'>>;
+export type DunningLevelPayload = Partial<Omit<DunningLevelDto, 'id' | 'sequence' | 'activityTypeName' | 'mailTemplateName' | 'subject' | 'body'>>;
 
 export interface FollowUpOptionsDto {
   users: Array<{ id: string; fullName: string }>;

@@ -203,7 +203,7 @@ async function loadFormData() {
       if (seq === formLoadSeq) combos.value = r;
     }).catch(() => {}),
     mailTemplatesApi.getMailTemplates('').then((r) => {
-      if (seq === formLoadSeq) mailTemplates.value = r;
+      if (seq === formLoadSeq) mailTemplates.value = r.filter((t) => t.model !== 'res.partner');
     }).catch(() => {}),
   ]);
 

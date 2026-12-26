@@ -191,7 +191,7 @@ async function load() {
       productsApiService.getProducts({ isActive: true, limit: 100 }).then((r) => (allProducts.value = r.data)).catch(() => {}),
       productExtrasApi.getProductTags().then((r) => (productTags.value = r)).catch(() => {}),
       productExtrasApi.getComboChoices().then((r) => (combos.value = r)).catch(() => {}),
-      mailTemplatesApi.getMailTemplates('').then((r) => (mailTemplates.value = r)).catch(() => {}),
+      mailTemplatesApi.getMailTemplates('').then((r) => (mailTemplates.value = r.filter((t) => t.model !== 'res.partner'))).catch(() => {}),
     ]);
     t.value = tpl;
     uoms.value = u;

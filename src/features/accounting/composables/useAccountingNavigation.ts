@@ -1,8 +1,12 @@
+import { useRoute } from 'vue-router';
 import { useTabNavigation } from '@/composables/useTabNavigation';
+import { useRouteTab } from '@/composables/useRouteTab';
 
 /** Opens accounting records inside the active workspace tab (viewIds match the routes' meta.tab). */
 export function useAccountingNavigation() {
   const open = useTabNavigation('accounting');
+  const route = useRoute();
+  const openRoute = useRouteTab();
 
   return {
     open,
@@ -14,9 +18,16 @@ export function useAccountingNavigation() {
     openEntry: (e: { id: string; entryNumber: string | null }) => open(`/accounting/entries/${e.id}`, e.entryNumber ?? 'Draft journal entry', 'mdi-notebook-edit-outline', 'entry', e.id),
     editEntry: (e: { id: string; entryNumber: string | null }) => open(`/accounting/entries/${e.id}/edit`, `Edit ${e.entryNumber ?? 'draft'}`, 'mdi-pencil-outline', 'entry-edit', e.id),
     newEntry: () => open('/accounting/entries/new', 'New journal entry', 'mdi-plus-box-outline', 'entry-new'),
-    openLedger: (accountId: string, label: string, range: { dateFrom?: string; dateTo?: string } = {}) => {
-      const q = new URLSearchParams({ accountId, ...(range.dateFrom ? { dateFrom: range.dateFrom } : {}), ...(range.dateTo ? { dateTo: range.dateTo } : {}) }).toString();
-      open(`/accounting/ledger?${q}`, `General Ledger ${label}`, 'mdi-book-open-page-variant-outline', 'ledger', q);
+    openLedger: (accountId: string, label: string, range: { dateFrom?: string; dateTo?: string; journalIds?: string } = {}) => {
+      const q = new URLSearchParams({
+        accountId,
+        ...(range.dateFrom ? { dateFrom: range.dateFrom } : {}),
+        ...(range.dateTo ? { dateTo: range.dateTo } : {}),
+        ...(range.journalIds ? { journalIds: range.journalIds } : {}),
+      }).toString();
+      // The same reports are under Invoicing > Reporting: stay there
+      if (route.path.startsWith('/invoicing')) void openRoute(`/invoicing/reports/general-ledger?${q}`, `General Ledger ${label}`);
+      else open(`/accounting/ledger?${q}`, `General Ledger ${label}`, 'mdi-book-open-page-variant-outline', 'ledger', q);
     },
     openBillMatch: (invoiceId: string, label: string) => open(`/accounting/matching?bill=${invoiceId}`, `Bill Matching ${label}`, 'mdi-compare-horizontal', 'matching', `bill=${invoiceId}`),
   };

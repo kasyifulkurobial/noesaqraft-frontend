@@ -19,7 +19,11 @@ const invoicingNav = useInvoicingNavigation();
 const accounts = ref<AccountDto[]>([]);
 const journals = ref<JournalConfigDto[]>([]);
 const accountId = ref<string | null>((route.query.accountId as string) || null);
-const journalId = ref<string | null>((route.query.journalId as string) || null);
+const journalId = ref<string | null>(
+  (route.query.journalId as string) ||
+    ((route.query.journalIds as string | undefined)?.split(',').length === 1 ? (route.query.journalIds as string) : null),
+);
+const journalIds = ref<string | null>((route.query.journalIds as string) || null);
 const dateFrom = ref((route.query.dateFrom as string) || yearStartIso());
 const dateTo = ref((route.query.dateTo as string) || todayIso());
 const page = ref(1);
@@ -35,6 +39,7 @@ const ledger = useRequest(() =>
   accountingApi.getLedger({
     accountId: accountId.value!,
     journalId: journalId.value || undefined,
+    journalIds: !journalId.value && journalIds.value ? journalIds.value : undefined,
     dateFrom: dateFrom.value || undefined,
     dateTo: dateTo.value || undefined,
     page: page.value,

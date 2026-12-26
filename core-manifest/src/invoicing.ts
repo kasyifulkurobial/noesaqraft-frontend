@@ -443,6 +443,11 @@ export interface PartnerLedgerLineDto {
   credit: string;
   runningBalance: string;
   source: { kind: 'INVOICE' | 'PAYMENT' | 'MANUAL' | 'OTHER'; id: string | null };
+  invoiceDate?: string | null;
+  dueDate?: string | null;
+  matchingNumber?: string | null;
+  isReconciled?: boolean;
+  isOverdue?: boolean;
 }
 
 export interface PartnerLedgerPartnerDto {
@@ -453,6 +458,8 @@ export interface PartnerLedgerPartnerDto {
   periodCredit: string;
   closingBalance: string;
   lines: PartnerLedgerLineDto[];
+  unreconciledCount?: number;
+  overdueCount?: number;
 }
 
 export interface PartnerLedgerDto {
@@ -466,6 +473,11 @@ export interface PartnerLedgerDto {
     periodCredit: string;
     closingBalance: string;
   };
+  journalIds?: string[];
+  partnerIds?: string[];
+  unreconciledOnly?: boolean;
+  currencySymbol?: string;
+  unpostedEntriesCount?: number;
 }
 
 export interface InvoicingOverviewDto {

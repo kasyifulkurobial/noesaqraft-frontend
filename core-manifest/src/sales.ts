@@ -338,11 +338,26 @@ export interface MailTemplateDto {
   subject: string;
   body: string;
   isActive: boolean;
+  description: string | null;
+  /** null = shared with all users */
+  ownerId: string | null;
+  ownerName?: string | null;
+  /** Made by the system, so its first text can be put back */
+  canReset: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface MailTemplateAttachmentDto {
+  id: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+}
+
 export interface CreateMailTemplateInput {
+  description?: string | null;
+  ownerId?: string | null;
   name: string;
   model?: string;
   subject: string;

@@ -112,7 +112,10 @@ import InvoiceFormView from '@/views/invoicing/InvoiceFormView.vue';
 import PaymentsListView from '@/views/invoicing/PaymentsListView.vue';
 import PaymentDetailView from '@/views/invoicing/PaymentDetailView.vue';
 import PaymentFormView from '@/views/invoicing/PaymentFormView.vue';
-import InvoicingReportingView from '@/views/invoicing/InvoicingReportingView.vue';
+import GeneralLedgerListView from '@/views/invoicing/reports/GeneralLedgerListView.vue';
+import TaxReportView from '@/views/invoicing/reports/TaxReportView.vue';
+import InvoiceAnalysisView from '@/views/invoicing/reports/InvoiceAnalysisView.vue';
+import ExecutiveSummaryView from '@/views/invoicing/reports/ExecutiveSummaryView.vue';
 import TaxCodeFormView from '@/views/invoicing/TaxCodeFormView.vue';
 import InvoicingConfigurationView from '@/views/invoicing/InvoicingConfigurationView.vue';
 import TaxCodesListView from '@/views/invoicing/TaxCodesListView.vue';
@@ -148,6 +151,7 @@ import AnalyticReportView from '@/views/accounting/AnalyticReportView.vue';
 import FollowUpsView from '@/views/accounting/FollowUpsView.vue';
 import FollowUpLevelsListView from '@/views/invoicing/FollowUpLevelsListView.vue';
 import FollowUpLevelFormView from '@/views/invoicing/FollowUpLevelFormView.vue';
+import EmailTemplateFormView from '@/views/invoicing/EmailTemplateFormView.vue';
 import PosOverviewView from '@/views/pos/PosOverviewView.vue';
 import PosRegisterLauncherView from '@/views/pos/PosRegisterLauncherView.vue';
 import PosRegisterView from '@/views/pos/PosRegisterView.vue';
@@ -1450,11 +1454,73 @@ const router = createRouter({
       meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'bukti-potong', title: 'Bukti Potong (PPh)', icon: 'mdi-file-percent-outline' } },
     },
     {
-      path: '/invoicing/reporting',
-      name: 'invoicing-reporting',
-      component: InvoicingReportingView,
-      meta: { moduleId: 'invoicing', permission: 'invoicing.reports.read', tab: { viewId: 'reporting', title: 'Reporting', icon: 'mdi-chart-box-outline' } },
+      path: '/invoicing/reports/balance-sheet',
+      name: 'invoicing-report-balance-sheet',
+      component: FinancialReportsView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.reports.read'], report: 'balance-sheet', tab: { viewId: 'invoicing-balance-sheet', title: 'Balance Sheet', icon: 'mdi-bank-outline' } },
     },
+    {
+      path: '/invoicing/reports/profit-loss',
+      name: 'invoicing-report-profit-loss',
+      component: FinancialReportsView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.reports.read'], report: 'profit-loss', tab: { viewId: 'invoicing-profit-loss', title: 'Profit and Loss', icon: 'mdi-chart-line' } },
+    },
+    {
+      path: '/invoicing/reports/cash-flow',
+      name: 'invoicing-report-cash-flow',
+      component: FinancialReportsView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.reports.read'], report: 'cash-flow', tab: { viewId: 'invoicing-cash-flow', title: 'Cash Flow Statement', icon: 'mdi-cash-multiple' } },
+    },
+    {
+      path: '/invoicing/reports/trial-balance',
+      name: 'invoicing-report-trial-balance',
+      component: FinancialReportsView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.reports.read'], report: 'trial-balance', tab: { viewId: 'invoicing-trial-balance', title: 'Trial Balance', icon: 'mdi-scale-balance' } },
+    },
+    {
+      path: '/invoicing/reports/general-ledger',
+      name: 'invoicing-report-general-ledger',
+      component: GeneralLedgerListView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.reports.read'], tab: { viewId: 'invoicing-general-ledger', title: 'General Ledger', icon: 'mdi-book-open-page-variant-outline' } },
+    },
+    {
+      path: '/invoicing/reports/partner-ledger',
+      name: 'invoicing-report-partner-ledger',
+      component: FinancialReportsView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.reports.read'], report: 'partner-ledger', tab: { viewId: 'invoicing-partner-ledger', title: 'Partner Ledger', icon: 'mdi-account-details-outline' } },
+    },
+    {
+      path: '/invoicing/reports/aged-receivable',
+      name: 'invoicing-report-aged-receivable',
+      component: FinancialReportsView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.reports.read'], report: 'aged-balances', side: 'CUSTOMER', tab: { viewId: 'invoicing-aged-receivable', title: 'Aged Receivable', icon: 'mdi-clock-alert-outline' } },
+    },
+    {
+      path: '/invoicing/reports/aged-payable',
+      name: 'invoicing-report-aged-payable',
+      component: FinancialReportsView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.reports.read'], report: 'aged-balances', side: 'VENDOR', tab: { viewId: 'invoicing-aged-payable', title: 'Aged Payable', icon: 'mdi-clock-alert-outline' } },
+    },
+    {
+      path: '/invoicing/reports/tax',
+      name: 'invoicing-report-tax',
+      component: TaxReportView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.reports.read'], tab: { viewId: 'invoicing-tax', title: 'Tax Report', icon: 'mdi-percent-outline' } },
+    },
+    {
+      path: '/invoicing/reports/invoice-analysis',
+      name: 'invoicing-report-invoice-analysis',
+      component: InvoiceAnalysisView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.reports.read'], tab: { viewId: 'invoicing-invoice-analysis', title: 'Invoice Analysis', icon: 'mdi-chart-bar' } },
+    },
+    {
+      path: '/invoicing/reports/executive-summary',
+      name: 'invoicing-report-executive-summary',
+      component: ExecutiveSummaryView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.reports.read'], tab: { viewId: 'invoicing-executive-summary', title: 'Executive Summary', icon: 'mdi-view-dashboard-outline' } },
+    },
+    // The former combined page: its two halves are Aged Receivable / Payable and Partner Ledger
+    { path: '/invoicing/reporting', redirect: '/invoicing/reports/aged-receivable' },
     {
       path: '/invoicing/configuration',
       name: 'invoicing-configuration',
@@ -1605,6 +1671,18 @@ const router = createRouter({
       name: 'invoicing-follow-up-level-detail',
       component: FollowUpLevelFormView,
       meta: { moduleId: 'invoicing', permission: ['invoicing.read', 'accounting.read'], tab: { viewId: 'follow-up-level-detail', title: 'Follow-up Level', icon: 'mdi-bell-ring-outline' } },
+    },
+    {
+      path: '/invoicing/email-templates/new',
+      name: 'invoicing-email-template-new',
+      component: EmailTemplateFormView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.manage', 'accounting.followups.manage'], tab: { viewId: 'email-template-new', title: 'New Email Template', icon: 'mdi-plus-box-outline' } },
+    },
+    {
+      path: '/invoicing/email-templates/:id',
+      name: 'invoicing-email-template-detail',
+      component: EmailTemplateFormView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.read', 'accounting.read'], tab: { viewId: 'email-template-detail', title: 'Email Template', icon: 'mdi-email-edit-outline' } },
     },
     {
       path: '/invoicing/payment-providers',

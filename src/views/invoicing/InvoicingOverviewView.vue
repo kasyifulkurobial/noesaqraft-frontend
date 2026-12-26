@@ -17,9 +17,9 @@ const tiles = computed(() => {
   if (!d) return [];
   return [
     { label: 'Receivables not paid', value: formatIdr(d.receivableDue), hint: `${d.unpaidCustomerInvoices} invoices`, path: '/invoicing/customer-invoices', viewId: 'customer-invoices', title: 'Customer Invoices' },
-    { label: 'Receivables overdue', value: formatIdr(d.receivableOverdue), hint: 'Past the due date', path: '/invoicing/reporting', viewId: 'reporting', title: 'Reporting', alert: Number(d.receivableOverdue) > 0 },
+    { label: 'Receivables overdue', value: formatIdr(d.receivableOverdue), hint: 'Past the due date', path: '/invoicing/reports/aged-receivable', viewId: 'invoicing-aged-receivable', title: 'Aged Receivable', alert: Number(d.receivableOverdue) > 0 },
     { label: 'Payables not paid', value: formatIdr(d.payableDue), hint: `${d.unpaidVendorBills} bills`, path: '/invoicing/vendor-bills', viewId: 'vendor-bills', title: 'Vendor Bills' },
-    { label: 'Payables overdue', value: formatIdr(d.payableOverdue), hint: 'Past the due date', path: '/invoicing/reporting', viewId: 'reporting', title: 'Reporting', alert: Number(d.payableOverdue) > 0 },
+    { label: 'Payables overdue', value: formatIdr(d.payableOverdue), hint: 'Past the due date', path: '/invoicing/reports/aged-payable', viewId: 'invoicing-aged-payable', title: 'Aged Payable', alert: Number(d.payableOverdue) > 0 },
     { label: 'Draft invoices', value: String(d.draftCustomerInvoices), hint: 'Not posted yet', path: '/invoicing/customer-invoices', viewId: 'customer-invoices', title: 'Customer Invoices' },
     { label: 'Draft bills', value: String(d.draftVendorBills), hint: 'Not posted yet', path: '/invoicing/vendor-bills', viewId: 'vendor-bills', title: 'Vendor Bills' },
   ];

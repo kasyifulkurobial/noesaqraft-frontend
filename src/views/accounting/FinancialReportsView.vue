@@ -3,16 +3,17 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import type {
   AgedPartnerBalanceDto,
-  BalanceSheetDto,
   PartnerLedgerDto,
   ReportLineDto,
   TrialBalanceDto,
 } from '@nusa-erp/core-manifest';
 import LoadingState from '@/components/common/LoadingState.vue';
 import PageHeader from '@/components/common/PageHeader.vue';
+import BalanceSheetPanel from './BalanceSheetPanel.vue';
 import CashFlowPanel from './CashFlowPanel.vue';
 import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
 import { useRequest } from '@/composables/useRequest';
+import { useRouteTab } from '@/composables/useRouteTab';
 import { downloadCsv, type CsvCell } from '@/lib/csv';
 import { accountingApi, type ProfitLossComparisonDto } from '@/features/accounting/api/accounting.service';
 import { useAccountingNavigation } from '@/features/accounting/composables/useAccountingNavigation';
@@ -22,6 +23,9 @@ type Report = 'trial-balance' | 'profit-loss' | 'balance-sheet' | 'cash-flow' | 
 const route = useRoute();
 const nav = useAccountingNavigation();
 const report = computed(() => (route.meta.report as Report) ?? 'trial-balance');
+// Also shown under Invoicing > Reporting, where the menu picks the report (and the aged side) instead of a switcher
+const inInvoicing = computed(() => route.path.startsWith('/invoicing'));
+const openRoute = useRouteTab();
 
 const REPORTS: Record<Report, { title: string; subtitle: string; icon: string }> = {
   'trial-balance': {
@@ -62,17 +66,29 @@ function switchReport(r: string) {
   nav.open(`/accounting/reports/${target}`, REPORTS[target].title, REPORTS[target].icon, `report-${target}`);
 }
 
-const dateFrom = ref(report.value === 'trial-balance' || report.value === 'partner-ledger' ? yearStartIso() : monthStartIso());
-const dateTo = ref(todayIso());
+const dateFrom = ref(
+  (route.query.dateFrom as string) || (report.value === 'trial-balance' || report.value === 'partner-ledger' ? yearStartIso() : monthStartIso()),
+);
+const dateTo = ref((route.query.dateTo as string) || todayIso());
 const compare = ref(false);
 const agedSide = ref<'CUSTOMER' | 'VENDOR'>('CUSTOMER');
-const ledgerSide = ref<'ALL' | 'CUSTOMER' | 'VENDOR'>('ALL');
-const ledgerPartnerId = ref<string | null>(null);
-const ledgerPartnerName = ref<string | null>(null);
+watch(
+  () => route.meta.side as 'CUSTOMER' | 'VENDOR' | undefined,
+  (side) => side && (agedSide.value = side),
+  { immediate: true },
+);
+const ledgerSide = ref<'ALL' | 'CUSTOMER' | 'VENDOR'>((route.query.side as 'CUSTOMER' | 'VENDOR') || 'ALL');
+const ledgerPartnerId = ref<string | null>((route.query.partnerId as string) || null);
+const ledgerPartnerName = ref<string | null>((route.query.partnerName as string) || null);
+const title = computed(() => (inInvoicing.value && report.value === 'aged-balances' ? (agedSide.value === 'CUSTOMER' ? 'Aged Receivable' : 'Aged Payable') : REPORTS[report.value].title));
+const subtitle = computed(() =>
+  inInvoicing.value && report.value === 'aged-balances'
+    ? `Open ${agedSide.value === 'CUSTOMER' ? 'customer receivables' : 'vendor payables'} grouped by overdue aging buckets (Not Due, 1–30, 31–60, 61–90, > 90 days).`
+    : REPORTS[report.value].subtitle,
+);
 
 const tb = useRequest(() => accountingApi.getTrialBalance(dateFrom.value || undefined, dateTo.value || undefined));
 const pl = useRequest(() => accountingApi.getProfitLoss(dateFrom.value || undefined, dateTo.value || undefined, compare.value));
-const bs = useRequest(() => accountingApi.getBalanceSheet(dateTo.value || undefined));
 const aged = useRequest(() => accountingApi.getAgedBalances(agedSide.value, dateTo.value || undefined));
 const plg = useRequest(() =>
   accountingApi.getPartnerLedger({
@@ -88,32 +104,28 @@ const active = computed(() =>
     ? tb
     : report.value === 'profit-loss'
       ? pl
-      : report.value === 'balance-sheet'
-        ? bs
-        : report.value === 'aged-balances'
-          ? aged
-          : plg,
+      : report.value === 'aged-balances'
+        ? aged
+        : plg,
 );
 
 watch(
   [report, dateFrom, dateTo, compare, agedSide, ledgerSide, ledgerPartnerId],
   () => {
-    // The cash flow panel loads its own data
-    if (report.value !== 'cash-flow') active.value.run();
+    // Cash flow and balance sheet panels load their own data
+    if (report.value !== 'cash-flow' && report.value !== 'balance-sheet') active.value.run();
   },
   { immediate: true },
 );
 
 const tbData = computed(() => tb.data.value as TrialBalanceDto | null);
 const plData = computed(() => pl.data.value as ProfitLossComparisonDto | null);
-const bsData = computed(() => bs.data.value as BalanceSheetDto | null);
 const agedData = computed(() => aged.data.value as AgedPartnerBalanceDto | null);
 const plgData = computed(() => plg.data.value as PartnerLedgerDto | null);
 
 const exportData = computed(() => {
   if (report.value === 'trial-balance' && tbData.value) return tbData.value;
   if (report.value === 'profit-loss' && plData.value) return plData.value;
-  if (report.value === 'balance-sheet' && bsData.value) return bsData.value;
   if (report.value === 'aged-balances' && agedData.value) return agedData.value;
   if (report.value === 'partner-ledger' && plgData.value) return plgData.value;
   return null;
@@ -121,7 +133,6 @@ const exportData = computed(() => {
 
 function exportCsv() {
   const rows: CsvCell[][] = [];
-  const line = (l: ReportLineDto) => [l.code ?? '', l.name, l.amount];
   if (report.value === 'trial-balance' && tbData.value) {
     rows.push(['Code', 'Account', 'Opening debit', 'Opening credit', 'Period debit', 'Period credit', 'Closing debit', 'Closing credit']);
     for (const r of tbData.value.rows) rows.push([r.code, r.name, r.openingDebit, r.openingCredit, r.periodDebit, r.periodCredit, r.closingDebit, r.closingCredit]);
@@ -138,17 +149,6 @@ function exportCsv() {
       rows.push(['', `Total ${title}`, total, ...(d.compareFrom ? [cmp] : [])]);
     }
     rows.push(['', Number(d.netProfit) >= 0 ? 'Net profit' : 'Net loss', d.netProfit, ...(d.compareFrom ? [d.compareNetProfit] : [])]);
-  } else if (report.value === 'balance-sheet' && bsData.value) {
-    const d = bsData.value;
-    rows.push(['Section', 'Code', 'Account', 'Amount']);
-    for (const [title, lines, total] of [
-      ['Assets', d.assets, d.totalAssets],
-      ['Liabilities', d.liabilities, d.totalLiabilities],
-      ['Equity', d.equity, d.totalEquity],
-    ] as const) {
-      for (const l of lines) rows.push([title, ...line(l)]);
-      rows.push([title, '', `Total ${title.toLowerCase()}`, total]);
-    }
   } else if (report.value === 'aged-balances' && agedData.value) {
     const d = agedData.value;
     rows.push(['Partner', 'Open documents', 'Not due', '1-30 days', '31-60 days', '61-90 days', '> 90 days', 'Total overdue', 'Total balance']);
@@ -162,7 +162,7 @@ function exportCsv() {
       for (const l of p.lines) rows.push([p.partnerName, l.date.slice(0, 10), l.entryNumber, l.journalCode, `${l.accountCode} ${l.accountName}`, l.reference, l.label, l.debit, l.credit, l.runningBalance]);
     }
   } else return;
-  downloadCsv(`${report.value}-${report.value === 'balance-sheet' || report.value === 'aged-balances' ? dateTo.value : `${dateFrom.value}_${dateTo.value}`}`, rows);
+  downloadCsv(`${report.value}-${report.value === 'aged-balances' ? dateTo.value : `${dateFrom.value}_${dateTo.value}`}`, rows);
 }
 
 /** Report lines grouped by report group, in server order. */
@@ -183,11 +183,20 @@ function grouped(lines: ReportLineDto[]) {
 
 function openLine(l: ReportLineDto) {
   if (!l.accountId) return;
-  const from = report.value === 'balance-sheet' ? undefined : dateFrom.value || undefined;
-  nav.openLedger(l.accountId, l.code ?? l.name, { dateFrom: from, dateTo: dateTo.value || undefined });
+  nav.openLedger(l.accountId, l.code ?? l.name, { dateFrom: dateFrom.value || undefined, dateTo: dateTo.value || undefined });
+}
+
+type SourcedLine = { source: { kind: string; id: string | null }; reference: string; entryNumber: string };
+const opens = (l: SourcedLine) => Boolean(l.source.id) && (l.source.kind === 'INVOICE' || l.source.kind === 'PAYMENT');
+function openSource(l: SourcedLine) {
+  if (opens(l)) void openRoute(`/invoicing/${l.source.kind === 'INVOICE' ? 'invoices' : 'payments'}/${l.source.id}`, l.reference || l.entryNumber);
 }
 
 function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTOMER' | 'VENDOR') {
+  if (inInvoicing.value) {
+    void openRoute(`/invoicing/reports/partner-ledger?${new URLSearchParams({ partnerId, partnerName, side })}`, `Partner Ledger ${partnerName}`);
+    return;
+  }
   ledgerPartnerId.value = partnerId;
   ledgerPartnerName.value = partnerName;
   ledgerSide.value = side;
@@ -197,16 +206,17 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
 
 <template>
   <div class="wp-page pa-4 pa-md-6">
-    <PageHeader :title="REPORTS[report].title" :subtitle="REPORTS[report].subtitle" />
+    <PageHeader :title="title" :subtitle="subtitle" />
 
-    <FilterToolbar :model-value="report" :options="switcher" class="mb-4" @update:model-value="switchReport" />
+    <FilterToolbar v-if="!inInvoicing" :model-value="report" :options="switcher" class="mb-4" @update:model-value="switchReport" />
 
     <CashFlowPanel v-if="report === 'cash-flow'" />
+    <BalanceSheetPanel v-else-if="report === 'balance-sheet'" />
 
     <section v-else class="wp-card mb-4" aria-label="Report period">
       <div class="wp-toolbar">
         <v-select
-          v-if="report === 'aged-balances'"
+          v-if="report === 'aged-balances' && !inInvoicing"
           v-model="agedSide"
           :items="[
             { value: 'CUSTOMER', title: 'Customer Receivables (AR)' },
@@ -233,7 +243,7 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
           style="max-width: 280px"
         />
         <v-text-field
-          v-if="report !== 'balance-sheet' && report !== 'aged-balances'"
+          v-if="report !== 'aged-balances'"
           v-model="dateFrom"
           type="date"
           label="From"
@@ -244,7 +254,7 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
         <v-text-field
           v-model="dateTo"
           type="date"
-          :label="report === 'balance-sheet' || report === 'aged-balances' ? 'As of' : 'To'"
+          :label="report === 'aged-balances' ? 'As of' : 'To'"
           density="compact"
           variant="outlined"
           hide-details
@@ -277,8 +287,8 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
       </p>
     </section>
 
-    <v-alert v-if="report !== 'cash-flow' && active.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{ active.error.value }}</v-alert>
-    <LoadingState v-if="report !== 'cash-flow' && active.loading.value && !active.data.value" :rows="6" :columns="4" />
+    <v-alert v-if="report !== 'cash-flow' && report !== 'balance-sheet' && active.error.value" type="error" variant="tonal" density="compact" class="mb-4">{{ active.error.value }}</v-alert>
+    <LoadingState v-if="report !== 'cash-flow' && report !== 'balance-sheet' && active.loading.value && !active.data.value" :rows="6" :columns="4" />
 
     <!-- TRIAL BALANCE -->
     <template v-else-if="report === 'trial-balance' && tbData">
@@ -377,64 +387,6 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
       </div>
     </template>
 
-    <!-- BALANCE SHEET -->
-    <template v-else-if="report === 'balance-sheet' && bsData">
-      <v-alert v-if="!bsData.isBalanced" type="error" variant="tonal" density="compact" class="mb-4">
-        The Balance Sheet is not balanced (difference {{ formatIdr(bsData.difference) }}). Contact the system administrator.
-      </v-alert>
-      <div class="bs-grid">
-        <div class="wp-table-scroll">
-          <v-table class="wp-table statement">
-            <thead><tr><th>Assets as of {{ formatDate(bsData.asOf) }}</th><th class="wp-num">Amount</th></tr></thead>
-            <tbody>
-              <template v-for="g in grouped(bsData.assets)" :key="g.group">
-                <tr class="wp-group"><td colspan="2">{{ g.label }}</td></tr>
-                <tr v-for="l in g.lines" :key="l.accountId ?? l.name" class="wp-clickable" tabindex="0" @click="openLine(l)" @keydown.enter="openLine(l)">
-                  <td class="wp-indent"><span class="wp-code">{{ l.code }}</span> {{ l.name }}</td>
-                  <td class="wp-num">{{ formatIdr(l.amount) }}</td>
-                </tr>
-              </template>
-            </tbody>
-            <tfoot><tr><td>Total assets</td><td class="wp-num">{{ formatIdr(bsData.totalAssets) }}</td></tr></tfoot>
-          </v-table>
-        </div>
-        <div class="wp-table-scroll">
-          <v-table class="wp-table statement">
-            <thead><tr><th>Liabilities and equity</th><th class="wp-num">Amount</th></tr></thead>
-            <tbody>
-              <template
-                v-for="section in [
-                  { title: 'Liabilities', lines: bsData.liabilities, total: bsData.totalLiabilities },
-                  { title: 'Equity', lines: bsData.equity, total: bsData.totalEquity },
-                ]"
-                :key="section.title"
-              >
-                <template v-for="g in grouped(section.lines)" :key="`${section.title}-${g.group}`">
-                  <tr class="wp-group"><td colspan="2">{{ g.label }}</td></tr>
-                  <tr
-                    v-for="l in g.lines"
-                    :key="l.accountId ?? l.name"
-                    :class="{ 'wp-clickable': l.accountId }"
-                    :tabindex="l.accountId ? 0 : undefined"
-                    @click="openLine(l)"
-                    @keydown.enter="openLine(l)"
-                  >
-                    <td class="wp-indent"><span v-if="l.code" class="wp-code">{{ l.code }}</span> {{ l.name }}</td>
-                    <td class="wp-num">{{ formatIdr(l.amount) }}</td>
-                  </tr>
-                </template>
-                <tr v-if="section.lines.length === 0" class="wp-group"><td colspan="2">{{ section.title }}: none</td></tr>
-                <tr class="wp-total"><td>Total {{ section.title.toLowerCase() }}</td><td class="wp-num">{{ formatIdr(section.total) }}</td></tr>
-              </template>
-            </tbody>
-            <tfoot>
-              <tr><td>Total liabilities and equity</td><td class="wp-num">{{ formatIdr(Number(bsData.totalLiabilities) + Number(bsData.totalEquity)) }}</td></tr>
-            </tfoot>
-          </v-table>
-        </div>
-      </div>
-    </template>
-
     <!-- AGED RECEIVABLE & PAYABLE -->
     <template v-else-if="report === 'aged-balances' && agedData">
       <div class="wp-table-scroll">
@@ -516,7 +468,14 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
                 <td class="wp-num">{{ formatIdr(p.periodCredit) }}</td>
                 <td class="wp-num wp-strong">{{ formatIdr(p.closingBalance) }}</td>
               </tr>
-              <tr v-for="l in p.lines" :key="l.entryLineId">
+              <tr
+                v-for="l in p.lines"
+                :key="l.entryLineId"
+                :class="{ 'wp-clickable': opens(l) }"
+                :tabindex="opens(l) ? 0 : undefined"
+                @click="openSource(l)"
+                @keydown.enter="openSource(l)"
+              >
                 <td>{{ formatDate(l.date) }}</td>
                 <td><span class="wp-code">{{ l.entryNumber }}</span> <span class="wp-muted">({{ l.journalCode }})</span></td>
                 <td><span class="wp-code">{{ l.accountCode }}</span> {{ l.accountName }}</td>
@@ -556,18 +515,5 @@ function drillPartnerLedger(partnerId: string, partnerName: string, side: 'CUSTO
 
 .sub {
   color: var(--erp-text-secondary);
-}
-
-.bs-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
-  gap: 16px;
-  align-items: start;
-}
-
-@media (max-width: 480px) {
-  .bs-grid {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

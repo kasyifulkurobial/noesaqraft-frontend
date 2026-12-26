@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import type { CashFlowReportDto, JournalConfigDto } from '@nusa-erp/core-manifest';
+import type { CashFlowReportDto, FinancialJournalDto } from '@nusa-erp/core-manifest';
 import LoadingState from '@/components/common/LoadingState.vue';
 import ViewSwitcher, { type ViewMode } from '@/components/common/ViewSwitcher.vue';
 import { useRequest } from '@/composables/useRequest';
 import { accountingApi } from '@/features/accounting/api/accounting.service';
+import { invoicingApi } from '@/features/invoicing/api/invoicing.service';
 import { useAccountingNavigation } from '@/features/accounting/composables/useAccountingNavigation';
 import { formatDate, formatIdr, todayIso, yearStartIso } from '@/features/accounting/accounting.meta';
 
@@ -13,7 +14,7 @@ const nav = useAccountingNavigation();
 const dateFrom = ref(yearStartIso());
 const dateTo = ref(todayIso());
 const journalIds = ref<string[]>([]);
-const journals = ref<JournalConfigDto[]>([]);
+const journals = ref<FinancialJournalDto[]>([]);
 const unfold = ref(true);
 const view = ref<ViewMode>('bar');
 
@@ -22,7 +23,7 @@ const data = computed(() => req.data.value as CashFlowReportDto | null);
 
 onMounted(async () => {
   try {
-    journals.value = (await accountingApi.getJournals()).filter((j) => (j.type === 'BANK' || j.type === 'CASH') && j.isActive);
+    journals.value = (await invoicingApi.getJournals()).filter((j) => (j.type === 'BANK' || j.type === 'CASH') && j.isActive);
   } catch {
     journals.value = [];
   }

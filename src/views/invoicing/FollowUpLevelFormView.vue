@@ -12,9 +12,14 @@ import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
 import RecordFormBody from '@/components/common/RecordFormBody.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
+import EmailTemplatePicker from './EmailTemplatePicker.vue';
 
 const LIST_PATH = '/invoicing/follow-up-levels';
-const PLACEHOLDERS = ['partner', 'company', 'amount', 'invoices'].map((k) => `{{${k}}}`).join(', ');
+/** What a template made from here starts with. Reminders are Indonesian. */
+const NEW_TEMPLATE = {
+  subject: 'Pengingat pembayaran faktur jatuh tempo',
+  body: 'Yth. {{partner}},\n\nKami mengingatkan bahwa faktur berikut telah melewati jatuh tempo dengan total {{amount}}:\n\n{{invoices}}\n\nTerima kasih.\n\nHormat kami,\n{{company}}',
+};
 
 const route = useRoute();
 const openRoute = useRouteTab();
@@ -31,8 +36,7 @@ const form = ref({
   isAutomatic: false,
   attachInvoices: false,
   followerIds: [] as string[],
-  subject: 'Pengingat pembayaran faktur jatuh tempo',
-  body: 'Yth. {{partner}},\n\nKami mengingatkan bahwa faktur berikut telah melewati jatuh tempo dengan total {{amount}}:\n\n{{invoices}}\n\nTerima kasih.\n\nHormat kami,\n{{company}}',
+  mailTemplateId: null as string | null,
   createActivity: false,
   activityTypeId: null as string | null,
   activityUserId: '' as string,
@@ -49,8 +53,7 @@ const showErrors = ref(false);
 const errors = computed(() => ({
   name: form.value.name.trim() ? '' : 'Enter a description',
   delayDays: form.value.delayDays !== null && Number.isInteger(form.value.delayDays) && form.value.delayDays >= 0 && form.value.delayDays <= 3650 ? '' : 'Enter a whole number of days, 0 to 3650',
-  subject: form.value.subject.trim() ? '' : 'Enter a subject',
-  body: form.value.body.trim() ? '' : 'Enter a message',
+  mailTemplateId: form.value.sendEmail && !form.value.mailTemplateId ? 'Choose an email template' : '',
   activityTypeId: form.value.createActivity && !form.value.activityTypeId ? 'Choose the activity type' : '',
 }));
 
@@ -76,8 +79,7 @@ function fill(l: DunningLevelDto) {
     isAutomatic: l.isAutomatic,
     attachInvoices: l.attachInvoices,
     followerIds: [...l.followerIds],
-    subject: l.subject,
-    body: l.body,
+    mailTemplateId: l.mailTemplateId,
     createActivity: l.createActivity,
     activityTypeId: l.activityTypeId,
     activityUserId: l.activityUserId ?? '',
@@ -139,11 +141,20 @@ const actions = computed<RecordAction[]>(() => {
   ];
 });
 
+/** As in Odoo, an edited level is saved before leaving for the template */
+async function openTemplate(templateId: string, name: string) {
+  if (recordForm.editing.value && recordForm.isDirty.value) {
+    await save();
+    if (recordForm.editing.value) return;
+  }
+  void openRoute(`/invoicing/email-templates/${templateId}`, name);
+}
+
 async function save() {
   showErrors.value = true;
   const e = errors.value;
   if (Object.values(e).some(Boolean)) {
-    activeTab.value = e.subject || e.body ? 'notification' : e.activityTypeId ? 'activity' : activeTab.value;
+    activeTab.value = e.mailTemplateId ? 'notification' : e.activityTypeId ? 'activity' : activeTab.value;
     return;
   }
   const f = form.value;
@@ -193,35 +204,44 @@ async function save() {
             <div class="columns">
               <section aria-label="Actions">
                 <h2 class="wp-section-title">Actions</h2>
-                <v-checkbox v-model="form.sendEmail" label="Email" color="primary" density="compact" hide-details />
+                <div class="email-row">
+                  <v-checkbox v-model="form.sendEmail" label="Email" color="primary" density="compact" hide-details class="flex-grow-0" />
+                  <EmailTemplatePicker
+                    v-if="form.sendEmail"
+                    v-model="form.mailTemplateId"
+                    :name="saved?.mailTemplateName"
+                    :readonly="recordForm.readonly.value"
+                    :error="showErrors ? errors.mailTemplateId : ''"
+                    :defaults="NEW_TEMPLATE"
+                    @open="openTemplate"
+                  />
+                </div>
                 <v-checkbox :model-value="false" label="SMS (no SMS service connected)" density="compact" hide-details disabled />
-                <v-checkbox v-model="form.printLetter" label="Letter (PDF, attached to the email)" color="primary" density="compact" hide-details />
+                <v-checkbox v-model="form.printLetter" label="Letter (PDF)" color="primary" density="compact" hide-details />
               </section>
               <section aria-label="Options">
                 <h2 class="wp-section-title">Options</h2>
                 <v-checkbox v-model="form.isAutomatic" label="Automatic: send without anyone clicking" color="primary" density="compact" hide-details />
-                <v-checkbox v-model="form.attachInvoices" label="Attach invoices" color="primary" density="compact" hide-details />
-                <v-autocomplete
-                  v-model="form.followerIds"
-                  :items="options.users"
-                  item-title="fullName"
-                  item-value="id"
-                  label="Add followers (get a copy of the email)"
-                  multiple
-                  chips
-                  closable-chips
-                  variant="outlined"
-                  density="compact"
-                  hide-details
-                  class="mt-2"
-                />
+                <!-- Both belong to the email: without it there is nothing to attach to or copy -->
+                <template v-if="form.sendEmail">
+                  <v-checkbox v-model="form.attachInvoices" label="Attach invoices" color="primary" density="compact" hide-details />
+                  <v-autocomplete
+                    v-model="form.followerIds"
+                    :items="options.users"
+                    item-title="fullName"
+                    item-value="id"
+                    label="Add followers (get a copy of the email)"
+                    multiple
+                    chips
+                    closable-chips
+                    variant="outlined"
+                    density="compact"
+                    hide-details
+                    class="mt-2"
+                  />
+                </template>
               </section>
             </div>
-            <section aria-label="Message" class="mt-4">
-              <h2 class="wp-section-title">Message of the email and letter</h2>
-              <v-text-field v-model="form.subject" label="Subject *" maxlength="200" variant="outlined" density="compact" :error-messages="showErrors ? errors.subject : ''" />
-              <v-textarea v-model="form.body" label="Text *" rows="6" auto-grow maxlength="5000" variant="outlined" density="compact" :hint="`Placeholders: ${PLACEHOLDERS}`" persistent-hint :error-messages="showErrors ? errors.body : ''" />
-            </section>
           </div>
 
           <div v-show="activeTab === 'activity'">
@@ -264,6 +284,13 @@ async function save() {
 }
 .remind .days {
   flex: 0 0 120px;
+}
+.email-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 32px;
+  min-height: 48px;
 }
 .columns {
   display: grid;

@@ -8,6 +8,9 @@ import type {
   AccountingPeriodDto,
   ApproveMatchPayload,
   BalanceSheetDto,
+  BalanceSheetPeriodOrder,
+  BalanceSheetRounding,
+  BalanceSheetVariant,
   BillMatchDto,
   CashFlowReportDto,
   BillMatchPolicyDto,
@@ -41,6 +44,10 @@ import type {
   UpdateAccountPayload,
   UpdateJournalPayload,
   UpdateManualEntryPayload,
+  ExecutiveSummaryDto,
+  InvoiceAnalysisDto,
+  InvoiceAnalysisGroup,
+  TaxReportDto,
 } from '@nusa-erp/core-manifest';
 
 function qs(params: Record<string, string | number | boolean | undefined | null>): string {
@@ -72,6 +79,7 @@ export type ProfitLossComparisonDto = ProfitLossDto & {
 export interface LedgerQuery {
   accountId: string;
   journalId?: string;
+  journalIds?: string;
   dateFrom?: string;
   dateTo?: string;
   page?: number;
@@ -113,11 +121,42 @@ export const accountingApi = {
   getTrialBalance: (dateFrom?: string, dateTo?: string) => apiClient.get<TrialBalanceDto>(`/accounting/reports/trial-balance${qs({ dateFrom, dateTo })}`),
   getProfitLoss: (dateFrom?: string, dateTo?: string, compare = false) =>
     apiClient.get<ProfitLossComparisonDto>(`/accounting/reports/profit-loss${qs({ dateFrom, dateTo, compare: compare || undefined })}`),
-  getBalanceSheet: (asOf?: string) => apiClient.get<BalanceSheetDto>(`/accounting/reports/balance-sheet${qs({ asOf })}`),
+  getBalanceSheet: (asOf?: string, opts: { compareAsOf?: string; journalIds?: string[] } = {}) =>
+    apiClient.get<BalanceSheetDto>(
+      `/accounting/reports/balance-sheet${qs({ asOf, compareAsOf: opts.compareAsOf, journalIds: opts.journalIds?.join(',') })}`,
+    ),
+  balanceSheetExportUrl: (params: {
+    format: 'pdf' | 'xlsx';
+    asOf?: string;
+    compareAsOf?: string;
+    journalIds?: string[];
+    variant?: BalanceSheetVariant;
+    periodOrder?: BalanceSheetPeriodOrder;
+    rounding?: BalanceSheetRounding;
+    unfoldAll?: boolean;
+    hideZero?: boolean;
+    unfolded?: string[];
+  }) =>
+    `${(import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:4000/api/v1'}/accounting/reports/balance-sheet/export${qs({
+      format: params.format,
+      asOf: params.asOf,
+      compareAsOf: params.compareAsOf,
+      journalIds: params.journalIds?.join(','),
+      variant: params.variant,
+      periodOrder: params.periodOrder,
+      rounding: params.rounding,
+      unfoldAll: params.unfoldAll || undefined,
+      hideZero: params.hideZero || undefined,
+      unfolded: params.unfolded?.join(','),
+    })}`,
   getCashFlow: (params: { dateFrom?: string; dateTo?: string; journalIds?: string[] } = {}) =>
     apiClient.get<CashFlowReportDto>(`/accounting/reports/cash-flow${qs({ dateFrom: params.dateFrom, dateTo: params.dateTo, journalIds: params.journalIds?.join(',') })}`),
   cashFlowExportUrl: (params: { dateFrom?: string; dateTo?: string; journalIds?: string[] } = {}) =>
     `${(import.meta.env.VITE_API_BASE_URL as string) || 'http://localhost:4000/api/v1'}/accounting/reports/cash-flow/export${qs({ dateFrom: params.dateFrom, dateTo: params.dateTo, journalIds: params.journalIds?.join(',') })}`,
+  getTaxReport: (dateFrom?: string, dateTo?: string) => apiClient.get<TaxReportDto>(`/accounting/reports/tax${qs({ dateFrom, dateTo })}`),
+  getInvoiceAnalysis: (params: { dateFrom?: string; dateTo?: string; side?: 'CUSTOMER' | 'VENDOR'; groupBy?: InvoiceAnalysisGroup } = {}) =>
+    apiClient.get<InvoiceAnalysisDto>(`/accounting/reports/invoice-analysis${qs({ ...params })}`),
+  getExecutiveSummary: (dateFrom?: string, dateTo?: string) => apiClient.get<ExecutiveSummaryDto>(`/accounting/reports/executive-summary${qs({ dateFrom, dateTo })}`),
   getAgedBalances: (side: 'CUSTOMER' | 'VENDOR', asOf?: string) =>
     apiClient.get<AgedPartnerBalanceDto>(`/accounting/reports/aged-balances${qs({ side, asOf })}`),
   getPartnerLedger: (params: { side?: 'CUSTOMER' | 'VENDOR' | 'ALL'; partnerId?: string; dateFrom?: string; dateTo?: string } = {}) =>
