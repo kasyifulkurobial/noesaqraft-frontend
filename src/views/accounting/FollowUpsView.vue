@@ -6,18 +6,19 @@ import DataTable, { type DataTableColumn } from '@/components/common/DataTable.v
 import SearchField from '@/components/fragments/SearchField.vue';
 import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import { useRouteTab } from '@/composables/useRouteTab';
 import { analyticApiService } from '@/features/accounting/api/analytic.service';
 import { useAuthStore } from '@/stores/auth';
 
-type Tab = 'customers' | 'levels' | 'history';
+type Tab = 'customers' | 'history';
 
 const auth = useAuthStore();
-const canManage = computed(() => auth.hasPermission('accounting.followups.manage'));
+const openRoute = useRouteTab();
+const canManage = computed(() => auth.hasPermission('invoicing.manage') || auth.hasPermission('accounting.followups.manage'));
 
 const tab = ref<Tab>('customers');
 const tabs: FilterOption[] = [
   { id: 'customers', label: 'Overdue customers' },
-  { id: 'levels', label: 'Levels' },
   { id: 'history', label: 'History' },
 ];
 
@@ -47,8 +48,6 @@ const historyColumns: DataTableColumn[] = [
   { key: 'channel', label: 'Sent by', width: '120px' },
 ];
 
-const PLACEHOLDERS = ['partner', 'company', 'amount', 'invoices'].map((k) => '{' + '{' + k + '}' + '}').join(', ');
-
 const fmt = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n);
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
 
@@ -74,6 +73,7 @@ const sendAgain = ref<Record<string, boolean>>({});
 const activeLevels = computed(() => levels.value.filter((l) => l.isActive).map((l) => ({ value: l.id, title: l.name })));
 const chosenLevelId = (row: FollowUpPartnerDto) => levelPick.value[row.partnerId] ?? row.suggestedLevel?.id ?? null;
 const chosenLevelName = (row: FollowUpPartnerDto) => levels.value.find((l) => l.id === chosenLevelId(row))?.name ?? row.suggestedLevel?.name ?? '';
+const emailOn = (row: FollowUpPartnerDto) => levels.value.find((l) => l.id === chosenLevelId(row))?.sendEmail !== false;
 const confirmOpen = computed({ get: () => pending.value !== null, set: (v: boolean) => !v && (pending.value = null) });
 
 async function runSend() {
@@ -102,34 +102,15 @@ async function runSend() {
 function printLetter(row: FollowUpPartnerDto) {
   window.open(analyticApiService.letterUrl(row.partnerId, chosenLevelId(row) ?? undefined), '_blank', 'noopener');
 }
-
-// Levels: edited in place, saved per level
-const levelDraft = ref<Record<string, DunningLevelDto>>({});
-function editableLevel(l: DunningLevelDto) {
-  return (levelDraft.value[l.id] ??= { ...l });
-}
-const levelBusy = ref<string | null>(null);
-async function saveLevel(l: DunningLevelDto) {
-  const d = editableLevel(l);
-  levelBusy.value = l.id;
-  error.value = null;
-  notice.value = null;
-  try {
-    await analyticApiService.updateLevel(l.id, { name: d.name, delayDays: Number(d.delayDays), subject: d.subject, body: d.body, isActive: d.isActive });
-    delete levelDraft.value[l.id];
-    notice.value = `Level "${d.name}" saved.`;
-    await load();
-  } catch (e: any) {
-    error.value = e?.message || 'The level could not be saved.';
-  } finally {
-    levelBusy.value = null;
-  }
-}
 </script>
 
 <template>
   <div class="wp-page pa-4 pa-md-6">
-    <PageHeader title="Follow-ups" subtitle="Customers with overdue invoices and the reminder each one has reached. Reminders are emailed in Indonesian and logged." />
+    <PageHeader title="Follow-ups" subtitle="Customers with overdue invoices and the reminder each one has reached. Reminders are emailed in Indonesian and logged.">
+      <template #actions>
+        <v-btn variant="outlined" class="text-none" prepend-icon="mdi-bell-cog-outline" @click="openRoute('/invoicing/follow-up-levels')">Follow-up levels</v-btn>
+      </template>
+    </PageHeader>
 
     <FilterToolbar v-model="tab" :options="tabs" class="mb-4">
       <template v-if="tab === 'customers'" #append>
@@ -189,7 +170,7 @@ async function saveLevel(l: DunningLevelDto) {
                   size="small"
                   class="text-none"
                   prepend-icon="mdi-email-send-outline"
-                  :disabled="!chosenLevelId(item) || !item.email"
+                  :disabled="!chosenLevelId(item) || !item.email || !emailOn(item)"
                   :loading="busy === item.partnerId"
                   @click="pending = { row: item, recordOnly: false }"
                 >
@@ -201,6 +182,7 @@ async function saveLevel(l: DunningLevelDto) {
               </template>
               <v-btn variant="text" size="small" class="text-none" prepend-icon="mdi-file-pdf-box" :disabled="!chosenLevelId(item)" @click="printLetter(item)">Print letter</v-btn>
               <span v-if="!chosenLevelId(item)" class="wp-muted">No level applies yet.</span>
+              <span v-else-if="canManage && !emailOn(item)" class="wp-muted">Email is switched off for this level.</span>
               <span v-else-if="canManage && !item.email" class="wp-muted">Add an email address to the customer to send.</span>
             </div>
           </div>
@@ -213,25 +195,6 @@ async function saveLevel(l: DunningLevelDto) {
           <template v-else>—</template>
         </template>
       </DataTable>
-    </template>
-
-    <template v-else-if="tab === 'levels'">
-      <p class="wp-muted mb-3">A customer reaches a level when the oldest unpaid invoice is that many days past due. Placeholders: {{ PLACEHOLDERS }}.</p>
-      <section v-for="l in levels" :key="l.id" class="level-card">
-        <div class="level-head">
-          <span class="level-seq">Level {{ l.sequence }}</span>
-          <v-checkbox :model-value="editableLevel(l).isActive" label="Active" density="compact" hide-details color="primary" :disabled="!canManage" @update:model-value="(v: boolean | null) => (editableLevel(l).isActive = Boolean(v))" />
-        </div>
-        <div class="level-grid">
-          <v-text-field v-model="editableLevel(l).name" label="Name" density="comfortable" variant="outlined" hide-details :disabled="!canManage" />
-          <v-text-field v-model.number="editableLevel(l).delayDays" type="number" min="0" label="Days after due date" density="comfortable" variant="outlined" hide-details :disabled="!canManage" />
-        </div>
-        <v-text-field v-model="editableLevel(l).subject" label="Email subject" density="comfortable" variant="outlined" hide-details class="mt-3" :disabled="!canManage" />
-        <v-textarea v-model="editableLevel(l).body" label="Email text" rows="6" auto-grow density="comfortable" variant="outlined" hide-details class="mt-3" :disabled="!canManage" />
-        <div v-if="canManage" class="mt-3">
-          <v-btn color="primary" elevation="0" size="small" class="text-none" :loading="levelBusy === l.id" @click="saveLevel(l)">Save level</v-btn>
-        </div>
-      </section>
     </template>
 
     <DataTable
@@ -299,31 +262,5 @@ async function saveLevel(l: DunningLevelDto) {
 
 .level-pick {
   max-width: 220px;
-}
-
-.level-card {
-  max-width: 760px;
-  padding: 16px;
-  margin-bottom: 12px;
-  background: var(--erp-surface);
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-radius-lg);
-}
-
-.level-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.level-seq {
-  font-weight: 600;
-}
-
-.level-grid {
-  display: grid;
-  grid-template-columns: 1fr 220px;
-  gap: 12px;
 }
 </style>

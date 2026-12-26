@@ -120,6 +120,10 @@ import JournalsListView from '@/views/invoicing/JournalsListView.vue';
 import JournalFormView from '@/views/invoicing/JournalFormView.vue';
 import FiscalPositionsListView from '@/views/invoicing/FiscalPositionsListView.vue';
 import FiscalPositionFormView from '@/views/invoicing/FiscalPositionFormView.vue';
+import CurrenciesListView from '@/views/invoicing/CurrenciesListView.vue';
+import CurrencyFormView from '@/views/invoicing/CurrencyFormView.vue';
+import CashRoundingsListView from '@/views/invoicing/CashRoundingsListView.vue';
+import CashRoundingFormView from '@/views/invoicing/CashRoundingFormView.vue';
 import EfakturView from '@/views/invoicing/EfakturView.vue';
 import WithholdingCertificatesView from '@/views/invoicing/WithholdingCertificatesView.vue';
 import WithholdingTaxCodeFormView from '@/views/invoicing/WithholdingTaxCodeFormView.vue';
@@ -142,6 +146,8 @@ import AnalyticAccountsView from '@/views/accounting/AnalyticAccountsView.vue';
 import AnalyticAccountFormView from '@/views/accounting/AnalyticAccountFormView.vue';
 import AnalyticReportView from '@/views/accounting/AnalyticReportView.vue';
 import FollowUpsView from '@/views/accounting/FollowUpsView.vue';
+import FollowUpLevelsListView from '@/views/invoicing/FollowUpLevelsListView.vue';
+import FollowUpLevelFormView from '@/views/invoicing/FollowUpLevelFormView.vue';
 import PosOverviewView from '@/views/pos/PosOverviewView.vue';
 import PosRegisterLauncherView from '@/views/pos/PosRegisterLauncherView.vue';
 import PosRegisterView from '@/views/pos/PosRegisterView.vue';
@@ -1492,6 +1498,42 @@ const router = createRouter({
       meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'tax-edit', title: 'Tax', icon: 'mdi-percent-outline' } },
     },
     {
+      path: '/invoicing/currencies',
+      name: 'invoicing-currencies',
+      component: CurrenciesListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'currencies', title: 'Currencies', icon: 'mdi-cash-multiple' } },
+    },
+    {
+      path: '/invoicing/currencies/new',
+      name: 'invoicing-currency-new',
+      component: CurrencyFormView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.manage', tab: { viewId: 'currency-new', title: 'New Currency', icon: 'mdi-plus-box-outline' } },
+    },
+    {
+      path: '/invoicing/currencies/:id',
+      name: 'invoicing-currency',
+      component: CurrencyFormView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'currency', title: 'Currency', icon: 'mdi-cash-multiple' } },
+    },
+    {
+      path: '/invoicing/cash-roundings',
+      name: 'invoicing-cash-roundings',
+      component: CashRoundingsListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'cash-roundings', title: 'Cash Roundings', icon: 'mdi-cash-sync' } },
+    },
+    {
+      path: '/invoicing/cash-roundings/new',
+      name: 'invoicing-cash-rounding-new',
+      component: CashRoundingFormView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.manage', tab: { viewId: 'cash-rounding-new', title: 'New Cash Rounding', icon: 'mdi-plus-box-outline' } },
+    },
+    {
+      path: '/invoicing/cash-roundings/:id',
+      name: 'invoicing-cash-rounding',
+      component: CashRoundingFormView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'cash-rounding', title: 'Cash Rounding', icon: 'mdi-cash-sync' } },
+    },
+    {
       path: '/invoicing/fiscal-positions',
       name: 'invoicing-fiscal-positions',
       component: FiscalPositionsListView,
@@ -1539,6 +1581,48 @@ const router = createRouter({
       name: 'invoicing-payment-term-detail',
       component: PaymentTermFormView,
       meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'payment-term-detail', title: 'Payment Term', icon: 'mdi-calendar-clock-outline' } },
+    },
+    {
+      path: '/invoicing/follow-ups',
+      name: 'invoicing-follow-ups',
+      component: FollowUpsView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.reports.read', 'accounting.read'], tab: { viewId: 'invoicing-follow-ups', title: 'Follow-ups', icon: 'mdi-bell-ring-outline' } },
+    },
+    {
+      path: '/invoicing/follow-up-levels',
+      name: 'invoicing-follow-up-levels',
+      component: FollowUpLevelsListView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.read', 'accounting.read'], tab: { viewId: 'follow-up-levels', title: 'Follow-up Levels', icon: 'mdi-bell-ring-outline' } },
+    },
+    {
+      path: '/invoicing/follow-up-levels/new',
+      name: 'invoicing-follow-up-level-new',
+      component: FollowUpLevelFormView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.manage', 'accounting.followups.manage'], tab: { viewId: 'follow-up-level-new', title: 'New Follow-up Level', icon: 'mdi-plus-box-outline' } },
+    },
+    {
+      path: '/invoicing/follow-up-levels/:id',
+      name: 'invoicing-follow-up-level-detail',
+      component: FollowUpLevelFormView,
+      meta: { moduleId: 'invoicing', permission: ['invoicing.read', 'accounting.read'], tab: { viewId: 'follow-up-level-detail', title: 'Follow-up Level', icon: 'mdi-bell-ring-outline' } },
+    },
+    {
+      path: '/invoicing/payment-providers',
+      name: 'invoicing-payment-providers',
+      component: PaymentProvidersListView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'invoicing-payment-providers', title: 'Payment Providers', icon: 'mdi-credit-card-settings-outline' } },
+    },
+    {
+      path: '/invoicing/payment-providers/new',
+      name: 'invoicing-payment-provider-new',
+      component: PaymentProviderFormView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.manage', tab: { viewId: 'invoicing-payment-provider-new', title: 'New Payment Provider', icon: 'mdi-plus-box-outline' } },
+    },
+    {
+      path: '/invoicing/payment-providers/:id',
+      name: 'invoicing-payment-provider-detail',
+      component: PaymentProviderFormView,
+      meta: { moduleId: 'invoicing', permission: 'invoicing.read', tab: { viewId: 'invoicing-payment-provider-detail', title: 'Payment Provider', icon: 'mdi-credit-card-settings-outline' } },
     },
     // Accounting Module Routes (Phase 12), declarative tabs
     { path: '/accounting', redirect: '/accounting/overview' },
@@ -2126,8 +2210,9 @@ router.beforeEach(async (to) => {
   }
 
   // Permission verification
-  const requiredPermission = to.meta.permission as string | undefined;
-  if (requiredPermission && !authStore.hasPermission(requiredPermission)) {
+  // A list means "any of these" (a page two modules grant access to)
+  const requiredPermission = to.meta.permission as string | string[] | undefined;
+  if (requiredPermission && ![requiredPermission].flat().some((p) => authStore.hasPermission(p))) {
     return '/';
   }
 

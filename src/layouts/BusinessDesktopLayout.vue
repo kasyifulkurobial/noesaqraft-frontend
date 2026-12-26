@@ -39,6 +39,9 @@ function loadShell() {
   license.load();
   if (auth.user?.id) {
     workspace.restoreForUser(auth.user.id, titleForPath);
+    // The first navigation ran before the tabs were back: the app follows the tab that shows this page
+    const tab = workspace.getActiveTab();
+    if (tab.path === router.currentRoute.value.fullPath) registry.setActiveModule(tab.appId);
   }
 }
 

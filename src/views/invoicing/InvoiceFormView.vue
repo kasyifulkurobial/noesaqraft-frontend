@@ -4,7 +4,7 @@ import { addDaysIso, todayIso } from '@/lib/date';
 import { computed, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router';
 import { useRecordTitle } from '@/composables/useRecordTitle';
-import { computePaymentSchedule, type ContactInvoicingSummaryDto, type ContactListItemDto, type InvoiceDetailDto, type PaymentTermDto, type ProductListItemDto, type UomDto } from '@nusa-erp/core-manifest';
+import { computePaymentSchedule, type CashRoundingDto, type ContactInvoicingSummaryDto, type ContactListItemDto, type InvoiceDetailDto, type PaymentTermDto, type ProductListItemDto, type UomDto } from '@nusa-erp/core-manifest';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
@@ -65,6 +65,8 @@ const analytic = useAnalyticAccounts();
 const partners = ref<ContactListItemDto[]>([]);
 const products = ref<ProductListItemDto[]>([]);
 const uoms = ref<UomDto[]>([]);
+const cashRoundings = ref<CashRoundingDto[]>([]);
+const cashRoundingId = ref<string | null>(null);
 
 const loading = ref(true);
 const saving = ref(false);
@@ -92,6 +94,7 @@ onMounted(async () => {
       dueManual.value = true;
       vendorReference.value = inv.vendorReference ?? '';
       notes.value = inv.notes ?? '';
+      cashRoundingId.value = inv.cashRoundingId;
       lines.value = inv.lines.map((l, i) => ({
         key: i + 1,
         lineKind: l.lineKind,
@@ -109,14 +112,16 @@ onMounted(async () => {
       }));
       if (inv.status !== 'DRAFT') error.value = 'Only draft documents can be edited. Use a credit note for corrections.';
     }
-    const [, , c, p, u, terms] = await Promise.all([
+    const [, , c, p, u, terms, roundings] = await Promise.all([
       companyTaxes.load(isVendor.value ? 'PURCHASE' : 'SALE'),
       analytic.load(),
       contactsApiService.getContacts({ isActive: true, limit: 100, ...(isVendor.value ? { isVendor: true } : { isCustomer: true }) }),
       productsApiService.getProducts({ isActive: true, limit: 100 }),
       productsApiService.getUoms(),
       paymentTermsApi.list().catch(() => [] as PaymentTermDto[]),
+      invoicingApi.getCashRoundings().catch(() => [] as CashRoundingDto[]),
     ]);
+    cashRoundings.value = roundings;
     paymentTerms.value = terms;
     partners.value = c.data;
     products.value = p.data;
@@ -129,7 +134,7 @@ onMounted(async () => {
   }
 });
 
-watch([partnerId, invoiceDate, dueDate, paymentTermId, vendorReference, notes, lines], () => (isDirty.value = true), { deep: true });
+watch([partnerId, invoiceDate, dueDate, paymentTermId, vendorReference, notes, lines, cashRoundingId], () => (isDirty.value = true), { deep: true });
 
 const paymentTermOptions = computed(() => {
   const options = paymentTerms.value.map((t) => ({ value: t.id, title: t.name }));
@@ -158,6 +163,18 @@ function onPaymentTermChange() {
   dueManual.value = false;
   applyTermDueDate();
 }
+
+// A down payment invoice cannot be rounded (the deduction must match it exactly)
+const showCashRounding = computed(() => cashRoundings.value.length > 0 && !existing.value?.isDownPayment);
+const selectedRounding = computed(() => cashRoundings.value.find((r) => r.id === cashRoundingId.value) ?? null);
+
+// "Always (upon invoice)" lowers the PPN as soon as the term is chosen; the server does the same
+const taxDiscountPercent = computed(() => {
+  if (documentType.value.endsWith('CREDIT_NOTE')) return Number(existing.value?.taxDiscountPercent ?? 0);
+  if (existing.value?.isDownPayment) return 0;
+  const term = paymentTerms.value.find((t) => t.id === paymentTermId.value);
+  return term?.earlyDiscount && term.discountComputation === 'mixed' ? Number(term.discountPercent) : 0;
+});
 
 const partnerCreditSummary = ref<ContactInvoicingSummaryDto | null>(null);
 watch(
@@ -279,6 +296,7 @@ async function save() {
     dueDate: dueDate.value ? new Date(dueDate.value).toISOString() : null,
     vendorReference: isVendor.value ? vendorReference.value.trim() || null : undefined,
     notes: notes.value.trim() || null,
+    cashRoundingId: cashRoundingId.value,
   };
   try {
     const saved = isEdit.value
@@ -374,6 +392,18 @@ const headerActions = computed<RecordAction[]>(() => {
             @update:model-value="onPaymentTermChange"
           />
           <AppDatePicker v-model="dueDate" label="Due date" hide-details="auto" @update:model-value="dueManual = true" />
+          <v-autocomplete
+            v-if="showCashRounding"
+            v-model="cashRoundingId"
+            :items="cashRoundings"
+            item-title="name"
+            item-value="id"
+            label="Cash rounding method"
+            clearable
+            density="comfortable"
+            variant="outlined"
+            hide-details="auto"
+          />
         </div>
         <v-textarea v-model="notes" label="Notes" rows="2" auto-grow density="comfortable" variant="outlined" hide-details class="mt-4" />
       </section>
@@ -390,6 +420,8 @@ const headerActions = computed<RecordAction[]>(() => {
           :tax-codes="companyTaxes.codes.value"
           :withholding-tax-codes="companyTaxes.withholdingCodes.value"
           :analytic-accounts="analytic.accounts.value"
+          :cash-rounding="selectedRounding"
+          :tax-discount-percent="taxDiscountPercent"
           @search-products="onSearchProducts"
           @product-selected="onProductSelected"
         />

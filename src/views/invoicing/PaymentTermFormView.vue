@@ -2,98 +2,146 @@
 import { todayIso } from '@/lib/date';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { computePaymentSchedule, type PaymentTermValueType } from '@nusa-erp/core-manifest';
+import {
+  computePaymentSchedule,
+  delayOfLine,
+  earlyDiscountAmount,
+  type EarlyDiscountComputation,
+  type PaymentTermDelayType,
+  type PaymentTermDto,
+} from '@nusa-erp/core-manifest';
 import { paymentTermsApi } from '@/features/invoicing/payment-terms.api';
 import { useAuthStore } from '@/stores/auth';
 import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
-import RecordHeader from '@/components/common/RecordHeader.vue';
+import { useRouteTab } from '@/composables/useRouteTab';
+import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
 import RecordFormBody from '@/components/common/RecordFormBody.vue';
+import AppDatePicker from '@/components/common/AppDatePicker.vue';
 import MoneyField from '@/components/common/MoneyField.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 
 const LIST_PATH = '/invoicing/payment-terms';
 const MAX_DAYS = 3650;
-const SAMPLE_AMOUNT = 10_000_000;
 
 interface EditableLine {
   key: number;
-  valueType: PaymentTermValueType;
   value: number | null;
+  valueType: 'PERCENT' | 'FIXED';
   days: number | null;
-  endOfMonth: boolean;
+  delayType: PaymentTermDelayType;
+  daysNextMonth: number | null;
 }
 
-const valueTypeOptions = [
-  { value: 'PERCENT', title: 'Percent (%)' },
-  { value: 'FIXED', title: 'Fixed amount (IDR)' },
-  { value: 'BALANCE', title: 'Balance / remainder' },
+// Odoo's choices, in its order
+const VALUE_TYPES = [
+  { value: 'PERCENT', title: 'Percent' },
+  { value: 'FIXED', title: 'Fixed' },
+];
+const DELAY_TYPES = [
+  { value: 'days_after', title: 'Days after invoice date' },
+  { value: 'days_after_end_of_month', title: 'Days after end of month' },
+  { value: 'days_after_end_of_next_month', title: 'Days after end of next month' },
+  { value: 'days_end_of_month_on_the', title: 'Days end of month on the' },
+];
+const COMPUTATIONS = [
+  { value: 'included', title: 'On early payment' },
+  { value: 'excluded', title: 'Never' },
+  { value: 'mixed', title: 'Always (upon invoice)' },
 ];
 
 const route = useRoute();
+const openRoute = useRouteTab();
 const auth = useAuthStore();
 const id = computed(() => route.params.id as string | undefined);
 const isEdit = computed(() => Boolean(id.value));
 const canManage = computed(() => auth.hasPermission('invoicing.manage') || auth.hasPermission('sales.manage'));
 
 let nextKey = 1;
-const newLine = (valueType: PaymentTermValueType, value: number | null, days: number): EditableLine => ({ key: nextKey++, valueType, value, days, endOfMonth: false });
+const newLine = (value: number | null, days: number): EditableLine => ({ key: nextKey++, value, valueType: 'PERCENT', days, delayType: 'days_after', daysNextMonth: 10 });
 
 const form = ref({
   name: '',
   note: '',
-  sequence: 10 as number | null,
-  isActive: true,
-  lines: [newLine('BALANCE', 0, 0)],
+  earlyDiscount: false,
+  discountPercent: 2 as number | null,
+  discountDays: 10 as number | null,
+  discountComputation: 'included' as EarlyDiscountComputation,
+  displayOnInvoice: true,
+  lines: [newLine(100, 0)],
 });
-const savedName = ref('');
+const saved = ref<PaymentTermDto | null>(null);
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 const showErrors = ref(false);
+// The example of the preview, not saved
+const exampleAmount = ref<number | null>(1_000_000);
+const exampleDate = ref(todayIso());
 
 const isWhole = (n: number | null, min: number, max: number) => n !== null && Number.isInteger(n) && n >= min && n <= max;
+const percentSum = computed(() => Math.round(form.value.lines.reduce((sum, l) => sum + (l.valueType === 'PERCENT' ? l.value ?? 0 : 0), 0) * 100) / 100);
 
-const fieldErrors = computed(() => {
-  const name = form.value.name.trim();
-  return {
-    name: !name ? 'Enter the payment term name' : name.length > 120 ? 'The name can have at most 120 characters' : '',
-    sequence: isWhole(form.value.sequence, 0, 9999) ? '' : 'Enter a whole number, 0 or more',
-  };
-});
-
-/** Shown under the lines table and blocks Save: the schedule must be complete and add up. */
+/** Shown under the lines and blocks Save, the same rules as the server */
 const linesProblem = computed(() => {
   const lines = form.value.lines;
-  if (!lines.length) return 'Add at least one installment line.';
-  let percentTotal = 0;
+  if (!lines.length) return 'Add at least one line.';
   for (const [i, l] of lines.entries()) {
     const row = `Line ${i + 1}: `;
-    if (!isWhole(l.days, 0, MAX_DAYS)) return `${row}due days must be a whole number from 0 to ${MAX_DAYS}.`;
-    if (l.valueType === 'BALANCE' && i !== lines.length - 1) return `${row}the Balance line must be the last line.`;
-    if (l.valueType === 'PERCENT') {
-      if (l.value === null || l.value < 0 || l.value > 100) return `${row}a percent must be between 0 and 100.`;
-      percentTotal += l.value;
-    }
-    if (l.valueType === 'FIXED' && (l.value === null || l.value < 0)) return `${row}enter a fixed amount of 0 or more.`;
+    if (!isWhole(l.days, 0, MAX_DAYS)) return `${row}days must be a whole number from 0 to ${MAX_DAYS}.`;
+    if (l.value === null || l.value < 0 || (l.valueType === 'PERCENT' && l.value > 100)) return `${row}${l.valueType === 'PERCENT' ? 'a percent must be between 0 and 100' : 'enter an amount of 0 or more'}.`;
+    if (l.delayType === 'days_end_of_month_on_the' && !isWhole(l.daysNextMonth, 0, 31)) return `${row}the day of the month must be from 0 to 31.`;
   }
-  const rounded = Math.round(percentTotal * 10000) / 10000;
-  if (rounded > 100) return `The percent lines add up to ${rounded}%, which is more than 100%.`;
-  if (lines[lines.length - 1]!.valueType !== 'BALANCE' && rounded !== 100) {
-    return `End the term with a Balance line, or make the percent lines add up to exactly 100% (now ${rounded}%).`;
-  }
+  if (percentSum.value !== 100) return `The percent lines must add up to 100% (now ${percentSum.value}%).`;
+  if (lines.some((l) => l.valueType === 'FIXED') && lines[lines.length - 1]!.valueType !== 'PERCENT') return 'The last line takes the rest of the invoice: make it a Percent line.';
   return '';
 });
 
-const previewSchedule = computed(() => {
-  if (linesProblem.value) return [];
-  try {
-    const lines = form.value.lines.map((l, i) => ({ valueType: l.valueType, value: l.value ?? 0, days: l.days ?? 0, endOfMonth: l.endOfMonth, sequence: (i + 1) * 10 }));
-    return [...computePaymentSchedule({ lines }, SAMPLE_AMOUNT, todayIso())].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  } catch {
-    return [];
-  }
+const discountProblem = computed(() => {
+  const f = form.value;
+  if (!f.earlyDiscount) return '';
+  if (f.lines.length !== 1 || f.lines[0]!.valueType !== 'PERCENT') return 'The early discount only works with a single 100% line.';
+  if (!(f.discountPercent! > 0 && f.discountPercent! < 100)) return 'The discount must be more than 0% and less than 100%.';
+  if (!isWhole(f.discountDays, 1, MAX_DAYS)) return 'The discount days must be more than 0.';
+  return '';
+});
+
+/** What is sent: with fixed amounts the last line is the balance, as in Odoo */
+const payloadLines = computed(() => {
+  const lines = form.value.lines;
+  const hasFixed = lines.some((l) => l.valueType === 'FIXED');
+  return lines.map((l, i) => {
+    const balance = hasFixed && i === lines.length - 1;
+    return {
+      valueType: balance ? ('BALANCE' as const) : l.valueType,
+      value: balance ? 0 : l.value ?? 0,
+      days: l.days ?? 0,
+      endOfMonth: false,
+      delayType: l.delayType,
+      daysNextMonth: l.daysNextMonth ?? 0,
+      sequence: (i + 1) * 10,
+    };
+  });
+});
+
+const installments = computed(() => {
+  const amount = exampleAmount.value ?? 0;
+  if (linesProblem.value || amount <= 0) return [];
+  // Odoo adds up the installments that fall on the same day
+  const byDate = new Map<string, number>();
+  for (const s of computePaymentSchedule({ lines: payloadLines.value }, amount, exampleDate.value)) byDate.set(s.dueDate, (byDate.get(s.dueDate) ?? 0) + s.amount);
+  return [...byDate].sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => ({ date, value }));
+});
+
+const discountPreview = computed(() => {
+  const f = form.value;
+  const amount = exampleAmount.value ?? 0;
+  if (!f.earlyDiscount || discountProblem.value || amount <= 0) return null;
+  const date = new Date(exampleDate.value);
+  date.setUTCDate(date.getUTCDate() + f.discountDays!);
+  // The example has no tax, so every computation gives the same amount
+  return { due: amount - Number(earlyDiscountAmount(amount, amount, f.discountPercent!, f.discountComputation)), date: date.toISOString().slice(0, 10) };
 });
 
 const recordForm = useRecordForm(form, {
@@ -104,32 +152,71 @@ const recordForm = useRecordForm(form, {
   save,
 });
 
-useRecordTitle(() => savedName.value, true);
+useRecordTitle(() => saved.value?.name ?? '', true);
+
+const isArchived = computed(() => saved.value?.isActive === false);
+const archivedChip = { label: 'Archived', color: 'var(--erp-status-error)', bg: 'var(--erp-status-error-bg)' };
+
+async function toggleArchive() {
+  const current = saved.value!;
+  await recordForm.commit(async () => {
+    apply(await paymentTermsApi.update(current.id, { isActive: !current.isActive }));
+    return { id: current.id, title: current.name };
+  });
+}
+
+// Read mode of an existing record: Archive and Duplicate join Edit and Delete (RecordHeader puts them under "More")
+const actions = computed<RecordAction[]>(() => {
+  const base = recordForm.actions.value;
+  if (!isEdit.value || recordForm.editing.value || !base.length) return base;
+  const [edit, ...remove] = base;
+  return [
+    edit!,
+    { id: 'archive', label: isArchived.value ? 'Unarchive' : 'Archive', icon: isArchived.value ? 'mdi-archive-arrow-up-outline' : 'mdi-archive-outline', secondary: true, onClick: toggleArchive },
+    { id: 'duplicate', label: 'Duplicate', icon: 'mdi-content-copy', secondary: true, onClick: () => void openRoute(`${LIST_PATH}/new?duplicate=${id.value}`, 'New payment term') },
+    ...remove,
+  ];
+});
 
 function addLine() {
   const lines = form.value.lines;
-  // A new installment goes before the closing Balance line, which has to stay last
-  const at = lines[lines.length - 1]?.valueType === 'BALANCE' ? lines.length - 1 : lines.length;
-  lines.splice(at, 0, newLine('PERCENT', 50, 30));
+  // Odoo's defaults for a new line: what is left of 100%, 30 days after the previous one
+  lines.push(newLine(Math.max(0, 100 - percentSum.value), (lines[lines.length - 1]?.days ?? -30) + 30));
 }
 
-function removeLine(index: number) {
-  form.value.lines.splice(index, 1);
+function fill(t: PaymentTermDto) {
+  const others = t.lines.reduce((sum, l) => sum + (l.valueType === 'PERCENT' ? Number(l.value) : 0), 0);
+  form.value = {
+    name: t.name,
+    note: t.note ?? '',
+    earlyDiscount: t.earlyDiscount,
+    discountPercent: Number(t.discountPercent),
+    discountDays: t.discountDays,
+    discountComputation: t.discountComputation,
+    displayOnInvoice: t.displayOnInvoice,
+    lines: t.lines.map((l) => ({
+      key: nextKey++,
+      // Odoo has no "balance" type: it shows as the percent that is left
+      valueType: l.valueType === 'FIXED' ? 'FIXED' : 'PERCENT',
+      value: l.valueType === 'BALANCE' ? Math.max(0, Math.round((100 - others) * 100) / 100) : Number(l.value),
+      days: l.days,
+      ...delayOfLine(l),
+    })),
+  };
+}
+
+function apply(t: PaymentTermDto) {
+  saved.value = t;
+  fill(t);
+  recordForm.markClean();
 }
 
 onMounted(async () => {
   try {
-    if (id.value) {
-      const term = await paymentTermsApi.get(id.value);
-      savedName.value = term.name;
-      form.value = {
-        name: term.name,
-        note: term.note ?? '',
-        sequence: term.sequence,
-        isActive: term.isActive,
-        lines: (term.lines ?? []).map((l) => ({ key: nextKey++, valueType: l.valueType, value: parseFloat(l.value) || 0, days: l.days, endOfMonth: l.endOfMonth })),
-      };
-      recordForm.markClean();
+    if (id.value) apply(await paymentTermsApi.get(id.value));
+    else if (route.query.duplicate) {
+      const source = await paymentTermsApi.get(String(route.query.duplicate));
+      fill({ ...source, name: `${source.name} (copy)` });
     }
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : 'The payment term could not be loaded';
@@ -140,167 +227,114 @@ onMounted(async () => {
 
 async function save() {
   showErrors.value = true;
-  if (Object.values(fieldErrors.value).some(Boolean) || linesProblem.value) return;
   const f = form.value;
+  if (!f.name.trim() || linesProblem.value || discountProblem.value) return;
   const payload = {
     name: f.name.trim(),
     note: f.note.trim() || null,
-    sequence: f.sequence ?? 0,
-    isActive: f.isActive,
-    lines: f.lines.map((l, i) => ({
-      valueType: l.valueType,
-      value: l.valueType === 'BALANCE' ? 0 : l.value ?? 0,
-      days: l.days ?? 0,
-      endOfMonth: l.endOfMonth,
-      sequence: (i + 1) * 10,
-    })),
+    earlyDiscount: f.earlyDiscount,
+    discountPercent: f.earlyDiscount ? f.discountPercent! : undefined,
+    discountDays: f.earlyDiscount ? f.discountDays! : undefined,
+    discountComputation: f.discountComputation,
+    displayOnInvoice: f.displayOnInvoice,
+    lines: payloadLines.value,
   };
   await recordForm.commit(async () => {
-    const saved = isEdit.value ? await paymentTermsApi.update(id.value!, payload) : await paymentTermsApi.create(payload);
-    savedName.value = saved.name;
-    return { id: saved.id, title: saved.name };
+    const t = isEdit.value ? await paymentTermsApi.update(id.value!, payload) : await paymentTermsApi.create(payload);
+    apply(t);
+    return { id: t.id, title: t.name };
   });
 }
 
-const formatMoney = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
+const money = (n: number) => `Rp ${n.toLocaleString('id-ID', { maximumFractionDigits: 2 })}`;
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
 </script>
 
 <template>
   <div class="wp-page pa-4 pa-md-6">
-    <LoadingState v-if="loading" :rows="3" :columns="3" />
+    <LoadingState v-if="loading" :rows="3" :columns="2" />
     <EmptyState v-else-if="loadError" icon="mdi-alert-circle-outline" title="The payment term could not be loaded" :description="loadError" />
 
     <template v-else>
-      <RecordHeader
-        :title="isEdit ? savedName : 'New payment term'"
-        :subtitle="isEdit ? undefined : 'Net days, down payments and installment breakdowns for quotations and invoices.'"
-        :actions="recordForm.actions.value"
-      />
+      <RecordHeader :title="isEdit ? (saved?.name ?? '') : 'New payment term'" :status="isArchived ? archivedChip : null" :actions="actions" />
 
       <v-alert v-if="recordForm.error.value" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="recordForm.error.value = null">
         {{ recordForm.error.value }}
       </v-alert>
 
       <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
-        <v-card variant="outlined" class="pa-4 mb-4">
-          <h2 class="wp-section-title">General information</h2>
+        <v-card variant="outlined" class="pa-4">
           <div class="wp-form-grid">
-            <v-text-field
-              v-model="form.name"
-              label="Payment term name *"
-              placeholder="e.g. 30 days net, 50% down payment, 50% on delivery"
-              variant="outlined"
-              density="comfortable"
-              maxlength="120"
-              :error-messages="showErrors ? fieldErrors.name : ''"
-            />
-            <v-text-field
-              v-model.number="form.sequence"
-              label="Sequence"
-              type="number"
-              min="0"
-              step="1"
-              variant="outlined"
-              density="comfortable"
-              :error-messages="showErrors ? fieldErrors.sequence : ''"
-            />
-            <v-switch v-model="form.isActive" label="Active" color="primary" density="comfortable" hide-details />
-          </div>
-          <v-textarea
-            v-model="form.note"
-            label="Description on quotations and invoices"
-            placeholder="Text shown to the customer with this payment term"
-            variant="outlined"
-            density="comfortable"
-            rows="2"
-            class="mt-3"
-          />
-        </v-card>
-
-        <v-card variant="outlined" class="pa-4 mb-4">
-          <div class="d-flex align-center justify-space-between mb-3">
-            <div>
-              <h2 class="wp-section-title mb-0">Due terms and installments</h2>
-              <p class="wp-hint">Lines are applied in order; the term ends with a Balance line or percent lines that add up to 100%.</p>
-            </div>
-            <v-btn v-if="!recordForm.readonly.value" variant="outlined" size="small" class="text-none" prepend-icon="mdi-plus" @click="addLine">Add installment</v-btn>
+            <v-text-field v-model="form.name" label="Payment terms *" placeholder="e.g. 30 days" maxlength="120" variant="outlined" :error-messages="showErrors && !form.name.trim() ? 'Enter a name' : ''" />
+            <v-text-field :model-value="auth.activeCompany?.name" label="Company" variant="outlined" readonly />
           </div>
 
-          <div class="wp-table-scroll">
-            <v-table class="wp-table editor">
-              <thead>
-                <tr>
-                  <th style="width: 24%">Calculation</th>
-                  <th style="width: 22%">Value</th>
-                  <th style="width: 20%">Due in</th>
-                  <th style="width: 24%">End of month</th>
-                  <th style="width: 10%"><span class="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(line, idx) in form.lines" :key="line.key">
-                  <td>
-                    <v-select v-model="line.valueType" :items="valueTypeOptions" variant="outlined" density="compact" hide-details aria-label="Calculation" />
-                  </td>
-                  <td>
-                    <v-text-field
-                      v-if="line.valueType === 'PERCENT'"
-                      v-model.number="line.value"
-                      type="number"
-                      min="0"
-                      max="100"
-                      suffix="%"
-                      variant="outlined"
-                      density="compact"
-                      hide-details
-                      aria-label="Percent"
-                    />
-                    <MoneyField v-else-if="line.valueType === 'FIXED'" v-model="line.value" variant="outlined" density="compact" hide-details aria-label="Fixed amount" />
-                    <span v-else class="wp-muted">Remaining balance</span>
-                  </td>
-                  <td>
-                    <v-text-field
-                      v-model.number="line.days"
-                      type="number"
-                      min="0"
-                      :max="MAX_DAYS"
-                      step="1"
-                      suffix="days"
-                      variant="outlined"
-                      density="compact"
-                      hide-details
-                      aria-label="Due in days"
-                    />
-                  </td>
-                  <td>
-                    <v-checkbox v-model="line.endOfMonth" label="End of month" density="compact" hide-details />
-                  </td>
-                  <td>
-                    <v-btn
-                      v-if="!recordForm.readonly.value"
-                      icon="mdi-close"
-                      size="small"
-                      variant="text"
-                      :disabled="form.lines.length <= 1"
-                      aria-label="Remove line"
-                      @click="removeLine(idx)"
-                    />
-                  </td>
-                </tr>
-              </tbody>
-            </v-table>
+          <div class="discount">
+            <v-checkbox v-model="form.earlyDiscount" label="Early discount" color="primary" density="compact" hide-details />
+            <template v-if="form.earlyDiscount">
+              <v-text-field v-model.number="form.discountPercent" type="number" min="0" max="100" step="any" suffix="%" aria-label="Discount percent" variant="outlined" density="compact" hide-details class="short" />
+              <span>if paid within</span>
+              <v-text-field v-model.number="form.discountDays" type="number" min="1" step="1" suffix="days" aria-label="Discount days" variant="outlined" density="compact" hide-details class="short" />
+              <v-select v-model="form.discountComputation" :items="COMPUTATIONS" label="Reduced tax" variant="outlined" density="compact" hide-details class="computation" />
+            </template>
           </div>
+          <p v-if="discountProblem" class="problem" role="alert">{{ discountProblem }}</p>
 
-          <p v-if="linesProblem" class="lines-problem mt-3" role="alert">
-            <v-icon icon="mdi-alert-circle-outline" size="16" class="mr-1" />{{ linesProblem }}
-          </p>
+          <div class="columns">
+            <section aria-label="Due terms">
+              <h2 class="wp-section-title">Due terms</h2>
+              <div class="wp-table-scroll">
+                <v-table class="wp-table due">
+                  <thead>
+                    <tr>
+                      <th colspan="2">Due</th>
+                      <th colspan="2">After</th>
+                      <th class="act"><span class="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(line, i) in form.lines" :key="line.key">
+                      <td class="value">
+                        <MoneyField v-if="line.valueType === 'FIXED'" v-model="line.value" variant="outlined" density="compact" hide-details :aria-label="`Amount of line ${i + 1}`" />
+                        <v-text-field v-else v-model.number="line.value" type="number" min="0" max="100" step="any" variant="outlined" density="compact" hide-details :aria-label="`Percent of line ${i + 1}`" />
+                      </td>
+                      <td class="type"><v-select v-model="line.valueType" :items="VALUE_TYPES" variant="outlined" density="compact" hide-details :aria-label="`Due type of line ${i + 1}`" /></td>
+                      <td class="days"><v-text-field v-model.number="line.days" type="number" min="0" :max="MAX_DAYS" step="1" variant="outlined" density="compact" hide-details :aria-label="`Days of line ${i + 1}`" /></td>
+                      <td>
+                        <div class="delay">
+                          <v-select v-model="line.delayType" :items="DELAY_TYPES" variant="outlined" density="compact" hide-details :aria-label="`Delay type of line ${i + 1}`" />
+                          <v-text-field v-if="line.delayType === 'days_end_of_month_on_the'" v-model.number="line.daysNextMonth" type="number" min="0" max="31" variant="outlined" density="compact" hide-details class="on-the" :aria-label="`Day of the month of line ${i + 1}`" />
+                        </div>
+                      </td>
+                      <td class="act">
+                        <v-btn v-if="!recordForm.readonly.value" icon="mdi-delete-outline" size="small" variant="text" :disabled="form.lines.length <= 1" :aria-label="`Delete line ${i + 1}`" @click="form.lines.splice(i, 1)" />
+                      </td>
+                    </tr>
+                  </tbody>
+                </v-table>
+              </div>
+              <v-btn v-if="!recordForm.readonly.value" variant="text" color="primary" class="text-none mt-1" prepend-icon="mdi-plus" @click="addLine">Add a line</v-btn>
+              <p v-if="linesProblem" class="problem" role="alert">{{ linesProblem }}</p>
+            </section>
 
-          <div v-if="previewSchedule.length" class="preview mt-4">
-            <div class="wp-section-title mb-2">Example: invoice of {{ formatMoney(SAMPLE_AMOUNT) }}</div>
-            <div v-for="(item, i) in previewSchedule" :key="item.sequence" class="d-flex justify-space-between py-1 wp-muted">
-              <span>Installment {{ i + 1 }}, due {{ item.dueDate }}</span>
-              <span class="wp-num">{{ formatMoney(item.amount) }} ({{ item.percentage }}%)</span>
-            </div>
+            <section aria-label="Preview">
+              <h2 class="wp-section-title">Preview</h2>
+              <v-checkbox v-model="form.displayOnInvoice" label="Show installment dates" color="primary" density="compact" hide-details />
+              <!-- The example can be tried out while reading too: it is not saved -->
+              <div class="example" data-live>
+                <span>Example:</span>
+                <MoneyField v-model="exampleAmount" variant="underlined" density="compact" hide-details aria-label="Example amount" :readonly="false" />
+                <span>on</span>
+                <AppDatePicker v-model="exampleDate" label="Example date" variant="underlined" hide-details="auto" :readonly="false" />
+              </div>
+              <div class="preview">
+                <v-textarea v-model="form.note" label="Description on the invoice" placeholder="e.g. Payment terms: 30 days after invoice date" rows="2" auto-grow maxlength="1000" variant="outlined" density="compact" hide-details />
+                <p v-if="discountPreview">Early payment discount: <strong>{{ money(discountPreview.due) }}</strong> if paid before <strong>{{ day(discountPreview.date) }}</strong></p>
+                <template v-if="form.displayOnInvoice">
+                  <p v-for="(item, i) in installments" :key="item.date"><strong>{{ i + 1 }}#</strong> Installment of <strong>{{ money(item.value) }}</strong> due on <strong>{{ day(item.date) }}</strong></p>
+                </template>
+              </div>
+            </section>
           </div>
         </v-card>
       </RecordFormBody>
@@ -311,7 +345,7 @@ const formatMoney = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
       v-model:delete-open="recordForm.deleteOpen.value"
       v-model:notice="recordForm.notice.value"
       :deleting="recordForm.deleting.value"
-      :delete-message="`Delete the payment term &quot;${savedName}&quot;? This cannot be undone.`"
+      :delete-message="`Delete the payment term &quot;${saved?.name}&quot;? This cannot be undone.`"
       @confirm-discard="recordForm.confirmDiscard"
       @confirm-delete="recordForm.erase(() => paymentTermsApi.delete(id!))"
     />
@@ -319,29 +353,89 @@ const formatMoney = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
 </template>
 
 <style scoped>
-.editor {
-  --wp-min-width: 640px;
-  --wp-th-pad: 6px 8px;
-  --wp-td-pad: 6px 8px;
-}
-.lines-problem {
+.discount {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  margin: 0;
-  font-size: 13px;
-  color: var(--erp-status-error);
+  gap: 8px 12px;
+  min-height: 48px;
+  margin-bottom: 8px;
+}
+.discount > :deep(.v-input) {
+  flex: 0 0 auto;
+}
+.discount > .short {
+  width: 130px;
+}
+.discount > .computation {
+  width: 240px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+  gap: 24px;
+  align-items: start;
+  margin-top: 16px;
+}
+.due {
+  --wp-min-width: 520px;
+  --wp-th-pad: 6px 6px;
+  --wp-td-pad: 6px;
+}
+.value {
+  width: 156px;
+}
+.type {
+  width: 140px;
+}
+.days {
+  width: 86px;
+}
+.act {
+  width: 48px;
+}
+.delay {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.delay > :deep(.v-select) {
+  flex: 1 1 210px;
+}
+.on-the {
+  flex: 0 0 70px;
+}
+.example {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
 }
 .preview {
   padding: 12px;
   background-color: var(--erp-surface-raised);
   border-radius: var(--erp-radius-md);
+  font-size: 14px;
+}
+.preview p {
+  margin: 10px 0 0;
+}
+.problem {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--erp-status-error);
 }
 .sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
-  margin: -1px;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+  clip: rect(0 0 0 0);
+}
+@media (max-width: 960px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

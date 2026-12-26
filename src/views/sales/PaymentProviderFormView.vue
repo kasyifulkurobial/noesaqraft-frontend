@@ -3,16 +3,18 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import {
   type CreatePaymentProviderInput,
+  type PaymentCommunication,
   type PaymentMethodDto,
   type PaymentProviderDto,
   type PaymentProviderState,
 } from '@nusa-erp/core-manifest';
 import { COUNTRIES } from '@/lib/geo';
-import { salesApiService } from '@/features/sales/api/sales.service';
+import { paymentApi } from '@/features/payment/payment.service';
+import { STATE_TONES, isGateway, useProviderListPath } from '@/features/payment/provider.meta';
 import { useAuthStore } from '@/stores/auth';
 import { useRecordForm } from '@/composables/useRecordForm';
 import { useRecordTitle } from '@/composables/useRecordTitle';
-import RecordHeader from '@/components/common/RecordHeader.vue';
+import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
 import RecordFormDialogs from '@/components/common/RecordFormDialogs.vue';
 import RecordFormBody from '@/components/common/RecordFormBody.vue';
 import MoneyField from '@/components/common/MoneyField.vue';
@@ -21,11 +23,11 @@ import { INT_MAX } from '@/components/common/number-limits';
 import LoadingState from '@/components/common/LoadingState.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 
-const LIST_PATH = '/sales/payment-providers';
-
 const PROVIDER_CODE_OPTIONS = [
   { title: 'Custom Payment Instructions', value: 'custom' },
-  { title: 'Wire / Bank Transfer (Manual)', value: 'manual' },
+  { title: 'Manual Transfer', value: 'manual' },
+  { title: 'Wire Transfer', value: 'wire_transfer' },
+  { title: 'Cash on Delivery', value: 'cash_on_delivery' },
   { title: 'Midtrans', value: 'midtrans' },
   { title: 'Xendit', value: 'xendit' },
   { title: 'Stripe', value: 'stripe' },
@@ -43,11 +45,20 @@ const CURRENCY_OPTIONS = [
   { title: 'JPY — Japanese Yen', value: 'JPY' },
 ];
 
+// Odoo shows only the pending message for these two: there is nothing to configure with a gateway
+const NO_CREDENTIALS = ['wire_transfer', 'cash_on_delivery', 'none'];
+
+const COMMUNICATION_OPTIONS = [
+  { title: 'Based on Document Reference', value: 'DOCUMENT' },
+  { title: 'Based on Customer ID', value: 'CUSTOMER' },
+];
+
 const route = useRoute();
+const listPath = useProviderListPath().value;
 const auth = useAuthStore();
 const id = computed(() => (route.params.id && route.params.id !== 'new' ? String(route.params.id) : undefined));
 const isEdit = computed(() => Boolean(id.value));
-const canManage = computed(() => auth.hasPermission('sales.manage'));
+const canManage = computed(() => auth.hasPermission('sales.manage') || auth.hasPermission('invoicing.manage'));
 
 const form = ref({
   name: '',
@@ -61,6 +72,7 @@ const form = ref({
   allowExpressCheckout: false,
   maximumAmount: null as number | null,
   countryCodes: [] as string[],
+  communication: 'DOCUMENT' as PaymentCommunication,
   currencyCodes: [] as string[],
   paymentMethodIds: [] as string[],
   credentials: {
@@ -98,14 +110,12 @@ const codeOptions = computed(() => {
     : [...PROVIDER_CODE_OPTIONS, { title: form.value.code.toUpperCase(), value: form.value.code }];
 });
 
-const statusBadge = computed(() => {
-  if (form.value.state === 'ENABLED') {
-    return { label: 'Enabled', color: 'var(--erp-success)', bg: 'rgba(16, 185, 129, 0.12)' };
-  }
-  if (form.value.state === 'TEST') {
-    return { label: 'Test Mode', color: '#B45309', bg: 'rgba(245, 158, 11, 0.14)' };
-  }
-  return { label: 'Disabled', color: 'var(--erp-text-secondary)', bg: 'var(--erp-surface-raised)' };
+const hasCredentials = computed(() => !NO_CREDENTIALS.includes(form.value.code));
+const manualOnly = computed(() => NO_CREDENTIALS.includes(form.value.code));
+// The Credentials tab does not exist for every code: fall back to the first one that does
+const currentTab = computed({
+  get: () => (activeTab.value === 'credentials' && !hasCredentials.value ? 'configuration' : activeTab.value),
+  set: (tab) => (activeTab.value = tab),
 });
 
 const errors = computed(() => ({
@@ -122,8 +132,8 @@ const errors = computed(() => ({
 const shown = (key: keyof typeof errors.value) => (showErrors.value ? errors.value[key] : '');
 
 const recordForm = useRecordForm(form, {
-  listPath: LIST_PATH,
-  recordPath: (rid) => `${LIST_PATH}/${rid}`,
+  listPath,
+  recordPath: (rid) => `${listPath}/${rid}`,
   canManage,
   isEdit,
   save,
@@ -146,6 +156,7 @@ function applyProvider(p: PaymentProviderDto) {
     allowExpressCheckout: Boolean(p.allowExpressCheckout),
     maximumAmount: p.maximumAmount !== null ? Number(p.maximumAmount) : null,
     countryCodes: [...(p.countryCodes ?? [])],
+    communication: p.communication ?? 'DOCUMENT',
     currencyCodes: [...(p.currencyCodes ?? [])],
     paymentMethodIds: [...(p.paymentMethodIds ?? [])],
     credentials: {
@@ -169,8 +180,8 @@ function applyProvider(p: PaymentProviderDto) {
 onMounted(async () => {
   try {
     const [methods, provider] = await Promise.all([
-      salesApiService.getPaymentMethods().catch(() => [] as PaymentMethodDto[]),
-      id.value ? salesApiService.getPaymentProviderById(id.value) : Promise.resolve(null),
+      paymentApi.getPaymentMethods().catch(() => [] as PaymentMethodDto[]),
+      id.value ? paymentApi.getPaymentProviderById(id.value) : Promise.resolve(null),
     ]);
     paymentMethods.value = methods;
     if (provider) {
@@ -210,6 +221,7 @@ async function save() {
     allowExpressCheckout: f.allowExpressCheckout,
     maximumAmount: f.maximumAmount !== null && f.maximumAmount > 0 ? Number(f.maximumAmount) : null,
     countryCodes: f.countryCodes,
+    communication: f.communication,
     currencyCodes: f.currencyCodes,
     paymentMethodIds: f.paymentMethodIds,
     credentials: buildCredentialsPayload(),
@@ -222,12 +234,29 @@ async function save() {
 
   await recordForm.commit(async () => {
     const saved = isEdit.value
-      ? await salesApiService.updatePaymentProvider(id.value!, payload)
-      : await salesApiService.createPaymentProvider(payload);
+      ? await paymentApi.updatePaymentProvider(id.value!, payload)
+      : await paymentApi.createPaymentProvider(payload);
     applyProvider(saved);
     return { id: saved.id, title: saved.name };
   });
 }
+
+async function togglePublished() {
+  await recordForm.commit(async () => {
+    const saved = await paymentApi.updatePaymentProvider(id.value!, { isPublished: !form.value.isPublished });
+    applyProvider(saved);
+    recordForm.markClean();
+    return { id: saved.id, title: saved.name };
+  });
+}
+
+// Read mode of an existing record: Publish / Unpublish sits between Edit and Delete, like Odoo's button
+const actions = computed<RecordAction[]>(() => {
+  const base = recordForm.actions.value;
+  if (!isEdit.value || recordForm.editing.value || !base.length) return base;
+  const [edit, ...rest] = base;
+  return [edit!, { id: 'publish', label: form.value.isPublished ? 'Unpublish' : 'Publish', icon: 'mdi-web', onClick: togglePublished }, ...rest];
+});
 </script>
 
 <template>
@@ -243,9 +272,8 @@ async function save() {
     <template v-else>
       <RecordHeader
         :title="isEdit ? savedName : 'New payment provider'"
-        :subtitle="isEdit ? undefined : 'Configure gateway credentials, supported payment methods, availability and customer messages.'"
-        :status="statusBadge"
-        :actions="recordForm.actions.value"
+        :status="STATE_TONES[form.state]"
+        :actions="actions"
       />
 
       <v-alert
@@ -261,100 +289,74 @@ async function save() {
       </v-alert>
 
       <RecordFormBody :readonly="recordForm.readonly.value" @submit="save">
+        <v-alert v-if="isGateway(form.code)" type="info" variant="tonal" density="compact" class="mb-4">
+          Not connected: this system does not talk to this gateway yet. Its settings can be saved, but no payment goes through it.
+        </v-alert>
+
         <v-card variant="outlined">
           <div class="pa-4 pa-md-6">
-            <h2 class="wp-section-title">Provider details</h2>
+            <v-text-field
+              v-model="form.name"
+              label="Name *"
+              placeholder="e.g. Wire Transfer"
+              variant="outlined"
+              maxlength="150"
+              hide-details="auto"
+              class="name mb-4"
+              :error-messages="shown('name')"
+            />
             <v-row>
               <v-col cols="12" md="6">
-                <v-row>
-                  <v-col cols="12">
-                    <v-text-field
-                      v-model="form.name"
-                      label="Provider name *"
-                      placeholder="e.g. Midtrans Gateway, Bank Transfer BCA"
-                      variant="outlined"
-                      density="comfortable"
-                      maxlength="150"
-                      hide-details="auto"
-                      :error-messages="shown('name')"
-                    />
-                  </v-col>
-                  <v-col cols="12">
-                    <v-autocomplete
-                      v-model="form.code"
-                      :items="codeOptions"
-                      label="Code *"
-                      variant="outlined"
-                      density="comfortable"
-                      hide-details="auto"
-                    />
-                  </v-col>
-                  <v-col cols="12">
-                    <v-autocomplete
-                      v-model="form.companyId"
-                      :items="companyOptions"
-                      item-title="name"
-                      item-value="id"
-                      label="Company"
-                      placeholder="Visible to all"
-                      clearable
-                      variant="outlined"
-                      density="comfortable"
-                      hide-details="auto"
-                    />
-                  </v-col>
-                </v-row>
+                <div class="text-caption text-medium-emphasis mb-1" id="provider-state">State</div>
+                <v-radio-group v-model="form.state" inline color="primary" density="comfortable" hide-details aria-labelledby="provider-state" class="mb-3">
+                  <v-radio label="Disabled" value="DISABLED" />
+                  <v-radio label="Enabled" value="ENABLED" />
+                  <v-radio label="Test Mode" value="TEST" />
+                </v-radio-group>
+                <v-autocomplete v-model="form.code" :items="codeOptions" label="Code *" variant="outlined" density="comfortable" hide-details="auto" />
               </v-col>
-
               <v-col cols="12" md="6">
-                <v-row>
-                  <v-col cols="12">
-                    <div class="text-caption text-medium-emphasis mb-1">State</div>
-                    <v-radio-group v-model="form.state" inline color="primary" density="comfortable" hide-details>
-                      <v-radio label="Disabled" value="DISABLED" />
-                      <v-radio label="Enabled" value="ENABLED" />
-                      <v-radio label="Test Mode" value="TEST" />
-                    </v-radio-group>
-                  </v-col>
-                  <v-col cols="12">
-                    <NumberField
-                      v-model="form.sequence"
-                      label="Sequence"
-                      integer
-                      nullable
-                      :min="0"
-                      :max="INT_MAX"
-                      variant="outlined"
-                      density="comfortable"
-                      hide-details="auto"
-                      :error-messages="shown('sequence')"
-                    />
-                  </v-col>
-                  <v-col cols="12" class="py-1">
-                    <v-switch
-                      v-model="form.isPublished"
-                      label="Published on website & customer portal"
-                      color="primary"
-                      density="comfortable"
-                      hide-details
-                    />
-                  </v-col>
-                </v-row>
+                <v-autocomplete
+                  v-model="form.companyId"
+                  :items="companyOptions"
+                  item-title="name"
+                  item-value="id"
+                  label="Company"
+                  placeholder="Visible to all"
+                  clearable
+                  variant="outlined"
+                  density="comfortable"
+                  hide-details="auto"
+                  class="mb-4"
+                />
+                <NumberField
+                  v-model="form.sequence"
+                  label="Sequence"
+                  integer
+                  nullable
+                  :min="0"
+                  :max="INT_MAX"
+                  variant="outlined"
+                  density="comfortable"
+                  hide-details="auto"
+                  :error-messages="shown('sequence')"
+                />
+                <v-checkbox v-model="form.isPublished" label="Published (shown to customers)" color="primary" density="compact" hide-details class="mt-2" />
               </v-col>
             </v-row>
           </div>
 
           <v-divider />
 
-          <v-tabs v-model="activeTab" density="comfortable" color="primary" class="px-4">
-            <v-tab value="credentials" class="text-none">Credentials</v-tab>
+          <v-tabs v-model="currentTab" density="comfortable" color="primary" class="px-4">
+            <v-tab v-if="hasCredentials" value="credentials" class="text-none">Credentials</v-tab>
             <v-tab value="configuration" class="text-none">Configuration</v-tab>
             <v-tab value="messages" class="text-none">Messages</v-tab>
           </v-tabs>
 
           <v-divider />
 
-          <v-window v-model="activeTab" class="pa-4 pa-md-6">
+          <v-window v-model="currentTab" class="pa-4 pa-md-6">
             <v-window-item value="credentials">
               <template v-if="form.code === 'midtrans'">
                 <v-row>
@@ -477,6 +479,9 @@ async function save() {
                 <v-col cols="12" md="6">
                   <h3 class="wp-section-title">Payment form</h3>
                   <v-row>
+                    <v-col v-if="!isGateway(form.code)" cols="12">
+                      <v-select v-model="form.communication" :items="COMMUNICATION_OPTIONS" label="Communication" variant="outlined" density="comfortable" hide-details />
+                    </v-col>
                     <v-col cols="12">
                       <v-autocomplete
                         v-model="form.paymentMethodIds"
@@ -493,7 +498,7 @@ async function save() {
                         hide-details="auto"
                       />
                     </v-col>
-                    <v-col cols="12" class="py-1">
+                    <v-col v-if="isGateway(form.code)" cols="12" class="py-1">
                       <v-checkbox
                         v-model="form.allowTokenization"
                         label="Allow saving payment methods (Tokenization)"
@@ -502,7 +507,7 @@ async function save() {
                         hide-details
                       />
                     </v-col>
-                    <v-col cols="12" class="py-1">
+                    <v-col v-if="isGateway(form.code)" cols="12" class="py-1">
                       <v-checkbox
                         v-model="form.captureManually"
                         label="Capture amount manually"
@@ -511,7 +516,7 @@ async function save() {
                         hide-details
                       />
                     </v-col>
-                    <v-col cols="12" class="py-1">
+                    <v-col v-if="isGateway(form.code)" cols="12" class="py-1">
                       <v-checkbox
                         v-model="form.allowExpressCheckout"
                         label="Allow express checkout"
@@ -577,7 +582,7 @@ async function save() {
 
             <v-window-item value="messages">
               <v-row>
-                <v-col cols="12">
+                <v-col v-if="!manualOnly" cols="12">
                   <v-textarea
                     v-model="form.preMsg"
                     label="Help message"
@@ -589,7 +594,7 @@ async function save() {
                     hide-details="auto"
                   />
                 </v-col>
-                <v-col cols="12" md="6">
+                <v-col cols="12" :md="manualOnly ? 12 : 6">
                   <v-textarea
                     v-model="form.pendingMsg"
                     label="Pending message"
@@ -600,7 +605,7 @@ async function save() {
                     hide-details="auto"
                   />
                 </v-col>
-                <v-col cols="12" md="6">
+                <v-col v-if="!manualOnly" cols="12" md="6">
                   <v-textarea
                     v-model="form.authMsg"
                     label="Authorize message"
@@ -611,7 +616,7 @@ async function save() {
                     hide-details="auto"
                   />
                 </v-col>
-                <v-col cols="12" md="6">
+                <v-col v-if="!manualOnly" cols="12" md="6">
                   <v-textarea
                     v-model="form.doneMsg"
                     label="Done message"
@@ -622,7 +627,7 @@ async function save() {
                     hide-details="auto"
                   />
                 </v-col>
-                <v-col cols="12" md="6">
+                <v-col v-if="!manualOnly" cols="12" md="6">
                   <v-textarea
                     v-model="form.cancelMsg"
                     label="Cancelled message"
@@ -647,7 +652,14 @@ async function save() {
       :deleting="recordForm.deleting.value"
       :delete-message="`Delete payment provider &quot;${savedName}&quot;?`"
       @confirm-discard="recordForm.confirmDiscard"
-      @confirm-delete="recordForm.erase(() => salesApiService.deletePaymentProvider(id!))"
+      @confirm-delete="recordForm.erase(() => paymentApi.deletePaymentProvider(id!))"
     />
   </div>
 </template>
+
+<style scoped>
+.name :deep(input) {
+  font-size: 22px;
+  font-weight: 600;
+}
+</style>

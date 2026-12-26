@@ -20,6 +20,7 @@ export * from './licensing.js';
 export * from './analytics.js';
 export * from './commercial.js';
 export * from './payment-terms.js';
+export * from './currencies.js';
 export * from './collaboration.js';
 export * from './subscriptions.js';
 export * from './analytic.js';

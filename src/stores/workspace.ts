@@ -136,13 +136,18 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             : [],
         });
       }
+      const routedPath = getActiveTab().path;
       for (const current of tabs.value) if (!seen.has(current.id) && !restored.some((r) => r.path === current.path)) restored.push(current);
       if (!restored.some((t) => t.id === HOME_TAB.id)) restored.unshift({ ...HOME_TAB });
       tabs.value = restored;
-      // The current route decides the active tab when it is already open; otherwise the saved one
-      if (!restored.some((t) => t.id === activeTabId.value)) {
-        activeTabId.value = restored.some((t) => t.id === saved.activeId) ? String(saved.activeId) : HOME_TAB.id;
-      }
+      // The saved active tab knows which app showed this page. On a reload the restore usually runs before the first
+      // navigation ('/' then means "route not known yet"); when it runs after, the current route decides
+      const onRoute = routedPath === '/' ? [] : restored.filter((t) => t.path === routedPath);
+      const savedActive = restored.find((t) => t.id === saved.activeId);
+      const next =
+        onRoute.find((t) => t === savedActive) ?? onRoute.find((t) => t.id === activeTabId.value) ?? onRoute[0] ??
+        savedActive ?? restored.find((t) => t.id === activeTabId.value);
+      activeTabId.value = next?.id ?? HOME_TAB.id;
     } catch {
       persist();
     }
@@ -166,7 +171,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     options: OpenTabOptions = {},
   ): WorkspaceTab {
     const active = getActiveTab();
-    if (active.path === payload.path) {
+    // A page two apps share (Product Categories) keeps a tab per app: a menu never takes over the other app's tab
+    if (active.path === payload.path && (!options.root || active.appId === payload.moduleId)) {
       if (payload.title && (active.placeholderTitle || !options.root)) {
         active.title = payload.title;
         active.placeholderTitle = false;
@@ -175,26 +181,27 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
     if (!options.root && active.closable) return drill(active, payload.path, payload.title, payload.icon);
 
-    const id = payload.recordId
+    const base = payload.recordId
       ? `${payload.moduleId}:${payload.viewId}:${payload.recordId}`
       : `${payload.moduleId}:${payload.viewId}`;
 
     // An open record or view gets focus instead of a duplicate
-    const existing = tabs.value.find((t) => t.path === payload.path) ?? tabs.value.find((t) => t.id === id && t.trail.length === 0);
+    const mine = tabs.value.filter((t) => t.appId === payload.moduleId);
+    const existing = mine.find((t) => t.path === payload.path) ?? mine.find((t) => t.id === base && t.trail.length === 0);
     if (existing) {
       if (existing.placeholderTitle && payload.title) {
         existing.title = payload.title;
         existing.placeholderTitle = false;
-      }
-      if (payload.moduleId && existing.appId !== payload.moduleId) {
-        existing.appId = payload.moduleId;
-        existing.moduleId = payload.moduleId;
       }
       // A view tab follows its own query changes (e.g. a list switched to another view mode)
       if (existing.path !== payload.path && !existing.recordId) existing.path = payload.path;
       activeTabId.value = existing.id;
       return existing;
     }
+
+    // A tab that moved on to a record keeps its id, so the view it came from needs another one
+    let id = base;
+    for (let n = 2; tabs.value.some((t) => t.id === id); n++) id = `${base}#${n}`;
 
     const newTab: WorkspaceTab = {
       id,

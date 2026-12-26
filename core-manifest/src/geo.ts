@@ -108,3 +108,10 @@ export function getStatesForCountries(countryCodes: string[]): CountryStateOptio
   const set = new Set(countryCodes);
   return COUNTRY_STATES.filter((s) => set.has(s.countryCode));
 }
+
+/** Country groups for fiscal position detection (Odoo res.country.group, plus ASEAN). */
+export const COUNTRY_GROUPS = [
+  { code: 'ASEAN', name: 'ASEAN', countries: ['BN', 'KH', 'ID', 'LA', 'MY', 'MM', 'PH', 'SG', 'TH', 'VN'] },
+  { code: 'EU', name: 'European Union', countries: ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE'] },
+  { code: 'GCC', name: 'Gulf Cooperation Council (GCC)', countries: ['AE', 'BH', 'KW', 'OM', 'QA', 'SA'] },
+];

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import type { TaxCodeDto } from '@nusa-erp/core-manifest';
 import PageHeader from '@/components/common/PageHeader.vue';
 import DataTable, { type DataTableColumn } from '@/components/common/DataTable.vue';
@@ -23,7 +24,18 @@ const list = useRequest(() => taxesApi.list({ includeInactive: true }));
 onMounted(() => list.run());
 
 // Odoo 19 account.tax search: Sale, Purchase, Inactive
+// Opened from the "Taxes" button of a fiscal position: its taxes and those of no position, archived ones too
+const route = useRoute();
+const fiscalPositionId = ref<string | null>(null);
 const preset = ref('active');
+watch(
+  () => route.query.fiscalPosition,
+  (value) => {
+    fiscalPositionId.value = typeof value === 'string' ? value : null;
+    if (fiscalPositionId.value) preset.value = 'all';
+  },
+  { immediate: true },
+);
 const filterOptions: FilterOption[] = [
   { id: 'active', label: 'Active' },
   { id: 'sale', label: 'Sales' },
@@ -38,6 +50,7 @@ const search = ref('');
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
   return (list.data.value ?? []).filter((t) => {
+    if (fiscalPositionId.value && t.fiscalPositionIds.length && !t.fiscalPositionIds.includes(fiscalPositionId.value)) return false;
     if (preset.value === 'inactive' ? t.isActive : preset.value !== 'all' && !t.isActive) return false;
     if (preset.value === 'sale' && t.scope !== 'SALE') return false;
     if (preset.value === 'purchase' && t.scope !== 'PURCHASE') return false;
@@ -92,6 +105,8 @@ const emptyDescription = computed(() => (search.value || preset.value !== 'all' 
         <ViewSwitcher v-model="currentViewMode" :available-views="['list', 'grid']" />
       </template>
     </FilterToolbar>
+
+    <v-chip v-if="fiscalPositionId" closable class="mb-4" close-label="Show all taxes" @click:close="fiscalPositionId = null">Taxes of the fiscal position</v-chip>
 
     <v-alert v-if="list.error.value || toggleError" type="error" variant="tonal" density="compact" class="mb-4">{{ toggleError || list.error.value }}</v-alert>
 

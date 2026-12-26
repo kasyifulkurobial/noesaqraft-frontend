@@ -446,16 +446,24 @@ const actions = computed<RecordAction[]>(() => {
             <dd>{{ formatIdr(inv.untaxedTotal) }}</dd>
           </div>
           <div v-if="Number(inv.taxTotal)">
-            <dt>VAT (PPN)</dt>
+            <dt>VAT (PPN){{ inv.cashRoundingStrategy === 'biggest_tax' && Number(inv.cashRoundingAmount) ? ', incl. cash rounding' : '' }}</dt>
             <dd>{{ formatIdr(inv.taxTotal) }}</dd>
           </div>
           <div v-if="Number(inv.withholdingTaxTotal)">
             <dt>Withholding Tax (PPh)</dt>
             <dd>− {{ formatIdr(inv.withholdingTaxTotal) }}</dd>
           </div>
+          <div v-if="inv.cashRoundingStrategy === 'add_invoice_line' && Number(inv.cashRoundingAmount)">
+            <dt>Cash rounding ({{ inv.cashRoundingName }})</dt>
+            <dd>{{ formatIdr(inv.cashRoundingAmount) }}</dd>
+          </div>
           <div class="grand">
             <dt>Total</dt>
             <dd>{{ formatIdr(inv.totalAmount) }}</dd>
+          </div>
+          <div v-if="inv.earlyDiscount" class="early">
+            <dt>Early payment discount, until {{ formatDate(inv.earlyDiscount.date) }}</dt>
+            <dd>{{ formatIdr(inv.earlyDiscount.due) }}</dd>
           </div>
           <template v-if="inv.status === 'POSTED'">
             <div>

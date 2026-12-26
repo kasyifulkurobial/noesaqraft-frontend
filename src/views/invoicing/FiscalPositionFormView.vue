@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { COUNTRIES, type TaxCodeDto } from '@nusa-erp/core-manifest';
+import { COUNTRIES, COUNTRY_GROUPS, getStatesForCountries, type FiscalPositionDto, type TaxCodeDto } from '@nusa-erp/core-manifest';
 import RecordHeader, { type RecordAction } from '@/components/common/RecordHeader.vue';
+import type { SmartButtonItem } from '@/components/common/RecordSmartButtons.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
 import RecordFormBody from '@/components/common/RecordFormBody.vue';
@@ -10,6 +11,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useLeaveGuard } from '@/composables/useLeaveGuard';
 import { useTabBack } from '@/composables/useTabNavigation';
+import { useRouteTab } from '@/composables/useRouteTab';
 import { taxesApi } from '@/features/taxes/taxes.service';
 
 const route = useRoute();
@@ -17,17 +19,24 @@ const router = useRouter();
 const workspace = useWorkspaceStore();
 const auth = useAuthStore();
 const tabBack = useTabBack();
+const openRoute = useRouteTab();
 
 const id = computed(() => route.params.id as string | undefined);
 const isEdit = computed(() => Boolean(id.value));
 const canManage = computed(() => auth.hasPermission('invoicing.manage'));
 
-const name = ref('');
-const sequence = ref<number | null>(10);
-const autoApply = ref(false);
-const vatRequired = ref(false);
-const countryCode = ref<string | null>(null);
-const note = ref('');
+const form = ref({
+  name: '',
+  autoApply: false,
+  vatRequired: false,
+  foreignVat: '',
+  countryGroup: null as string | null,
+  countryCode: null as string | null,
+  stateCodes: [] as string[],
+  zipFrom: '',
+  zipTo: '',
+  note: '',
+});
 const isActive = ref(true);
 const taxes = ref<TaxCodeDto[]>([]);
 
@@ -39,15 +48,54 @@ const nameError = ref('');
 const isDirty = ref(false);
 const discardOpen = ref(false);
 const leaveGuard = useLeaveGuard(isDirty, discardOpen);
-watch([name, sequence, autoApply, vatRequired, countryCode, note, isActive], () => (isDirty.value = true));
+watch(form, () => (isDirty.value = true), { deep: true });
 
 const countryItems = COUNTRIES.map((c) => ({ value: c.code, title: c.name }));
+const groupItems = COUNTRY_GROUPS.map((g) => ({ value: g.code, title: g.name }));
+const states = computed(() => (form.value.countryCode ? getStatesForCountries([form.value.countryCode]) : []));
+const stateItems = computed(() => states.value.map((s) => ({ value: s.code, title: s.name })));
+/** Odoo visibility: the detection criteria show only when the position is detected automatically */
+const showStates = computed(() => (form.value.autoApply || Boolean(form.value.foreignVat)) && states.value.length > 0);
+const showZip = computed(() => form.value.autoApply && Boolean(form.value.countryCode));
+
+function pickCountry(code: string | null) {
+  Object.assign(form.value, { countryCode: code, stateCodes: [], zipFrom: '', zipTo: '' });
+}
+function pickGroup(code: string | null) {
+  form.value.countryGroup = code;
+  if (code) Object.assign(form.value, { stateCodes: [], zipFrom: '', zipTo: '' });
+}
+
+/** Odoo "Taxes" button: the taxes of this position and those that belong to no position */
+const relatedTaxes = computed(() => taxes.value.filter((t) => !t.fiscalPositionIds.length || t.fiscalPositionIds.includes(id.value ?? '')));
+const smartButtons = computed<SmartButtonItem[]>(() =>
+  isEdit.value && !editing.value && relatedTaxes.value.length
+    ? [{ id: 'taxes', icon: 'mdi-percent-outline', label: 'Taxes', count: relatedTaxes.value.length, onClick: () => void openRoute(`/invoicing/taxes?fiscalPosition=${id.value}`, `${form.value.name} taxes`) }]
+    : [],
+);
 /** The taxes this position maps, set on each tax form. */
 const mapping = computed(() =>
   taxes.value
     .filter((t) => t.fiscalPositionIds.includes(id.value ?? ''))
     .map((t) => ({ id: t.id, tax: `${t.code} · ${t.name}`, replaces: taxes.value.filter((o) => t.originalTaxIds.includes(o.id)).map((o) => o.code).join(', ') || '—' })),
 );
+
+function apply(found: FiscalPositionDto) {
+  form.value = {
+    name: found.name,
+    autoApply: found.autoApply,
+    vatRequired: found.vatRequired,
+    foreignVat: found.foreignVat ?? '',
+    countryGroup: found.countryGroup,
+    countryCode: found.countryCode,
+    stateCodes: [...found.stateCodes],
+    zipFrom: found.zipFrom ?? '',
+    zipTo: found.zipTo ?? '',
+    note: found.note ?? '',
+  };
+  isActive.value = found.isActive;
+  workspace.updateTabTitle(`invoicing:fiscal-position:${found.id}`, found.name);
+}
 
 async function load() {
   loading.value = true;
@@ -56,14 +104,7 @@ async function load() {
     const found = positions.find((p) => p.id === id.value);
     if (!found) throw new Error('Fiscal position not found');
     taxes.value = codes;
-    name.value = found.name;
-    sequence.value = found.sequence;
-    autoApply.value = found.autoApply;
-    vatRequired.value = found.vatRequired;
-    countryCode.value = found.countryCode;
-    note.value = found.note ?? '';
-    isActive.value = found.isActive;
-    workspace.updateTabTitle(`invoicing:fiscal-position:${found.id}`, found.name);
+    apply(found);
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'The fiscal position could not be loaded';
   } finally {
@@ -94,19 +135,13 @@ function endEdit() {
 
 async function save() {
   error.value = null;
-  nameError.value = name.value.trim().length < 2 ? 'Name is required' : '';
+  const f = form.value;
+  nameError.value = f.name.trim().length < 2 ? 'Name is required' : '';
   if (nameError.value) return;
   saving.value = true;
   try {
-    const payload = {
-      name: name.value.trim(),
-      sequence: sequence.value ?? 10,
-      autoApply: autoApply.value,
-      vatRequired: vatRequired.value,
-      countryCode: countryCode.value,
-      note: note.value,
-      isActive: isActive.value,
-    };
+    // Empty text and '' selections clear the value
+    const payload = { ...f, name: f.name.trim(), countryCode: f.countryCode ?? '', countryGroup: f.countryGroup ?? '' };
     if (isEdit.value) {
       await taxesApi.updateFiscalPosition(id.value!, payload);
       await endEdit();
@@ -117,6 +152,19 @@ async function save() {
     }
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'The fiscal position could not be saved';
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function setActive(active: boolean) {
+  saving.value = true;
+  error.value = null;
+  try {
+    await taxesApi.updateFiscalPosition(id.value!, { name: form.value.name, isActive: active });
+    await load();
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'The fiscal position could not be changed';
   } finally {
     saving.value = false;
   }
@@ -141,14 +189,29 @@ const headerActions = computed<RecordAction[]>(() => {
   }
   const back = { id: 'back', label: 'Back', icon: 'mdi-arrow-left', onClick: () => void tabBack(backToList) };
   if (!canManage.value) return [back];
-  return [{ id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', primary: true, disabled: loading.value, onClick: () => (editing.value = true) }, back];
+  return [
+    { id: 'edit', label: 'Edit', icon: 'mdi-pencil-outline', primary: true, disabled: loading.value, onClick: () => (editing.value = true) },
+    back,
+    {
+      id: 'archive',
+      label: isActive.value ? 'Archive' : 'Unarchive',
+      icon: isActive.value ? 'mdi-archive-outline' : 'mdi-archive-arrow-up-outline',
+      secondary: true,
+      loading: saving.value,
+      disabled: loading.value,
+      onClick: () => void setActive(!isActive.value),
+    },
+  ];
 });
+const archived = { label: 'Archived', color: 'var(--erp-status-error)', bg: 'var(--erp-status-error-bg)' };
 </script>
 
 <template>
   <div class="wp-page pa-4 pa-md-6">
     <RecordHeader
-      :title="isEdit ? name || 'Fiscal position' : 'New fiscal position'"
+      :title="isEdit ? form.name || 'Fiscal position' : 'New fiscal position'"
+      :status="isActive ? null : archived"
+      :smart-buttons="smartButtons"
       :actions="headerActions"
     />
 
@@ -156,22 +219,52 @@ const headerActions = computed<RecordAction[]>(() => {
     <RecordFormBody v-else class="wp-card" :readonly="!editing" @submit="save">
       <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4">{{ error }}</v-alert>
 
-      <v-text-field v-model="name" label="Fiscal position *" variant="outlined" maxlength="100" :error-messages="nameError" />
-
-      <div class="wp-form-grid">
+      <div class="wp-form-grid fp-grid" :class="{ reading: !editing }">
         <div>
-          <v-switch v-model="autoApply" color="success" inset label="Detect automatically" hide-details />
-          <v-switch v-model="vatRequired" color="success" inset label="NPWP required" hide-details />
-          <v-switch v-if="isEdit" v-model="isActive" color="success" inset label="Active" hide-details />
+          <v-text-field v-model="form.name" label="Fiscal position *" variant="outlined" maxlength="100" :error-messages="nameError" />
+          <v-text-field :model-value="auth.activeCompany?.name" label="Company" variant="outlined" readonly />
+          <div class="check-row">
+            <v-checkbox :model-value="false" label="Use AvaTax API (not connected yet)" density="compact" disabled hide-details />
+          </div>
         </div>
         <div>
-          <v-select v-model="countryCode" :items="countryItems" label="Country" placeholder="Any country" persistent-placeholder density="comfortable" variant="outlined" clearable />
-          <v-text-field v-model.number="sequence" type="number" min="0" label="Priority" hint="The lowest number is checked first" persistent-hint density="comfortable" variant="outlined" />
+          <div class="check-row">
+            <v-checkbox v-model="form.autoApply" color="primary" label="Detect automatically" density="compact" hide-details />
+            <v-checkbox v-if="form.autoApply" v-model="form.vatRequired" color="primary" label="VAT (NPWP) required" density="compact" hide-details />
+          </div>
+          <v-text-field v-model="form.foreignVat" :class="{ 'mb-6': editing }" label="Foreign tax ID" maxlength="50" variant="outlined" density="comfortable" :hint="editing ? 'Your company\'s tax ID in the region of this position, printed on invoices' : ''" persistent-hint />
+          <v-select
+            v-if="form.autoApply"
+            :model-value="form.countryGroup"
+            :items="groupItems"
+            label="Country group"
+            variant="outlined"
+            density="comfortable"
+            clearable
+            @update:model-value="pickGroup"
+          />
+          <v-select
+            :model-value="form.countryCode"
+            :items="countryItems"
+            label="Country"
+            placeholder="Any country"
+            persistent-placeholder
+            variant="outlined"
+            density="comfortable"
+            clearable
+            @update:model-value="pickCountry"
+          />
+          <v-select v-if="showStates" v-model="form.stateCodes" :items="stateItems" label="Federal states" placeholder="Any state" persistent-placeholder multiple chips variant="outlined" density="comfortable" />
+          <fieldset v-if="showZip" class="zip-range">
+            <legend class="wp-muted mb-2">Zip range</legend>
+            <v-text-field v-model="form.zipFrom" label="From" maxlength="20" variant="outlined" density="comfortable" />
+            <v-text-field v-model="form.zipTo" label="To" maxlength="20" variant="outlined" density="comfortable" />
+          </fieldset>
         </div>
       </div>
-      <v-textarea v-model="note" label="Legal note" variant="outlined" rows="2" maxlength="500" class="mt-4" />
+      <v-textarea v-model="form.note" label="Legal notes" :hint="editing ? 'Printed on the invoices of customers in this position' : ''" persistent-hint variant="outlined" rows="2" maxlength="500" class="mt-4" />
 
-      <section v-if="isEdit" aria-label="Tax mapping">
+      <section v-if="isEdit" class="mt-4" aria-label="Tax mapping">
         <h2 class="wp-doc-section-title">Tax mapping</h2>
         <p v-if="!mapping.length" class="wp-hint">No tax belongs to this position. Partners in it get no tax, except taxes already linked to another position. Link taxes on the tax form.</p>
         <v-table v-else density="compact">
@@ -195,3 +288,47 @@ const headerActions = computed<RecordAction[]>(() => {
     />
   </div>
 </template>
+
+<style scoped>
+/* Every row is one field (48px) plus its message line, so both columns stay row for row and a hint never touches
+   the label of the field below */
+.fp-grid :deep(.v-input__details) {
+  min-height: 28px;
+  align-items: flex-start;
+}
+
+.check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 24px;
+  min-height: 48px;
+  margin: 0 0 28px -8px;
+}
+
+/* Read mode indents field text; checkboxes and the zip legend follow it */
+.reading .check-row {
+  margin-left: 6px;
+}
+
+.reading .zip-range legend {
+  padding-left: 16px;
+}
+
+.check-row > * {
+  flex: 0 0 auto;
+}
+
+.zip-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.zip-range legend {
+  grid-column: 1 / -1;
+}
+</style>

@@ -3,7 +3,11 @@
  * Shared contracts and calculation logic for customer/vendor payment terms.
  */
 
+import type { EarlyDiscountComputation } from './tax-calc';
+
 export type PaymentTermValueType = 'PERCENT' | 'FIXED' | 'BALANCE';
+/** Odoo account.payment.term.line delay_type */
+export type PaymentTermDelayType = 'days_after' | 'days_after_end_of_month' | 'days_after_end_of_next_month' | 'days_end_of_month_on_the';
 
 export interface PaymentTermLineDto {
   id: string;
@@ -12,6 +16,9 @@ export interface PaymentTermLineDto {
   value: string; // Decimal string e.g. "50.00"
   days: number;
   endOfMonth: boolean;
+  delayType: PaymentTermDelayType;
+  /** Day of the next month, for "Days end of month on the"; 0 = end of the month reached */
+  daysNextMonth: number;
   sequence: number;
 }
 
@@ -22,6 +29,12 @@ export interface PaymentTermDto {
   note: string | null;
   sequence: number;
   isActive: boolean;
+  earlyDiscount: boolean;
+  discountPercent: string;
+  discountDays: number;
+  discountComputation: EarlyDiscountComputation;
+  /** Show installment dates on the invoice */
+  displayOnInvoice: boolean;
   lines: PaymentTermLineDto[];
   createdAt: string;
   updatedAt: string;
@@ -32,6 +45,8 @@ export interface CreatePaymentTermLineDto {
   value: number | string;
   days: number;
   endOfMonth?: boolean;
+  delayType?: PaymentTermDelayType;
+  daysNextMonth?: number;
   sequence?: number;
 }
 
@@ -40,6 +55,11 @@ export interface CreatePaymentTermDto {
   note?: string | null;
   sequence?: number;
   isActive?: boolean;
+  earlyDiscount?: boolean;
+  discountPercent?: number;
+  discountDays?: number;
+  discountComputation?: EarlyDiscountComputation;
+  displayOnInvoice?: boolean;
   lines: CreatePaymentTermLineDto[];
 }
 
@@ -53,11 +73,41 @@ export interface PaymentScheduleItem {
   lineValueType: PaymentTermValueType;
 }
 
+type DueLine = { days: number; endOfMonth?: boolean; delayType?: PaymentTermDelayType | null; daysNextMonth?: number | null };
+
+/** A line saved before delay types existed: "end of month" meant add the days, then go to the end of that month. */
+export function delayOfLine(line: DueLine): { delayType: PaymentTermDelayType; daysNextMonth: number } {
+  if (line.delayType) return { delayType: line.delayType, daysNextMonth: line.daysNextMonth ?? 0 };
+  return { delayType: line.endOfMonth ? 'days_end_of_month_on_the' : 'days_after', daysNextMonth: 0 };
+}
+
+/** Odoo account.payment.term.line `_get_due_date`, on calendar dates (UTC, so no time zone moves the day). */
+export function paymentTermDueDate(line: DueLine, invoiceDate: Date | string): string {
+  const parsed = new Date(invoiceDate);
+  const from = isNaN(parsed.getTime()) ? new Date() : parsed;
+  const year = from.getUTCFullYear();
+  const month = from.getUTCMonth();
+  const day = from.getUTCDate();
+  const days = line.days || 0;
+  const { delayType, daysNextMonth } = delayOfLine(line);
+  const date = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d));
+  const endOfMonth = (y: number, m: number) => date(y, m + 1, 0);
+  let due: Date;
+  if (delayType === 'days_after_end_of_month') due = date(year, month + 1, days);
+  else if (delayType === 'days_after_end_of_next_month') due = date(year, month + 2, days);
+  else if (delayType === 'days_end_of_month_on_the') {
+    const base = date(year, month, day + days);
+    const [y, m] = [base.getUTCFullYear(), base.getUTCMonth()];
+    due = daysNextMonth ? date(y, m + 1, Math.min(daysNextMonth, endOfMonth(y, m + 1).getUTCDate())) : endOfMonth(y, m);
+  } else due = date(year, month, day + days);
+  return due.toISOString().slice(0, 10);
+}
+
 /**
  * Computes an array of payment due dates and amounts based on payment term lines.
  */
 export function computePaymentSchedule(
-  term: { lines: Array<{ valueType: PaymentTermValueType; value: number | string; days: number; endOfMonth: boolean; sequence: number }> },
+  term: { lines: Array<DueLine & { valueType: PaymentTermValueType; value: number | string; sequence: number }> },
   totalAmount: number,
   invoiceDate: Date | string,
 ): PaymentScheduleItem[] {
@@ -83,17 +133,7 @@ export function computePaymentSchedule(
     const line = sortedLines[i]!;
     const lineVal = typeof line.value === 'string' ? parseFloat(line.value) : line.value;
 
-    // Calculate due date
-    const d = new Date(invoiceDate);
-    if (isNaN(d.getTime())) {
-      d.setTime(Date.now());
-    }
-    d.setDate(d.getDate() + (line.days || 0));
-    if (line.endOfMonth) {
-      // Go to last day of the resulting month
-      d.setFullYear(d.getFullYear(), d.getMonth() + 1, 0);
-    }
-    const dueDateStr = d.toISOString().split('T')[0]!;
+    const dueDateStr = paymentTermDueDate(line, invoiceDate);
 
     let amount = 0;
     let percentage = 0;

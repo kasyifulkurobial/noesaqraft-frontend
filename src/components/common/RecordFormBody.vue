@@ -9,6 +9,8 @@ const emit = defineEmits<{ submit: [] }>();
 function onFocusIn(event: FocusEvent) {
   if (!props.readonly) return;
   const target = event.target as HTMLElement | null;
+  // [data-live]: a try-it-out control that is not part of the record (e.g. a preview's example) stays usable
+  if (target?.closest('[data-live]')) return;
   if (target && target.closest('.v-input, .v-selection-control')) {
     target.blur();
   }
@@ -106,5 +108,11 @@ function onFocusIn(event: FocusEvent) {
 .record-form-body.is-readonly .v-field__input input,
 .record-form-body.is-readonly .v-field__input textarea {
   cursor: default;
+}
+.record-form-body.is-readonly [data-live] .v-input {
+  pointer-events: auto;
+}
+.record-form-body.is-readonly [data-live] .v-field__input input {
+  cursor: text;
 }
 </style>

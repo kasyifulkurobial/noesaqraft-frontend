@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import type { PaymentProviderDto } from '@nusa-erp/core-manifest';
-import { salesApiService } from '@/features/sales/api/sales.service';
+import type { PaymentProviderDto, PaymentProviderState } from '@nusa-erp/core-manifest';
+import { paymentApi } from '@/features/payment/payment.service';
+import { STATE_TONES, initialsOf, isGateway, useProviderListPath } from '@/features/payment/provider.meta';
+import { COUNTRIES } from '@/lib/geo';
+import ViewSwitcher, { type ViewMode } from '@/components/common/ViewSwitcher.vue';
+import PaginationControl from '@/components/fragments/PaginationControl.vue';
+import ToneChip from '@/components/common/ToneChip.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useRequest } from '@/composables/useRequest';
 import { useClientPage } from '@/composables/useClientPage';
@@ -12,13 +18,14 @@ import DataTable, { type DataTableColumn } from '@/components/common/DataTable.v
 import BulkSelectionBar from '@/components/common/BulkSelectionBar.vue';
 import SearchField from '@/components/fragments/SearchField.vue';
 import FilterToolbar, { type FilterOption } from '@/components/fragments/FilterToolbar.vue';
-import ErpStatusChip from '@/components/erp/ErpStatusChip.vue';
 
 const auth = useAuthStore();
 const openRoute = useRouteTab();
-const canManage = computed(() => auth.hasPermission('sales.manage'));
+const canManage = computed(() => auth.hasPermission('sales.manage') || auth.hasPermission('invoicing.manage'));
+const listPath = useProviderListPath();
+const currentViewMode = ref<ViewMode>('grid');
 
-const list = useRequest(() => salesApiService.getPaymentProviders());
+const list = useRequest(() => paymentApi.getPaymentProviders());
 onMounted(() => list.run());
 
 const preset = ref('all');
@@ -48,17 +55,33 @@ const { page, limit, rows, total } = useClientPage(filtered);
 const selectedRows = computed(() => (list.data.value ?? []).filter((p) => selected.value.includes(p.id)));
 
 const columns: DataTableColumn[] = [
-  { key: 'name', label: 'Provider' },
-  { key: 'code', label: 'Code', width: '130px' },
-  { key: 'state', label: 'State', width: '130px' },
-  { key: 'isPublished', label: 'Published', width: '110px' },
-  { key: 'paymentMethods', label: 'Payment methods', width: '260px' },
-  { key: 'companyName', label: 'Company', width: '200px' },
-  { key: 'sequence', label: 'Sequence', width: '100px' },
+  { key: 'name', label: 'Name' },
+  { key: 'state', label: 'State', width: '160px' },
+  { key: 'countryCodes', label: 'Countries', width: '260px' },
+  { key: 'companyName', label: 'Company', width: '260px' },
 ];
 
-const openProvider = (provider: PaymentProviderDto) =>
-  openRoute(`/sales/payment-providers/${provider.id}`, provider.name);
+const providerPath = (p: PaymentProviderDto) => `${listPath.value}/${p.id}`;
+const openProvider = (p: PaymentProviderDto) => openRoute(providerPath(p), p.name);
+const countriesOf = (p: PaymentProviderDto) => p.countryCodes.map((code) => COUNTRIES.find((c) => c.code === code)?.name ?? code).join(', ');
+
+const switching = ref<string | null>(null);
+const switchError = ref<string | null>(null);
+/** Odoo's Activate button, for the providers that work without a gateway */
+async function toggle(p: PaymentProviderDto) {
+  switching.value = p.id;
+  switchError.value = null;
+  try {
+    await paymentApi.updatePaymentProvider(p.id, { state: p.state === 'DISABLED' ? 'ENABLED' : 'DISABLED' });
+    const shown = page.value;
+    await list.run();
+    page.value = shown;
+  } catch (err) {
+    switchError.value = err instanceof Error ? err.message : 'The provider could not be changed';
+  } finally {
+    switching.value = null;
+  }
+}
 
 function exportSelected() {
   exportRowsToCsv(
@@ -80,7 +103,7 @@ async function bulkDuplicate() {
     'Duplicated',
     (p) => p.name,
     (p) =>
-      salesApiService.createPaymentProvider({
+      paymentApi.createPaymentProvider({
         name: `${p.name} (Copy)`,
         code: p.code,
         state: 'DISABLED',
@@ -99,6 +122,7 @@ async function bulkDuplicate() {
         authMsg: p.authMsg,
         doneMsg: p.doneMsg,
         cancelMsg: p.cancelMsg,
+        communication: p.communication,
         paymentMethodIds: p.paymentMethodIds,
       }),
   );
@@ -111,7 +135,7 @@ async function bulkDisable() {
     selectedRows.value,
     'Disabled',
     (p) => p.name,
-    (p) => salesApiService.updatePaymentProvider(p.id, { state: 'DISABLED' }),
+    (p) => paymentApi.updatePaymentProvider(p.id, { state: 'DISABLED' }),
   );
   selected.value = [];
   await list.run();
@@ -122,7 +146,7 @@ async function bulkEnable() {
     selectedRows.value,
     'Enabled',
     (p) => p.name,
-    (p) => salesApiService.updatePaymentProvider(p.id, { state: 'ENABLED' }),
+    (p) => paymentApi.updatePaymentProvider(p.id, { state: 'ENABLED' }),
   );
   selected.value = [];
   await list.run();
@@ -133,7 +157,7 @@ async function bulkDelete() {
     selectedRows.value,
     'Deleted',
     (p) => p.name,
-    (p) => salesApiService.deletePaymentProvider(p.id),
+    (p) => paymentApi.deletePaymentProvider(p.id),
   );
   bulk.deleteDialogOpen.value = false;
   selected.value = [];
@@ -143,97 +167,148 @@ async function bulkDelete() {
 
 <template>
   <div class="wp-page wp-list-page pa-4 pa-md-6">
-    <PageHeader
-      title="Payment Providers"
-      subtitle="Online payment gateways, manual bank transfer instructions and portal checkout availability."
-    >
+    <PageHeader title="Payment Providers" subtitle="Manual payment instructions and online payment gateways. Online gateways can be set up but are not connected yet.">
       <template #actions>
-        <v-btn
-          v-if="canManage"
-          color="primary"
-          variant="flat"
-          class="text-none"
-          prepend-icon="mdi-plus"
-          @click="openRoute('/sales/payment-providers/new')"
-        >
-          New payment provider
-        </v-btn>
+        <v-btn v-if="canManage" color="primary" variant="flat" class="text-none" prepend-icon="mdi-plus" @click="openRoute(`${listPath}/new`)">New payment provider</v-btn>
       </template>
     </PageHeader>
 
     <FilterToolbar v-model="preset" :options="filterOptions" class="mb-4">
       <template #append>
         <SearchField v-model="search" placeholder="Search provider name or code…" :loading="list.loading.value" />
+        <ViewSwitcher v-model="currentViewMode" :available-views="['grid', 'list']" />
       </template>
     </FilterToolbar>
 
-    <v-alert v-if="list.error.value" type="error" variant="tonal" density="compact" class="mb-4">
-      {{ list.error.value }}
-    </v-alert>
+    <v-alert v-if="list.error.value || switchError" type="error" variant="tonal" density="compact" class="mb-4">{{ list.error.value || switchError }}</v-alert>
 
-    <BulkSelectionBar
-      v-model:delete-open="bulk.deleteDialogOpen.value"
-      :selected-count="selected.length"
-      :busy="bulk.busy.value"
-      :result="bulk.result.value"
-      :can-duplicate="canManage"
-      :can-archive="canManage && selectedRows.some((p) => p.state !== 'DISABLED')"
-      :can-unarchive="canManage && selectedRows.some((p) => p.state === 'DISABLED')"
-      :can-delete="canManage"
-      @export="exportSelected"
-      @duplicate="bulkDuplicate"
-      @archive="bulkDisable"
-      @unarchive="bulkEnable"
-      @delete="bulkDelete"
-      @clear="selected = []"
-      @dismiss-result="bulk.dismiss"
-    />
+    <template v-if="currentViewMode === 'list'">
+      <BulkSelectionBar
+        v-model:delete-open="bulk.deleteDialogOpen.value"
+        :selected-count="selected.length"
+        :busy="bulk.busy.value"
+        :result="bulk.result.value"
+        :can-duplicate="canManage"
+        :can-archive="canManage && selectedRows.some((p) => p.state !== 'DISABLED')"
+        :can-unarchive="canManage && selectedRows.some((p) => p.state === 'DISABLED')"
+        :can-delete="canManage"
+        @export="exportSelected"
+        @duplicate="bulkDuplicate"
+        @archive="bulkDisable"
+        @unarchive="bulkEnable"
+        @delete="bulkDelete"
+        @clear="selected = []"
+        @dismiss-result="bulk.dismiss"
+      />
 
-    <DataTable
-      v-model:page="page"
-      v-model:limit="limit"
-      v-model:selected="selected"
-      selectable
-      :columns="columns"
-      :rows="rows"
-      :loading="list.loading.value"
-      :total="total"
-      empty-icon="mdi-credit-card-settings-outline"
-      empty-title="No payment providers"
-      :empty-description="search || preset !== 'all' ? 'No payment provider matches the filter or search.' : 'Configure an online payment gateway or manual bank transfer provider.'"
-      @row-click="openProvider"
-    >
-      <template #cell:name="{ item }">
-        <a :href="`/sales/payment-providers/${item.id}`" class="link" @click.prevent.stop="openProvider(item)">{{ item.name }}</a>
-      </template>
-      <template #cell:code="{ item }">
-        <code class="text-caption">{{ item.code }}</code>
-      </template>
-      <template #cell:state="{ item }">
-        <ErpStatusChip
-          :status="item.state === 'ENABLED' ? 'ACTIVE' : item.state === 'TEST' ? 'WAITING' : 'INACTIVE'"
-          :label="item.state === 'ENABLED' ? 'Enabled' : item.state === 'TEST' ? 'Test Mode' : 'Disabled'"
-        />
-      </template>
-      <template #cell:isPublished="{ item }">
-        <span :class="item.isPublished ? 'text-primary font-weight-medium' : 'text-medium-emphasis'">
-          {{ item.isPublished ? 'Published' : 'Unpublished' }}
-        </span>
-      </template>
-      <template #cell:paymentMethods="{ item }">
-        <div v-if="item.paymentMethods?.length" class="d-flex flex-wrap ga-1">
-          <v-chip v-for="m in item.paymentMethods.slice(0, 3)" :key="m.id" size="x-small" variant="tonal">
-            {{ m.name }}
-          </v-chip>
-          <span v-if="item.paymentMethods.length > 3" class="text-caption text-medium-emphasis align-self-center">
-            +{{ item.paymentMethods.length - 3 }}
-          </span>
-        </div>
-        <span v-else class="text-medium-emphasis">—</span>
-      </template>
-      <template #cell:companyName="{ item }">
-        {{ item.companyName || 'All companies' }}
-      </template>
-    </DataTable>
+      <DataTable
+        v-model:page="page"
+        v-model:limit="limit"
+        v-model:selected="selected"
+        selectable
+        :columns="columns"
+        :rows="rows"
+        :loading="list.loading.value"
+        :total="total"
+        empty-icon="mdi-credit-card-settings-outline"
+        empty-title="No payment providers"
+        empty-description="Nothing matches the filter or search."
+        @row-click="openProvider"
+      >
+        <template #cell:name="{ item }"><a :href="providerPath(item)" class="link" @click.prevent.stop="openProvider(item)">{{ item.name }}</a></template>
+        <template #cell:state="{ item }"><ToneChip :tone="STATE_TONES[item.state as PaymentProviderState]" /></template>
+        <template #cell:countryCodes="{ item }">{{ countriesOf(item) }}</template>
+        <template #cell:companyName="{ item }">{{ item.companyName || 'All companies' }}</template>
+      </DataTable>
+    </template>
+
+    <template v-else>
+      <EmptyState v-if="!list.loading.value && !total" icon="mdi-credit-card-settings-outline" title="No payment providers" description="Nothing matches the filter or search." />
+      <div class="providers">
+        <article v-for="p in rows" :key="p.id" class="provider">
+          <span class="logo" aria-hidden="true">{{ initialsOf(p) }}</span>
+          <div class="body">
+            <a :href="providerPath(p)" class="name link" :title="p.name" @click.prevent="openProvider(p)">{{ p.name }}</a>
+            <span class="wp-muted company">{{ p.companyName || 'All companies' }}</span>
+            <div class="chips">
+              <ToneChip :tone="STATE_TONES[p.state]" />
+              <span v-if="isGateway(p.code)" class="wp-muted text-caption">Not connected</span>
+            </div>
+            <div v-if="canManage" class="action">
+              <v-btn v-if="isGateway(p.code)" variant="tonal" size="small" class="text-none" :aria-label="`Set up ${p.name}`" @click="openProvider(p)">Set up</v-btn>
+              <v-btn
+                v-else
+                :variant="p.state === 'DISABLED' ? 'flat' : 'tonal'"
+                :color="p.state === 'DISABLED' ? 'primary' : undefined"
+                size="small"
+                class="text-none"
+                :loading="switching === p.id"
+                :aria-label="`${p.state === 'DISABLED' ? 'Activate' : 'Disable'} ${p.name}`"
+                @click="toggle(p)"
+              >
+                {{ p.state === 'DISABLED' ? 'Activate' : 'Disable' }}
+              </v-btn>
+            </div>
+          </div>
+        </article>
+      </div>
+      <PaginationControl v-if="total" class="mt-4" :total="total" :page="page" :limit="limit" @update:page="page = $event" @update:limit="limit = $event" />
+    </template>
   </div>
 </template>
+
+<style scoped>
+.providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+.provider {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  background: var(--erp-surface);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius-md);
+}
+.logo {
+  flex: 0 0 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--erp-link);
+  background: var(--erp-surface-raised);
+  border-radius: var(--erp-radius-md);
+}
+.body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.name,
+.company {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.name {
+  font-weight: 600;
+}
+.company {
+  font-size: 12px;
+}
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.action {
+  margin-top: auto;
+  display: flex;
+  justify-content: flex-end;
+}
+</style>

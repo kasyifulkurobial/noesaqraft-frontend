@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import {
+  cashRoundingDifference,
   computeTaxedLine,
   sumLineAmounts,
+  type CashRoundingDto,
   type InvoiceLineKind,
   type LineAmounts,
   type TaxCodeDto,
@@ -54,6 +56,10 @@ const props = defineProps<{
   withholdingTaxCodes?: WithholdingTaxCodeDto[];
   /** Analytic accounts for the Analytic column (hidden when empty) */
   analyticAccounts?: AnalyticAccountDto[];
+  /** Cash rounding method of the document, to preview the difference */
+  cashRounding?: CashRoundingDto | null;
+  /** Payment term discount "Always (upon invoice)": the PPN is computed after it */
+  taxDiscountPercent?: number;
 }>();
 
 const emit = defineEmits<{
@@ -100,9 +106,17 @@ function amountsOf(l: EditableInvoiceLine): LineAmounts {
     discountPercent: l.discountPercent ?? 0,
     tax: code ?? null,
     withholdingTax: wht ?? null,
+    cashDiscountPercent: l.lineKind === 'PRODUCT' ? props.taxDiscountPercent ?? 0 : 0,
   });
 }
 const totals = computed(() => sumLineAmounts(props.modelValue.map(amountsOf)));
+const roundingDifference = computed(() => {
+  const r = props.cashRounding;
+  if (!r || (r.strategy === 'biggest_tax' && !Number(totals.value.taxTotal))) return 0;
+  return Number(cashRoundingDifference(totals.value.totalAmount, r.rounding, r.method));
+});
+const taxRounding = computed(() => (props.cashRounding?.strategy === 'biggest_tax' ? roundingDifference.value : 0));
+const lineRounding = computed(() => roundingDifference.value - taxRounding.value);
 
 /** Codes offered on a line: active ones, plus the line's own code if it was archived since. */
 function taxItemsFor(l: EditableInvoiceLine) {
@@ -314,7 +328,7 @@ function onProduct(key: number, productId: string | null) {
           </tr>
           <tr v-if="Number(totals.taxTotal)">
             <td :colspan="totalLabelColspan" class="total-label">VAT (PPN)</td>
-            <td class="num">{{ formatIdr(totals.taxTotal) }}</td>
+            <td class="num">{{ formatIdr(Number(totals.taxTotal) + taxRounding) }}</td>
             <td v-if="!linked" />
           </tr>
           <tr v-if="Number(totals.withholdingTaxTotal)">
@@ -322,9 +336,14 @@ function onProduct(key: number, productId: string | null) {
             <td class="num">− {{ formatIdr(totals.withholdingTaxTotal) }}</td>
             <td v-if="!linked" />
           </tr>
+          <tr v-if="lineRounding">
+            <td :colspan="totalLabelColspan" class="total-label">Cash rounding</td>
+            <td class="num">{{ formatIdr(lineRounding) }}</td>
+            <td v-if="!linked" />
+          </tr>
           <tr>
             <td :colspan="totalLabelColspan" class="total-label">Estimated total</td>
-            <td class="num amount">{{ formatIdr(totals.totalAmount) }}</td>
+            <td class="num amount">{{ formatIdr(Number(totals.totalAmount) + roundingDifference) }}</td>
             <td v-if="!linked" />
           </tr>
         </tfoot>

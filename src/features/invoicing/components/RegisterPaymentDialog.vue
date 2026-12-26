@@ -27,8 +27,18 @@ const accounts = ref<FinancialAccountDto[]>([]);
 let idempotencyKey = newKey();
 
 const due = computed(() => Number(props.document.amountDue));
+// Early payment discount (Odoo): offered while the payment date is on or before its last day
+const discount = computed(() => {
+  const d = props.document.earlyDiscount;
+  return d && paymentDate.value <= d.date.slice(0, 10) ? d : null;
+});
+const discounted = computed(() => Boolean(discount.value) && Math.round((amount.value ?? 0) * 100) / 100 === Number(discount.value!.due));
 // More than what is due is allowed: the rest stays open as a credit of the partner ("Keep open"), to apply to another document
-const difference = computed(() => Math.round(((amount.value ?? 0) - due.value) * 100) / 100);
+const difference = computed(() => (discounted.value ? 0 : Math.round(((amount.value ?? 0) - due.value) * 100) / 100));
+// The discount comes and goes with the date, unless another amount was typed
+watch(discount, (now, before) => {
+  if (amount.value === due.value || amount.value === Number(before?.due)) amount.value = now ? Number(now.due) : due.value;
+});
 const outbound = computed(() => ['CUSTOMER_CREDIT_NOTE', 'VENDOR_BILL'].includes(props.document.documentType));
 
 watch(
@@ -37,7 +47,7 @@ watch(
     if (!open) return;
     idempotencyKey = newKey();
     error.value = null;
-    amount.value = due.value;
+    amount.value = discount.value ? Number(discount.value.due) : due.value;
     reference.value = '';
     handling.value = 'OPEN';
     writeoffAccountId.value = null;
@@ -81,9 +91,10 @@ async function submit() {
       paymentDate: new Date(paymentDate.value).toISOString(),
       reference: reference.value.trim() || null,
       // Marked as fully paid, the document is settled in full whatever came in; otherwise at most what is due
-      allocations: [{ invoiceId: props.document.id, amount: writeOff ? due.value : Math.min(Math.round(amount.value * 100) / 100, due.value) }],
+      allocations: [{ invoiceId: props.document.id, amount: writeOff || discounted.value ? due.value : Math.min(Math.round(amount.value * 100) / 100, due.value) }],
       ...(difference.value > 0 || writeOff ? { amount: Math.round(amount.value * 100) / 100 } : {}),
       ...(writeOff ? { differenceHandling: 'WRITE_OFF' as const, writeoffAccountId: writeoffAccountId.value! } : {}),
+      ...(discounted.value ? { differenceHandling: 'EARLY_DISCOUNT' as const, amount: amount.value } : {}),
     });
     emit('registered', payment);
     emit('update:modelValue', false);
@@ -112,6 +123,9 @@ async function submit() {
           <v-text-field v-model.number="amount" type="number" min="0.01" step="any" label="Amount *" prefix="Rp" density="comfortable" variant="outlined" />
           <v-text-field v-model="paymentDate" type="date" label="Date" density="comfortable" variant="outlined" />
         </div>
+        <v-alert v-if="discounted" type="info" variant="tonal" density="compact" class="mb-3">
+          Early payment discount of {{ formatIdr(discount!.amount) }} applied: the document is paid in full.
+        </v-alert>
         <v-text-field v-model="reference" label="Reference (transfer or receipt number)" density="comfortable" variant="outlined" maxlength="255" hide-details />
         <template v-if="difference !== 0">
           <v-radio-group v-model="handling" density="compact" hide-details class="mt-3" label="Payment difference">

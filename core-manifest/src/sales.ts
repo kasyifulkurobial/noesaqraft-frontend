@@ -721,6 +721,9 @@ export interface PaymentMethodRef {
   primaryMethodId: string | null;
 }
 
+/** What the customer is asked to write on a manual payment (Odoo "Communication") */
+export type PaymentCommunication = 'DOCUMENT' | 'CUSTOMER';
+
 export interface PaymentProviderDto {
   id: string;
   companyId: string | null;
@@ -742,6 +745,7 @@ export interface PaymentProviderDto {
   authMsg: string | null;
   doneMsg: string | null;
   cancelMsg: string | null;
+  communication: PaymentCommunication;
   paymentMethodIds: string[];
   paymentMethods?: PaymentMethodRef[];
   createdAt: string;
@@ -767,6 +771,7 @@ export interface CreatePaymentProviderInput {
   authMsg?: string | null;
   doneMsg?: string | null;
   cancelMsg?: string | null;
+  communication?: PaymentCommunication;
   paymentMethodIds?: string[];
 }
 

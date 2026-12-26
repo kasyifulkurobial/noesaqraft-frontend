@@ -94,6 +94,14 @@ export interface FiscalPositionDto {
   autoApply: boolean;
   vatRequired: boolean;
   countryCode: string | null;
+  /** A code of COUNTRY_GROUPS */
+  countryGroup: string | null;
+  /** Codes of COUNTRY_STATES; empty = any */
+  stateCodes: string[];
+  zipFrom: string | null;
+  zipTo: string | null;
+  /** The tax ID of the company in the region of this position, printed on customer invoices */
+  foreignVat: string | null;
   note: string | null;
   isActive: boolean;
 }
@@ -176,6 +184,8 @@ export interface LineAmountInput {
   discountPercent?: string | number | null;
   tax?: TaxRule | null;
   withholdingTax?: WithholdingTaxRule | null;
+  /** Early payment discount "Always (upon invoice)": the PPN is computed on the base after this discount */
+  cashDiscountPercent?: string | number | null;
 }
 
 /** Decimal strings with 2 places. */
@@ -249,11 +259,10 @@ export function computeTaxedLine(input: LineAmountInput): LineAmounts {
     if (input.tax.priceIncluded) {
       taxRp = divRound(total * rate * n, (10_000n * d + rate * n) * 100n);
       untaxed = total - taxRp * 100n;
-      baseRp = divRound(untaxed * n, d * 100n);
-    } else {
-      baseRp = divRound(untaxed * n, d * 100n);
-      taxRp = divRound(baseRp * rate, 10_000n);
     }
+    const kept = 10_000n - scaled(input.cashDiscountPercent ?? 0, 2);
+    baseRp = divRound(untaxed * n * kept, d * 1_000_000n);
+    if (!input.tax.priceIncluded || kept !== 10_000n) taxRp = divRound(baseRp * rate, 10_000n);
   }
 
   let whtRp = 0n;
@@ -266,7 +275,7 @@ export function computeTaxedLine(input: LineAmountInput): LineAmounts {
   return {
     subtotal: cents(subtotal),
     discountAmount: cents(discountAmount),
-    totalAmount: cents(total),
+    totalAmount: cents(input.tax?.priceIncluded ? untaxed + taxRp * 100n : total),
     untaxedAmount: cents(untaxed),
     taxBase: cents(baseRp * 100n),
     taxAmount: cents(taxRp * 100n),
@@ -308,6 +317,30 @@ export function describeWithholdingTax(code: Pick<WithholdingTaxCodeDto, 'taxTyp
   };
   const rate = Number(code.rate).toLocaleString('id-ID', { maximumFractionDigits: 2 });
   return `${typeLabel[code.taxType]} · ${rate}% (${code.taxObjectCode})`;
+}
+
+export type EarlyDiscountComputation = 'included' | 'excluded' | 'mixed';
+
+/** Odoo early payment discount: on the total ("On early payment") or on the untaxed amount (the tax does not change). */
+export function earlyDiscountAmount(total: string | number, untaxed: string | number, percent: string | number, computation: EarlyDiscountComputation): string {
+  return cents(divRound(scaled(computation === 'included' ? total : untaxed, 2) * scaled(percent, 2), 10_000n));
+}
+
+export type CashRoundingStrategy = 'add_invoice_line' | 'biggest_tax';
+export type CashRoundingMethod = 'UP' | 'DOWN' | 'HALF-UP';
+
+/**
+ * Odoo cash rounding on invoices: what to add to `total` so it becomes a multiple of `precision`.
+ * UP goes away from zero, DOWN toward zero, HALF-UP to the nearest (ties away from zero), e.g. 12345, 100, UP → "55.00".
+ */
+export function cashRoundingDifference(total: string | number, precision: string | number, method: CashRoundingMethod): string {
+  const t = scaled(total, 2);
+  const unit = scaled(precision, 2);
+  if (unit <= 0n) return '0.00';
+  let steps = t / unit; // toward zero
+  if (method === 'HALF-UP') steps = divRound(t, unit);
+  else if (method === 'UP' && t % unit !== 0n) steps += t < 0n ? -1n : 1n;
+  return cents(steps * unit - t);
 }
 
 /**

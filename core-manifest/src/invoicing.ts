@@ -1,7 +1,7 @@
 import type { JournalSettings } from './accounting';
 import type { TaxIdType } from './tax-identity.js';
 import type { CoretaxTransactionCode } from './coretax.js';
-import type { TaxedDocumentFields, TaxedLineFields, WithholdingTaxType } from './tax-calc.js';
+import type { CashRoundingMethod, CashRoundingStrategy, TaxedDocumentFields, TaxedLineFields, WithholdingTaxType } from './tax-calc.js';
 // =============================================================
 // INVOICING MODULE CONTRACTS (Phase 11)
 // Monetary values are serialized as decimal strings (IDR, 2 decimals).
@@ -29,6 +29,27 @@ export interface InvoiceRef {
 }
 
 /** Tax fields (Phase 17.2) come from TaxedLineFields: a snapshot of the code when the line was entered. */
+export interface CashRoundingDto {
+  id: string;
+  name: string;
+  rounding: string;
+  strategy: CashRoundingStrategy;
+  method: CashRoundingMethod;
+  profitAccountId: string | null;
+  profitAccountName: string | null;
+  lossAccountId: string | null;
+  lossAccountName: string | null;
+}
+
+export interface CashRoundingInput {
+  name: string;
+  rounding: number;
+  strategy: CashRoundingStrategy;
+  method: CashRoundingMethod;
+  profitAccountId?: string | null;
+  lossAccountId?: string | null;
+}
+
 export interface InvoiceLineDto extends TaxedLineFields {
   analyticDistribution?: Record<string, number> | null;
   id: string;
@@ -131,6 +152,15 @@ export interface InvoiceDetailDto extends InvoiceListItemDto, TaxedDocumentField
   paymentTerm?: { id: string; name: string } | null;
   notes: string | null;
   version: number;
+  cashRoundingId: string | null;
+  cashRoundingName: string | null;
+  cashRoundingStrategy: CashRoundingStrategy | null;
+  /** Already inside totalAmount (and inside taxTotal for biggest_tax) */
+  cashRoundingAmount: string;
+  /** Early payment discount of a posted, still unpaid invoice: pay `due` on or before `date` */
+  earlyDiscount: { date: string; amount: string; due: string } | null;
+  /** "Always (upon invoice)": the PPN of the lines was computed after this discount ("0.00" otherwise) */
+  taxDiscountPercent: string;
   postedAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
@@ -170,6 +200,7 @@ export interface CreateInvoicePayload {
   dueDate?: string | null;
   vendorReference?: string | null;
   notes?: string | null;
+  cashRoundingId?: string | null;
   lines: InvoiceLinePayload[];
 }
 
@@ -181,6 +212,7 @@ export interface UpdateInvoicePayload {
   dueDate?: string | null;
   vendorReference?: string | null;
   notes?: string | null;
+  cashRoundingId?: string | null;
   lines?: InvoiceLinePayload[];
 }
 
@@ -259,7 +291,8 @@ export interface RegisterPaymentPayload {
   partnerId?: string;
   partnerType?: 'CUSTOMER' | 'VENDOR';
   /** What to do with the difference between the amount and the allocations: keep an overpayment open (default) or write it off */
-  differenceHandling?: 'OPEN' | 'WRITE_OFF';
+  /** EARLY_DISCOUNT: the amount is short by the early payment discount of the documents; the server books it */
+  differenceHandling?: 'OPEN' | 'WRITE_OFF' | 'EARLY_DISCOUNT';
   writeoffAccountId?: string;
   writeoffLabel?: string;
   allocations?: PaymentAllocationPayload[];

@@ -376,6 +376,7 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
       navigation: [
         { id: 'invoicing-invoices', label: 'Invoices', path: '/invoicing/invoices', icon: 'mdi-receipt-text-outline', order: 10 },
         { id: 'invoicing-payments', label: 'Payments', path: '/invoicing/payments', icon: 'mdi-cash-check', order: 20 },
+        { id: 'invoicing-follow-ups', label: 'Follow-ups', path: '/invoicing/follow-ups', icon: 'mdi-bell-ring-outline', order: 25 },
         { id: 'invoicing-efaktur', label: 'E-Faktur', path: '/invoicing/efaktur', icon: 'mdi-file-certificate-outline', order: 30 },
         {
           id: 'invoicing-configuration-group',
@@ -386,8 +387,12 @@ export const useModuleRegistryStore = defineStore('moduleRegistry', () => {
           children: [
             { id: 'invoicing-taxes', label: 'Taxes', path: '/invoicing/taxes', icon: 'mdi-percent-outline', order: 10 },
             { id: 'invoicing-journals', label: 'Journals', path: '/invoicing/journals', icon: 'mdi-book-outline', order: 20 },
+            { id: 'invoicing-currencies', label: 'Currencies', path: '/invoicing/currencies', icon: 'mdi-cash-multiple', order: 22 },
+            { id: 'invoicing-cash-roundings', label: 'Cash Roundings', path: '/invoicing/cash-roundings', icon: 'mdi-cash-sync', order: 23 },
             { id: 'invoicing-fiscal-positions', label: 'Fiscal Positions', path: '/invoicing/fiscal-positions', icon: 'mdi-swap-horizontal', order: 25 },
             { id: 'invoicing-payment-terms', label: 'Payment Terms', path: '/invoicing/payment-terms', icon: 'mdi-calendar-clock-outline', order: 30 },
+            { id: 'invoicing-follow-up-levels', label: 'Follow-up Levels', path: '/invoicing/follow-up-levels', icon: 'mdi-bell-ring-outline', order: 32 },
+            { id: 'invoicing-payment-providers', label: 'Payment Providers', path: '/invoicing/payment-providers', icon: 'mdi-credit-card-settings-outline', order: 34 },
             { id: 'invoicing-settings', label: 'Accounts & Withholding', path: '/invoicing/configuration', icon: 'mdi-tune-variant', order: 40 },
           ],
         },

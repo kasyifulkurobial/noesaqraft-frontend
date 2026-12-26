@@ -40,6 +40,8 @@ import type {
   WithholdingCertificateDto,
   WithholdingCertificateStatus,
   WithholdingTaxType,
+  CashRoundingDto,
+  CashRoundingInput,
 } from '@nusa-erp/core-manifest';
 
 function qs(params: Record<string, string | number | boolean | undefined | null>): string {
@@ -144,6 +146,11 @@ export const invoicingApi = {
 
   getAccounts: () => apiClient.get<FinancialAccountDto[]>('/invoicing/accounts'),
   renameAccount: (id: string, name: string) => apiClient.put<FinancialAccountDto[]>(`/invoicing/accounts/${id}`, { name }),
+  getCashRoundings: () => apiClient.get<CashRoundingDto[]>('/invoicing/cash-roundings'),
+  getCashRounding: (id: string) => apiClient.get<CashRoundingDto>(`/invoicing/cash-roundings/${id}`),
+  createCashRounding: (payload: CashRoundingInput) => apiClient.post<CashRoundingDto>('/invoicing/cash-roundings', payload),
+  updateCashRounding: (id: string, payload: CashRoundingInput) => apiClient.put<CashRoundingDto>(`/invoicing/cash-roundings/${id}`, payload),
+  deleteCashRounding: (id: string) => apiClient.delete<void>(`/invoicing/cash-roundings/${id}`),
   getJournals: () => apiClient.get<FinancialJournalDto[]>('/invoicing/journals'),
   createJournal: (payload: CreatePaymentJournalPayload) => apiClient.post<FinancialJournalDto[]>('/invoicing/journals', payload),
 };

@@ -65,14 +65,28 @@ export interface DunningLevelDto {
   subject: string;
   body: string;
   isActive: boolean;
+  /** Actions of the level (Odoo "Follow-up Levels"). SMS is not offered: there is no SMS gateway */
+  sendEmail: boolean;
+  printLetter: boolean;
+  /** Sent by the server itself once a customer reaches the level */
+  isAutomatic: boolean;
+  attachInvoices: boolean;
+  /** Users who get a copy of the reminder email */
+  followerIds: string[];
+  createActivity: boolean;
+  activityTypeId: string | null;
+  activityTypeName?: string | null;
+  /** Who the activity is for; null = the salesperson of the oldest overdue invoice */
+  activityUserId: string | null;
+  activitySummary: string | null;
+  activityNote: string | null;
 }
 
-export interface DunningLevelPayload {
-  name: string;
-  delayDays: number;
-  subject: string;
-  body: string;
-  isActive?: boolean;
+export type DunningLevelPayload = Partial<Omit<DunningLevelDto, 'id' | 'sequence' | 'activityTypeName'>>;
+
+export interface FollowUpOptionsDto {
+  users: Array<{ id: string; fullName: string }>;
+  activityTypes: Array<{ id: string; name: string }>;
 }
 
 export interface FollowUpInvoiceDto {

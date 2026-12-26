@@ -92,3 +92,16 @@ export const CONTROL_ACCOUNT_ROLES: readonly string[] = ['RECEIVABLE', 'PAYABLE'
 export const isControlRole = (role: string | null | undefined): boolean => CONTROL_ACCOUNT_ROLES.includes(role ?? '');
 
 export const JOURNAL_TYPE_LABELS = { SALES: 'Sales', PURCHASE: 'Purchase', CASH: 'Cash', BANK: 'Bank', CREDIT: 'Credit Card', GENERAL: 'Miscellaneous' } as const;
+
+export const ROUNDING_STRATEGIES = [
+  { value: 'add_invoice_line', title: 'Add a rounding line' },
+  { value: 'biggest_tax', title: 'Modify tax amount' },
+] as const;
+
+export const ROUNDING_METHODS = [
+  { value: 'UP', title: 'Up' },
+  { value: 'DOWN', title: 'Down' },
+  { value: 'HALF-UP', title: 'Nearest' },
+] as const;
+
+export const titleOf = (items: ReadonlyArray<{ value: string; title: string }>, value: string) => items.find((i) => i.value === value)?.title ?? value;

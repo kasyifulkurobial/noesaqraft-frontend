@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { taxesApi } from '@/features/taxes/taxes.service';
-import { CONTACT_ADDRESS_TYPES, TAX_ID_TYPES, TAX_ID_TYPE_LABELS, validateTaxIdentity, type ContactAddressType, type ContactType, type TagDto, type TaxIdType } from '@nusa-erp/core-manifest';
+import { CONTACT_ADDRESS_TYPES, COUNTRIES, getStatesForCountries, TAX_ID_TYPES, TAX_ID_TYPE_LABELS, validateTaxIdentity, type ContactAddressType, type ContactType, type TagDto, type TaxIdType } from '@nusa-erp/core-manifest';
 import { commercialApi } from '@/features/commercial/api';
 import { contactsApiService } from '@/features/contacts/contacts.service';
 import type { ContactDuplicateDto } from '@nusa-erp/core-manifest';
@@ -117,7 +117,7 @@ const tagIds = ref<string[]>([]);
 const availableTags = ref<TagDto[]>([]);
 
 // Further addresses: where invoices and deliveries go (Odoo child contact types)
-interface ExtraAddressRow { type: ContactAddressType; label: string; street: string; street2: string; city: string; province: string; postalCode: string }
+interface ExtraAddressRow { type: ContactAddressType; label: string; street: string; street2: string; city: string; province: string; postalCode: string; countryCode: string }
 const extraAddresses = ref<ExtraAddressRow[]>([]);
 const ADDRESS_TYPE_LABELS: Record<ContactAddressType, string> = { CONTACT: 'Contact', INVOICE: 'Invoice address', DELIVERY: 'Delivery address', OTHER: 'Other address' };
 const extraTypeItems = CONTACT_ADDRESS_TYPES.filter((t) => t !== 'CONTACT').map((t) => ({ value: t, title: ADDRESS_TYPE_LABELS[t] }));
@@ -125,7 +125,7 @@ const extraTypeItems = CONTACT_ADDRESS_TYPES.filter((t) => t !== 'CONTACT').map(
 function addExtraAddress() {
   const used = new Set(extraAddresses.value.map((a) => a.type));
   const type = (['INVOICE', 'DELIVERY'] as const).find((t) => !used.has(t)) ?? 'OTHER';
-  extraAddresses.value.push({ type, label: ADDRESS_TYPE_LABELS[type], street: '', street2: '', city: '', province: '', postalCode: '' });
+  extraAddresses.value.push({ type, label: ADDRESS_TYPE_LABELS[type], street: '', street2: '', city: '', province: '', postalCode: '', countryCode: 'ID' });
   onFormChanged();
 }
 
@@ -142,6 +142,9 @@ const city = ref('');
 const province = ref('');
 const postalCode = ref('');
 const countryCode = ref('ID');
+const countryItems = COUNTRIES.map((c) => ({ value: c.code, title: c.name }));
+// Suggestions only: fiscal positions match the province by name, any other text is kept
+const provinceItems = (code: string) => getStatesForCountries([code]).map((s) => s.name);
 
 // UI States
 const isSubmitting = ref(false);
@@ -204,6 +207,7 @@ onMounted(async () => {
             city: a.city || '',
             province: a.province || '',
             postalCode: a.postalCode || '',
+            countryCode: a.countryCode || 'ID',
           }));
 
         const primaryAddr = contact.addresses?.find((a) => a.isPrimary) || contact.addresses?.[0];
@@ -319,7 +323,7 @@ async function handleSave() {
       city: a.city.trim(),
       province: a.province.trim() || undefined,
       postalCode: a.postalCode.trim() || undefined,
-      countryCode: 'ID',
+      countryCode: a.countryCode,
     }));
 
     const cleanBankAccounts = bankAccounts.value
@@ -590,9 +594,9 @@ async function handleSave() {
           <v-text-field v-model="street" label="Street" variant="outlined" density="comfortable" :error-messages="formErrors.street" @update:model-value="onFormChanged" />
           <v-text-field v-model="street2" label="Building, floor or unit" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
           <v-text-field v-model="city" label="City or regency" variant="outlined" density="comfortable" :error-messages="formErrors.city" @update:model-value="onFormChanged" />
-          <v-text-field v-model="province" label="Province" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
+          <v-combobox :model-value="province" :items="provinceItems(countryCode)" label="Province" variant="outlined" density="comfortable" @update:model-value="province = $event ?? ''; onFormChanged()" />
           <v-text-field v-model="postalCode" label="Postal code" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
-          <v-text-field v-model="countryCode" label="Country" readonly disabled variant="outlined" density="comfortable" />
+          <v-select v-model="countryCode" :items="countryItems" label="Country" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
         </div>
       </section>
 
@@ -609,8 +613,9 @@ async function handleSave() {
           <v-text-field v-model="a.street" label="Street" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
           <v-text-field v-model="a.street2" label="Building, floor or unit" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
           <v-text-field v-model="a.city" label="City or regency" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
-          <v-text-field v-model="a.province" label="Province" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
+          <v-combobox :model-value="a.province" :items="provinceItems(a.countryCode)" label="Province" variant="outlined" density="comfortable" @update:model-value="a.province = $event ?? ''; onFormChanged()" />
           <v-text-field v-model="a.postalCode" label="Postal code" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
+          <v-select v-model="a.countryCode" :items="countryItems" label="Country" variant="outlined" density="comfortable" @update:model-value="onFormChanged" />
           <div class="d-flex align-center"><v-btn variant="text" color="error" size="small" class="text-none" prepend-icon="mdi-delete-outline" @click="removeExtraAddress(i)">Remove</v-btn></div>
         </div>
         <p v-if="extraAddresses.length === 0" class="wp-muted">No other address.</p>
